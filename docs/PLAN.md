@@ -1,4 +1,4 @@
-# Retouch Pro App — Plan macOS + iOS (slider retouch, preset, batch; tethering ở phase sau)
+# Retouch Pro App — Plan macOS + iOS (slider retouch, preset, batch; tethering đã bỏ 2026-09-30)
 
 ## Context
 
@@ -6,7 +6,7 @@ Hôm qua (03/09/2026) đã xong **Retouch Pro panel UXP cho Photoshop** tại
 `/Users/duynguyen/Documents/Claude/Projects/panelpts`. Hôm nay làm **app độc lập** cho macOS + iPhone,
 cùng loại Evoto / Xingtu / Meitu:
 
-- Import ảnh từ Files, Photos, thẻ nhớ / máy ảnh cắm USB; sau đó **tethered import** (bấm chụp trên máy → ảnh tự vào app).
+- Import ảnh từ Files, Photos, thẻ nhớ / máy ảnh cắm USB. ~~Tethered import~~ — **đã bỏ 2026-09-30** (xem §Phase 4).
 - **Project** cho mỗi buổi chụp. Chỉnh tấm đầu → lưu **preset** → các tấm sau tự áp.
 - Chỉnh bằng **thanh trượt** (mịn da, mượt tóc, bóp mặt, mắt to, trắng răng…), không phải nút 1‑click.
 - **Batch edit** + export hàng loạt.
@@ -19,6 +19,7 @@ cùng loại Evoto / Xingtu / Meitu:
 - Máy ảnh **Sony a6300** (micro‑USB).
 - App **chạy local, không lên App Store** → không cần entitlement phân phối, không cần App Review.
 - **Tethering là thách thức kỹ thuật → đẩy xuống Phase 4**, làm xong editor + preset + batch trước. Lý do ở §1.1.
+  **2026-09-30: user bỏ hẳn Phase 4 (tethering)** — §1.1 chỉ còn là tài liệu lịch sử.
 
 Thư mục dự án: `/Users/duynguyen/Documents/Claude/Projects/retouchProApp` (trống). Môi trường: macOS 26.3, Xcode 26.2.
 
@@ -122,9 +123,6 @@ retouchProApp/
                 FolderWatcher (theo dõi thư mục → auto import; dùng cho card reader và cho Mac‑làm‑cầu)
     RPUI/       SwiftUI: ProjectsView, EditorView (Filmstrip / Canvas / SliderPanel / PresetBar), BatchExportView, PresetManager
     RPTestKit/  golden images, eval harness mask/landmark, bench
-    -- Phase 4 --
-    PTPStack/   pure Swift: PTP framing, session, GetObject, event loop, SonyExtension (sau: Canon/Nikon)
-    RPCamera/   IOUSBHostTransport (macOS), SonyWiFiTransport (Rocc), CaptureView
   Research/     spikes, ảnh test, ground truth, bench (tiếp nối research/ của panelpts)
   docs/         ADR, spec preset JSON, danh sách slider
 ```
@@ -996,13 +994,36 @@ Vision nên làm song song Phase 3 được, không đụng file nào Phase 3/6 
    độc lập** theo policy mới (`.claude/agents/reviewer.md`): đây là bề mặt entitlement/data-sharing, nằm đúng
    trong danh sách "luôn review" dù không phải render code.
 
-### Phase 4 — Tethered import (3 tuần, có spike go/no‑go riêng ở đầu phase)
-- **Spike T1 (Mac)**: Swift CLI `IOUSBHost` + Sony handshake, bấm chụp body → nhận `0xC201` → `GetObject`. Pass: 20 tấm liên tiếp không mất, < 4 s/tấm, ghi log USB làm fixture. Xác minh: ảnh còn trên thẻ không, RAW+JPEG về đủ không, timeout idle.
-- Nếu T1 pass: `PTPStack` + `IOUSBHostTransport`, `CaptureView` trên Mac (trạng thái kết nối, đếm ảnh, auto-preset). Ghi file atomic + fsync, không xoá gì trên máy.
-- Test: replay fixture USB trong unit test; test thật 200 tấm.
+### Phase 4 — ~~Tethered import~~ — ĐÃ BỎ (2026-09-30)
+User quyết định bỏ hẳn tethering (spike T1 `IOUSBHost` + Sony PTP, `PTPStack`, `RPCamera`, `CaptureView`). Import vẫn
+qua Files / Photos / MTP / thẻ nhớ như Phase 1. Nội dung khả thi cũ giữ ở §1.1 làm lịch sử, không còn là việc phải làm.
 
-### Phase 5 — Makeup, Heal, Hair v1 (3 tuần)
-- Makeup sliders; xoá mụn auto + brush heal/clone; hair: bóng, tối/sáng, đổi màu.
+### Phase 5 — Xử lí mụn (viết lại 2026-09-30)
+- ~~Makeup sliders~~, ~~hair: bóng, tối/sáng, đổi màu~~ — **đã bỏ 2026-09-30** (user: "làm chán", không merge; code
+  chỉ còn trên nhánh `feat/5-hair-sliders` / `feat/5-makeup-sliders` / `feat/5-hair-makeup-ui`).
+- Còn lại: **xoá mụn tự động + tẩy vết bằng tay**. User chọn tập trung vào đây.
+
+Thiết kế (3 bước, cùng dùng 1 kernel heal; làm tuần tự, mỗi bước 1 coder task, click thử bản Mac trước khi sang bước sau):
+
+- **M1 — Kernel heal + node** `BlemishHealRenderNode`, `RenderStage.blemish = 150` (sau Màu, **trước** Da: làm mịn chạy
+  trên da đã sạch mụn; trước warp: toạ độ vết là toạ độ ảnh gốc). Đầu vào: danh sách vết `(tâm, bán kính)` chuẩn hoá
+  theo cạnh dài ảnh — độc lập độ phân giải, preview và export dùng chung. Cách heal kiểu "spot healing" không cần model:
+  tầng tần số thấp = nội suy màng (membrane/push-pull) từ vòng biên quanh vết; tầng tần số cao = vân da chép từ patch
+  lân cận tốt nhất (thử ~8 hướng ở khoảng cách 2–3 r, chấm điểm theo độ giống tần số thấp của vòng biên và không đè vết
+  khác); mép vết feather. Có reference `Double` + golden test ≥ 45 dB, identity khi danh sách rỗng, pixel ngoài vùng vết
+  bit-exact — đúng mẫu ADR-0011. **Không LaMa ở đợt này** (model ~200 MB, chỉ đáng cho vùng lớn) — để sau nếu vết
+  lớn heal không đạt.
+- **M2 — Tẩy vết bằng tay**: tool "Tẩy vết" trên toolbar (`EditorChrome.MacTool.heal`, hiện `isPlanned`) hoạt động
+  thật: click lên canvas → thêm 1 vết (bán kính mặc định theo độ rộng mặt nếu có mặt, không thì theo cạnh ảnh; chỉnh
+  cỡ bằng phím `[` `]`), click lại vết đã có → gỡ. Lưu trong `PerImageState` (không đi theo preset) dưới dạng metadata,
+  đúng ADR-0025, có undo/redo. Dùng được cả ngoài mặt (vết trên cổ, tay, nền).
+- **M3 — Mụn tự động**: rail "Mụn" (`acne`) hết khoá, panel 1 slider "Mụn" 0–100 (0 = identity). Detector chạy **một
+  lần mỗi ảnh** (cache cùng `FaceAnalysis`): trong mask da BiSeNet trừ lề mắt/mày/môi/cánh mũi, DoG đa tỉ lệ (tỉ lệ
+  theo độ rộng mặt) trên luma + kênh đỏ (Lab a*) → danh sách vết ứng viên có điểm; slider = ngưỡng độ nhạy, kéo không
+  phải phân tích lại. Vết tự động gỡ bằng tool Tẩy vết → lưu vào danh sách loại trừ. Cờ `blemishAuto` mặc định tắt
+  tới khi đo precision/recall trên ảnh mụn thật.
+- **Cần user**: 5–10 ảnh chân dung **có mụn thật** vào `Research/data/acne/` để chỉnh ngưỡng detector M3 (đánh nhãn
+  tay vài ảnh, đo precision/recall, "measure before ship"). M1/M2 không cần — thử được trên ảnh a6300 sẵn có.
 
 ### Phase 6 — Nâng cao (viết lại 2026-09-11, theo thứ tự phụ thuộc)
 
@@ -1321,7 +1342,7 @@ không còn gì đang chờ; câu hỏi mở duy nhất còn lại trong toàn b
 **spike 6.0** (body reshape) — cả hai là việc *đo*, không phải việc *hỏi*.
 
 Ước lượng Phase 0–3: **~8 tuần** (+ ~3-4 ngày Mẫu/Looks trong Phase 3); Phase 3B (Share Extension): **+1.5-2
-tuần**, song song Phase 3; Phase 4: +3 tuần; Phase 6 (turn-3 phần mới, không tính base cũ, Xoá vật thể đã cắt):
+tuần**, song song Phase 3; Phase 4: đã bỏ; Phase 6 (turn-3 phần mới, không tính base cũ, Xoá vật thể đã cắt):
 **6.0 spike ~1.5 tuần + 6.1 ~2-3 tuần + 6.2 ~3-3.5 tuần (Tạo khối + Đầu + Sửa da) + 6.3 ~0.5-1 tuần (Săn chắc) +
 6.4 ~4-6 tuần nếu spike 6.0 go + 6.5 ~2-3 ngày + 6.6 ~3-3.5 tuần nếu spike S6 go ≈ 15-19.5 tuần tuỳ kết quả 2
 spike** — số này để chèn timeline tổng, không phải cam kết cứng.
@@ -1332,7 +1353,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 1. Cáp/adapter: micro‑USB → Lightning/USB‑C (tuỳ iPad) hoặc card reader; cho Mac: micro‑USB → USB‑C.
 2. 10–20 ảnh chân dung thật từ a6300 (JPEG + ARW) cho golden/ground-truth, để vào `Research/data/`.
 3. Apple ID có trong Xcode để ký Development (chạy local trên iPad thật; free account đủ, app hết hạn 7 ngày phải build lại; paid account 1 năm).
-4. Phase 4: a6300 set USB = PC Remote, pin đầy (PC Remote không sạc qua USB), bật Smart Remote Embedded nếu test Wi‑Fi.
+4. ~~Phase 4: a6300 set USB = PC Remote~~ — Phase 4 đã bỏ 2026-09-30.
 
 ---
 
@@ -1344,7 +1365,6 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   (docs/ADR-0001). Chạy thật trên iPhone của user cho bench.
 - Golden render PSNR, eval mask/landmark IoU có control, bench ms/frame và s/ảnh → ghi `Research/bench/*.json`, không đọc screenshot.
 - Phase 3: screen-record workflow import → preset → export trên iPhone thật (auto-apply đã gỡ 2026-09-28).
-- Phase 4: `PTPStack` test bằng fixture replay; test thật 200 tấm trên Mac, log số tấm nhận/mất.
 - Log app tại `~/Library/Containers/<bundle>/Data/Library/Logs/RetouchPro/`.
 
 ## 6. Nguồn
