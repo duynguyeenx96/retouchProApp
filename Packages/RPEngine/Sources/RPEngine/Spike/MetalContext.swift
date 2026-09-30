@@ -105,6 +105,11 @@ public final class MetalContext: @unchecked Sendable {
         // it anywhere else would move every later file's line numbers in the
         // concatenated source.
         ("RenderShaderSources", "HistogramShaders"),
+        // Phase 5 M1: "Tẩy vết" spot healing (BlemishShaders.metal,
+        // docs/ADR-0028). Self-contained — declares its own structs and reads
+        // no constant from the files above — and appended **last** so no
+        // earlier file's line numbers move.
+        ("RenderShaderSources", "BlemishShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

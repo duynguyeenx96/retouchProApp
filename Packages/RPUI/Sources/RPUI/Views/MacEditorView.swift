@@ -84,6 +84,21 @@ struct MacEditorView: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
+
+        // **[** / **]** — "Tẩy vết" brush smaller / larger (docs/ADR-0028).
+        // Disabled with any other tool, so the keys stay free there.
+        ForEach([false, true], id: \.self) { larger in
+            Button(larger ? "Tăng cỡ tẩy vết" : "Giảm cỡ tẩy vết") {
+                let current = chrome.healRadius ?? model.defaultBlemishRadius
+                chrome.healRadius = BlemishBrush.resized(current, larger: larger)
+            }
+            .keyboardShortcut(KeyEquivalent(larger ? "]" : "["), modifiers: [])
+            .disabled(chrome.macTool != .heal)
+            .buttonStyle(.plain)
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
     }
 
     private var centreColumn: some View {
@@ -142,7 +157,12 @@ struct EditorToolbar: View {
                         ) {
                             chrome.macTool = tool
                         }
-                        .help(tool.isPlanned ? "\(tool.title) — Phase 5" : tool.title)
+                        .help(
+                            tool.isPlanned
+                                ? "\(tool.title) — chưa làm"
+                                : tool == .heal
+                                    ? "Tẩy vết — click lên vết để tẩy, click lại để gỡ, [ ] đổi cỡ"
+                                    : tool.title)
                         .disabled(tool.isPlanned)
                         .opacity(tool.isPlanned ? RPTheme.lockedOpacity : 1)
                     }

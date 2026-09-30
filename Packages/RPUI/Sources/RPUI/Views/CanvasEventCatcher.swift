@@ -36,6 +36,16 @@
         /// trackpad keeps navigating while the mouse button paints.
         var isBrushing = false
         var onBrush: (CanvasBrushPhase, CGPoint) -> Void = { _, _ in }
+        /// `true` while the "Tẩy vết" tool is selected (docs/ADR-0028). A click
+        /// (press and release without moving) is handed to ``onHeal``; a drag
+        /// still pans, so the picture can be moved without switching tools; the
+        /// press-and-hold peek is off, as for the brush.
+        var isHealing = false
+        var onHeal: (CGPoint) -> Void = { _ in }
+        /// The pointer's position while it is over the canvas, `nil` when it
+        /// leaves — the "Tẩy vết" brush circle follows it. Only reported while
+        /// healing.
+        var onHover: (CGPoint?) -> Void = { _ in }
 
         func makeNSView(context: Context) -> EventView {
             let view = EventView()
@@ -53,6 +63,12 @@
             view.onDoubleClick = onDoubleClick
             view.onHoldOriginal = onHoldOriginal
             view.onBrush = onBrush
+            view.onHeal = onHeal
+            view.onHover = onHover
+            if view.isHealing && !isHealing {
+                DispatchQueue.main.async { [weak view] in view?.onHover?(nil) }
+            }
+            view.isHealing = isHealing
             // Disarming mid-stroke (the user hit "Xong" with the button down)
             // has to close the stroke, or the session keeps an in-flight stroke
             // no event will ever finish.
@@ -74,6 +90,37 @@
             var onBrush: ((CanvasBrushPhase, CGPoint) -> Void)?
             var isBrushing = false
             private var isPainting = false
+            var onHeal: ((CGPoint) -> Void)?
+            var onHover: ((CGPoint?) -> Void)?
+            var isHealing = false
+            /// Where a "Tẩy vết" press started, and whether it has since moved
+            /// far enough to be a pan rather than a click.
+            private var healPressLocation: CGPoint?
+            private var healPressDragged = false
+            private var trackingArea: NSTrackingArea?
+
+            override func updateTrackingAreas() {
+                super.updateTrackingAreas()
+                if let trackingArea { removeTrackingArea(trackingArea) }
+                let area = NSTrackingArea(
+                    rect: .zero,
+                    options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                    owner: self, userInfo: nil)
+                addTrackingArea(area)
+                trackingArea = area
+            }
+
+            override func mouseMoved(with event: NSEvent) {
+                guard isHealing else { return }
+                NSCursor.crosshair.set()
+                onHover?(location(of: event))
+            }
+
+            override func mouseExited(with event: NSEvent) {
+                guard isHealing else { return }
+                NSCursor.arrow.set()
+                onHover?(nil)
+            }
 
             /// Ends a stroke that is still in flight. Safe to call when there is
             /// none.
@@ -117,6 +164,12 @@
             }
 
             override func mouseDown(with event: NSEvent) {
+                if isHealing && !isBrushing {
+                    cancelHold()
+                    healPressLocation = location(of: event)
+                    healPressDragged = false
+                    return
+                }
                 if isBrushing {
                     // No double-click fit while painting: the second click of a
                     // dab is a dab, not a zoom.
@@ -147,12 +200,26 @@
                     onBrush?(.moved, location(of: event))
                     return
                 }
+                if let start = healPressLocation {
+                    let now = location(of: event)
+                    if hypot(now.x - start.x, now.y - start.y) > 3 { healPressDragged = true }
+                    if healPressDragged {
+                        onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+                    }
+                    onHover?(now)
+                    return
+                }
                 // Any movement means "pan", not "peek".
                 cancelHold()
                 onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
             }
 
             override func mouseUp(with event: NSEvent) {
+                if let start = healPressLocation {
+                    healPressLocation = nil
+                    if !healPressDragged, isHealing { onHeal?(start) }
+                    healPressDragged = false
+                }
                 finishBrushStroke()
                 cancelHold()
             }

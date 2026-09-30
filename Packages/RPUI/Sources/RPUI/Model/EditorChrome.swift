@@ -36,10 +36,10 @@ public final class EditorChrome {
         }
     }
 
-    /// The macOS toolbar's three tool icons. Only `pan` does anything today;
-    /// heal and brush are Phase 5 (`docs/PLAN.md` §Phase 5), so they are shown
-    /// selected-but-inert rather than hidden — the same rule as the locked
-    /// slider groups.
+    /// The macOS toolbar's three tool icons. `pan` and — since Phase 5 M2
+    /// (docs/PLAN.md, docs/ADR-0028) — `heal` ("Tẩy vết": click to add or remove
+    /// a spot) work; `brush` is still planned, so it is shown inert rather than
+    /// hidden — the same rule as the locked slider groups.
     ///
     /// **Undo used to be a fourth case here and never worked** — a mode you
     /// "selected" like pan/heal/brush, which is the wrong shape for it: undo
@@ -67,7 +67,7 @@ public final class EditorChrome {
         }
 
         /// `true` for the tools that have no implementation yet.
-        public var isPlanned: Bool { self != .pan }
+        public var isPlanned: Bool { self == .brush }
     }
 
     /// The canvas overlay's subject pill in screen 1a.
@@ -114,12 +114,30 @@ public final class EditorChrome {
     /// call site that moves the tab.
     public var tab: Tab = .library {
         didSet {
-            if tab != .edit { isBrushing = false }
+            if tab != .edit {
+                isBrushing = false
+                if macTool == .heal { macTool = .pan }
+            }
         }
     }
     /// Which slider group the sheet / panel / rail is showing.
     public var activeGroupKey: String = SliderPanelLayout.defaultSectionKey
-    public var macTool: MacTool = .pan
+    /// The toolbar tool. Picking "Tẩy vết" puts the mask brush away: both take
+    /// over a click on the canvas, and two armed modes would leave the user
+    /// guessing which one a click goes to (the same rule ``selectRailItem(_:)``
+    /// applies between the brush and the preset panel).
+    public var macTool: MacTool = .pan {
+        didSet {
+            if macTool == .heal { isBrushing = false }
+        }
+    }
+    /// "Tẩy vết" brush radius as a fraction of the image's long side
+    /// (``RPEngine/BlemishSpot``'s unit), or `nil` for "the default for this
+    /// photo" — derived from the face width when there is a face
+    /// (``BlemishBrush/defaultRadius(faceWidths:imageSize:)``). Chrome, not
+    /// document: it is how big the *next* spot will be, not part of any spot.
+    /// `[` / `]` set it.
+    public var healRadius: Double?
     public var subject: Subject = .female
     public var libraryFilter: LibraryFilter = .all
     /// The macOS sidebar's "★ 3+" chip.
@@ -218,6 +236,8 @@ public final class EditorChrome {
             // it" rule the face chips and the filmstrip's ratings follow.
             presetLibrary = nil
             isBrushing.toggle()
+            // Exclusive with "Tẩy vết" for the reason on ``macTool``.
+            if isBrushing, macTool == .heal { macTool = .pan }
         case nil:
             isBrushing = false
             presetLibrary = nil

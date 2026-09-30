@@ -29,7 +29,9 @@ struct AppEngineSetupTests {
         let guided = RPEngineFeatureFlags.guidedFilter
         let mls = RPEngineFeatureFlags.mlsMeshWarp
         let brush = RPEngineFeatureFlags.manualMask
+        let blemish = RPEngineFeatureFlags.blemishHeal
         defer {
+            RPEngineFeatureFlags.blemishHeal = blemish
             RPEngineFeatureFlags.manualMask = brush
             RPEngineFeatureFlags.colorSliders = color
             RPEngineFeatureFlags.skinSliders = skin
@@ -49,8 +51,11 @@ struct AppEngineSetupTests {
             // gate that narrows the other four (docs/PLAN.md §6.1,
             // docs/ADR-0019) — but it is turned on in the same place and on the
             // same terms, so it is in the same list.
-            #expect(enabled == ["color", "skin", "warp", "eyesTeeth", "manualMask"])
+            // "blemish" is "Tẩy vết" (docs/ADR-0028): inactive until a spot
+            // exists, so turning it on changes no untouched document.
+            #expect(enabled == ["color", "skin", "warp", "eyesTeeth", "manualMask", "blemish"])
             #expect(RPEngineFeatureFlags.manualMask)
+            #expect(RPEngineFeatureFlags.blemishHeal)
             #expect(RPEngineFeatureFlags.colorSliders)
             #expect(RPEngineFeatureFlags.skinSliders)
             #expect(RPEngineFeatureFlags.warpSliders)
@@ -73,9 +78,11 @@ struct AppEngineSetupTests {
             RPEngineFeatureFlags.warpSliders = false
             RPEngineFeatureFlags.eyesTeethSliders = false
             RPEngineFeatureFlags.manualMask = false
+            RPEngineFeatureFlags.blemishHeal = false
             let enabled = AppEngineSetup.enableRenderGraph(
-                disabled: ["warp", "skin", "manualMask"])
+                disabled: ["warp", "skin", "manualMask", "blemish"])
             #expect(enabled == ["color", "eyesTeeth"])
+            #expect(RPEngineFeatureFlags.blemishHeal == false)
             // The brush answers to the same list, and switching it off leaves
             // the groups it would have narrowed exactly as they were.
             #expect(RPEngineFeatureFlags.manualMask == false)

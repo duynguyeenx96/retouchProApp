@@ -1022,6 +1022,17 @@ Thiết kế (3 bước, cùng dùng 1 kernel heal; làm tuần tự, mỗi bư�
   theo độ rộng mặt) trên luma + kênh đỏ (Lab a*) → danh sách vết ứng viên có điểm; slider = ngưỡng độ nhạy, kéo không
   phải phân tích lại. Vết tự động gỡ bằng tool Tẩy vết → lưu vào danh sách loại trừ. Cờ `blemishAuto` mặc định tắt
   tới khi đo precision/recall trên ảnh mụn thật.
+- **Trạng thái 2026-09-30 — M1 + M2 xong** (docs/ADR-0028): `BlemishHealRenderNode` (stage 150, cờ
+  `blemishHeal`, app bật mặc định — node không active khi chưa có vết), `BlemishShaders.metal` (2 pass:
+  chọn patch 16 ứng viên / composite), vết lưu ở `perImage.blemishSpots` (không đi theo preset/paste, undo/redo
+  + lưu qua `commitEditState`). Số đo (`Research/bench/p5-blemish-heal-macos.json`, Mac): golden **154.1 dB**
+  trong vùng vết (bar 45), 0 pixel đổi ngoài vết, rỗng = passthrough bit-exact, blob tổng hợp: tương phản luma
+  −0.195 → −0.0004, đỏ +0.102 → +0.0003, vân da giữ nguyên (high-pass std 0.0126 vs 0.0124); 20 vết 2.9 ms
+  @2048 px / 9.0 ms @24 MP. Test: RPEngine 362, RPUI 314, full `xcodebuild test` macOS pass. Click thật trên
+  bản Mac: ARW a6300 trong "Shoot 2026-09-07", 3 vết trên da + 1 vết ngoài mặt (nút áo — biến mất sạch ở
+  "Sau"), undo/redo, click pane "Trước" để gỡ, mở lại project giữ nguyên vết. Còn nghi: (1) có Mặt/Đầu warp thì
+  click ở "Sau" lệch vài px (vết là toạ độ trước warp); (2) preview và export có thể chọn patch khác nhau cho
+  cùng vết; (3) chưa có ảnh mụn thật nên chất lượng heal trên mụn thật chưa đo; (4) tool chỉ có trên Mac.
 - **Cần user**: 5–10 ảnh chân dung **có mụn thật** vào `Research/data/acne/` để chỉnh ngưỡng detector M3 (đánh nhãn
   tay vài ảnh, đo precision/recall, "measure before ship"). M1/M2 không cần — thử được trên ảnh a6300 sẵn có.
 

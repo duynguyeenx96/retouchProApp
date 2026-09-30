@@ -1,0 +1,33 @@
+{
+  "blob" : {
+    "core_highpass_std_after" : 0.012591289919732908,
+    "core_highpass_std_clean_skin" : 0.012402523438025002,
+    "core_rms_vs_blob_free_skin" : 0.021780281437507935,
+    "luma_contrast_after" : -0.00040790470797824607,
+    "luma_contrast_before" : -0.19457023478189878,
+    "redness_contrast_after" : 0.00030539708259777476,
+    "redness_contrast_before" : 0.10199240660056089
+  },
+  "date" : "2026-09-30T09:39:26Z",
+  "environment" : "macOS host",
+  "fixture" : "synthetic skin 192x144, dark red Gaussian blob sigma 3.5 px, spots r=11 px and r=8 px",
+  "golden" : {
+    "bar_db" : 45,
+    "max_abs_diff" : 5.9604644775390625e-08,
+    "psnr_inside_spots_db" : 154.07180982583699,
+    "psnr_whole_frame_db" : 170.76522996659577
+  },
+  "is_real_device" : false,
+  "metal_device" : "Apple M1 Pro",
+  "speed" : {
+    "export_6000x4000" : {
+      "gpu_median_ms" : 9.1200000024400651,
+      "spots" : 20
+    },
+    "preview_2048x1365" : {
+      "gpu_median_ms" : 2.9433750023599714,
+      "spots" : 20
+    }
+  },
+  "suite" : "Phase 5 M1 BlemishHealRenderNode (Tẩy vết)"
+}

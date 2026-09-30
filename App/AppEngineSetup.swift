@@ -35,8 +35,8 @@ import RPVision
 enum AppEngineSetup {
 
     /// User-defaults key holding a comma-separated list of groups to keep off:
-    /// `color`, `skin`, `warp`, `eyesTeeth`, `manualMask`, `face` (face
-    /// analysis).
+    /// `color`, `skin`, `warp`, `eyesTeeth`, `manualMask`, `blemish`, `face`
+    /// (face analysis).
     static let disableKey = "RPDisableGroups"
 
     static func disabledGroups(
@@ -84,6 +84,17 @@ enum AppEngineSetup {
         if !disabled.contains("manualMask") {
             RPEngineFeatureFlags.manualMask = true
             enabled.append("manualMask")
+        }
+        // "Tẩy vết" (docs/PLAN.md Phase 5 M1/M2, docs/ADR-0028). Measured
+        // before it went on: golden 154 dB against a Double reference, 0 pixels
+        // changed outside the spots, blob contrast −0.195 → −0.0004 on the
+        // synthetic fixture, 2.9 ms (2048 px) / 9.0 ms (24 MP) for 20 spots on
+        // the Mac — `Research/bench/p5-blemish-heal-macos.json`. The node does
+        // nothing (is not even active) until a spot exists, so an untouched
+        // document renders exactly as before.
+        if !disabled.contains("blemish") {
+            RPEngineFeatureFlags.blemishHeal = true
+            enabled.append("blemish")
         }
         return enabled
     }

@@ -121,6 +121,17 @@ public enum RPEngineFeatureFlags {
         set { setValue("manualMask", newValue) }
     }
 
+    /// Phase 5 M1: "Tẩy vết" spot healing (``BlemishHealRenderNode``,
+    /// docs/ADR-0028).
+    ///
+    /// Owned entirely by that node and borrows no other flag. With it off
+    /// `RenderGraph.standard` does not register the node, so a document that
+    /// carries `perImage.blemishSpots` renders exactly as it would without them.
+    public static var blemishHeal: Bool {
+        get { value("blemishHeal") }
+        set { setValue("blemishHeal", newValue) }
+    }
+
     /// Phase 6.2: "Tạo khối" (Contour) — the landmark-anchored soft masks that
     /// gate ``ColorRenderNode``'s dodge/burn LUT step (``ContourSliders``,
     /// ``ContourMask``).

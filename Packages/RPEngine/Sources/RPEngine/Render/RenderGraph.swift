@@ -4,12 +4,18 @@ import Metal
 import RPCore
 
 /// Where a node sits in the pipeline docs/PLAN.md §2 fixes:
-/// `Decode → Color → Skin → Warp(MLS) → Eyes/Teeth → Makeup → Output`.
+/// `Decode → Color → Skin → Warp(MLS) → Eyes/Teeth → Makeup → Output`,
+/// plus Phase 5's spot healing between Color and Skin (docs/ADR-0028).
 ///
 /// The raw values are the sort key, spaced so a stage can be inserted without
 /// renumbering the ones around it.
 public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case color = 100
+    /// "Tẩy vết" (``BlemishHealRenderNode``): after Color so the donor patch is
+    /// chosen on the graded picture, before Skin so smoothing runs on skin that
+    /// is already clean, before Warp so spot coordinates are original-image
+    /// coordinates.
+    case blemish = 150
     case skin = 200
     case warp = 300
     case eyesTeeth = 400
@@ -300,6 +306,9 @@ public final class RenderGraph: @unchecked Sendable {
         var nodes: [any RenderNode] = []
         if RPEngineFeatureFlags.colorSliders {
             nodes.append(try ColorRenderNode(context: context))
+        }
+        if RPEngineFeatureFlags.blemishHeal {
+            nodes.append(try BlemishHealRenderNode(context: context))
         }
         if RPEngineFeatureFlags.skinSliders {
             nodes.append(try SkinRenderNode(context: context))

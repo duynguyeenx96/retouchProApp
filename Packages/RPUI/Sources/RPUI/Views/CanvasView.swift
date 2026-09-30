@@ -64,6 +64,9 @@ struct CanvasView: View {
     /// stroke in flight — the brush's half of the measurement ADR-0019 asks for
     /// before the flag goes on. Logged once per stroke, not per event.
     @State private var strokePaintMilliseconds: Double = 0
+    /// Where the pointer is over the canvas while "Tẩy vết" is selected, for
+    /// the brush circle. `nil` when it is elsewhere.
+    @State private var healHover: CGPoint?
     #if os(macOS)
         /// The floating histogram's own state (docs/ADR-0024). Held here rather
         /// than on ``LivePreviewController`` because it is chrome: the engine
@@ -115,13 +118,19 @@ struct CanvasView: View {
                         handleBrush(
                             phase, at: point, paneSize: content,
                             paneOriginX: paneOriginX(in: geometry.size))
-                    }
+                    },
+                    isHealing: isHealing,
+                    heal: { point in
+                        handleHeal(at: point, size: geometry.size, paneSize: content)
+                    },
+                    hover: { point in healHover = point }
                 )
             )
             // Everything below is applied **after** the input modifier, because
             // on macOS `CanvasEventCatcher` is an `NSView` overlay that would
             // otherwise swallow every click on a face outline or a chip.
             .overlay { maskOverlay(size: geometry.size, paneSize: content) }
+            .overlay { healOverlay(size: geometry.size, paneSize: content) }
             .overlay { faceOutlines(size: geometry.size, paneSize: content) }
             .overlay(alignment: .bottomLeading) {
                 if let afterPaneOverlay, !model.beforeAfter.showsOriginalFullFrame {
@@ -421,6 +430,108 @@ struct CanvasView: View {
         strokePaintMilliseconds = 0
     }
 
+    // MARK: - "Tẩy vết" (docs/PLAN.md Phase 5 M2, docs/ADR-0028)
+
+    /// `true` when a click on this canvas adds / removes a spot. The mask
+    /// brush wins if both are somehow armed (``EditorChrome`` keeps them
+    /// exclusive), and there must be a picture that is not the full-frame
+    /// original peek.
+    private var isHealing: Bool {
+        guard chrome?.macTool == .heal, chrome?.isBrushing != true, original != nil,
+            model.activeShot != nil, !model.beforeAfter.showsOriginalFullFrame
+        else { return false }
+        return true
+    }
+
+    /// The radius (long-side fraction) the next click will use.
+    private var healRadius: Double {
+        chrome?.healRadius ?? model.defaultBlemishRadius
+    }
+
+    private func handleHeal(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) {
+        guard let original else { return }
+        let imageSize = original.pixelSize
+        let frame = model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize)
+        guard
+            let pixel = BlemishBrush.imagePoint(
+                viewPoint: viewPoint, paneWidth: paneSize.width,
+                afterPaneOriginX: paneOriginX(in: size), imageSize: imageSize, frame: frame),
+            let point = BlemishBrush.normalized(pixel, imageSize: imageSize)
+        else { return }
+        let radius = healRadius
+        let before = model.blemishSpots.count
+        Task {
+            await model.toggleBlemishSpot(at: point, radius: radius)
+            let after = model.blemishSpots.count
+            let message =
+                "[RPUI] heal click at image (\(Int(pixel.x)), \(Int(pixel.y))) px of "
+                + "\(Int(imageSize.width))x\(Int(imageSize.height)), radius "
+                + String(format: "%.4f", radius) + " → spots \(before) → \(after), nodes "
+                + (model.live?.lastNodes.joined(separator: "→") ?? "-")
+            EditorModel.log.log("\(message, privacy: .public)")
+        }
+    }
+
+    /// Existing spots, faint, and the brush circle under the pointer — only
+    /// while the tool is selected, so the picture is clean the rest of the
+    /// time. Drawn over the "Sau" pane and, in the dual-pane comparison, over
+    /// "Trước" too (a click there means the same image point —
+    /// ``BlemishBrush/imagePoint(viewPoint:paneWidth:afterPaneOriginX:imageSize:frame:)``).
+    @ViewBuilder
+    private func healOverlay(size: CGSize, paneSize: CGSize) -> some View {
+        if isHealing, let original {
+            let imageSize = original.pixelSize
+            let frame = model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize)
+            let longSide = max(imageSize.width, imageSize.height)
+            let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
+            let spots = model.blemishSpots
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(origins.enumerated()), id: \.offset) { _, originX in
+                    ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
+                        let centre = ManualMaskBrushGeometry.viewPoint(
+                            maskPoint: CGPoint(x: spot.x * longSide, y: spot.y * longSide),
+                            imageSize: imageSize, frame: frame)
+                        let r = ManualMaskBrushGeometry.viewLength(
+                            maskLength: spot.radius * Double(longSide), imageSize: imageSize,
+                            frame: frame)
+                        Circle()
+                            .stroke(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .frame(width: max(4, 2 * r), height: max(4, 2 * r))
+                            .position(x: originX + centre.x, y: centre.y)
+                    }
+                }
+                if let hover = healHover {
+                    let r = ManualMaskBrushGeometry.viewLength(
+                        maskLength: healRadius * Double(longSide), imageSize: imageSize,
+                        frame: frame)
+                    Circle()
+                        .stroke(.black.opacity(0.5), lineWidth: 3)
+                        .overlay(Circle().stroke(.white.opacity(0.95), lineWidth: 1.2))
+                        .frame(width: max(4, 2 * r), height: max(4, 2 * r))
+                        .position(hover)
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .allowsHitTesting(false)
+            .overlay(alignment: .top) {
+                // Top, not bottom: the bottom edge already carries the face
+                // chips ("Mặt 1") and the live-preview warning.
+                Text(
+                    "Tẩy vết · Ø \(Int((2 * healRadius * Double(longSide)).rounded())) px · [ ] đổi cỡ · click vết đã có để gỡ"
+                )
+                .font(RPTheme.text(11))
+                .foregroundStyle(RPTheme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
+                // Below the "Trước" / "Sau" badges (10 pt inset, ~24 pt tall).
+                .padding(.top, 44)
+                .allowsHitTesting(false)
+            }
+        }
+    }
+
     // MARK: - Face outlines
 
     /// One tappable outline per detected face, shown only when the choice
@@ -691,6 +802,11 @@ private struct CanvasInputModifier: ViewModifier {
     /// which is the gesture the stroke needs.
     var isBrushing = false
     var brush: (CanvasBrushPhase, CGPoint) -> Void = { _, _ in }
+    /// `true` while "Tẩy vết" is selected: a click adds / removes a spot, a drag
+    /// still pans (macOS only — the tool lives on the Mac toolbar).
+    var isHealing = false
+    var heal: (CGPoint) -> Void = { _ in }
+    var hover: (CGPoint?) -> Void = { _ in }
 
     func body(content: Content) -> some View {
         #if os(macOS)
@@ -714,7 +830,10 @@ private struct CanvasInputModifier: ViewModifier {
                     },
                     onHoldOriginal: holdOriginal,
                     isBrushing: isBrushing,
-                    onBrush: brush
+                    onBrush: brush,
+                    isHealing: isHealing,
+                    onHeal: heal,
+                    onHover: hover
                 )
             }
         #else
