@@ -107,7 +107,7 @@ public final class BlemishHealRenderNode: RenderNode, @unchecked Sendable {
     }
 
     public func isActive(for request: RenderRequest) -> Bool {
-        !BlemishSpots.read(request.editState).isEmpty
+        !BlemishSpots.active(request.editState).isEmpty
     }
 
     /// Spots in the pixels of a `width × height` texture, in the layout the
@@ -139,7 +139,7 @@ public final class BlemishHealRenderNode: RenderNode, @unchecked Sendable {
         destination: any MTLTexture,
         request: RenderRequest
     ) throws {
-        let spots = BlemishSpots.read(request.editState)
+        let spots = BlemishSpots.active(request.editState)
         guard !spots.isEmpty else {
             try RenderGraph.encodeCopy(
                 into: commandBuffer, context: context, source: source, destination: destination)

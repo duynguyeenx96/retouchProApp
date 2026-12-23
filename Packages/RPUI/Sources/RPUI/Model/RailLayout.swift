@@ -333,7 +333,9 @@ public enum RailLayout {
         // 2026-09-18), so it sits here rather than under "Cơ thể". The label is
         // still the canvas's literal (cross-cutting rule 6); it is locked.
         RailItemDescriptor(id: "plump", label: "Căng mọng", systemImage: "drop"),
-        RailItemDescriptor(id: "acne", label: "Mụn", systemImage: "circle.dotted"),
+        RailItemDescriptor(
+            id: "acne", label: "Mụn", systemImage: "circle.dotted",
+            sectionKey: SliderPanelLayout.PanelKey.acne),
     ]
 
     /// The three sub-features of the skin — **not** filed under "Mặt", because

@@ -89,7 +89,7 @@ struct RailLayoutTests {
     /// `RPEngineFeatureFlags.headSliders` off.
     private static let activeLabels: Set<String> = [
         "Hình dáng mặt", "Mịn da", "Kiềm dầu", "Mắt", "Răng", "Đầu", "Tạo khối",
-        "Sửa da",
+        "Sửa da", "Mụn",
     ]
 
     /// The one item that opens a **screen** instead of a slider group: "Mẫu"
@@ -229,6 +229,8 @@ struct RailLayoutTests {
             guard let key = item.sectionKey else { continue }
             let section = SliderPanelLayout.section(forKey: key)
             #expect(section?.key == key, "\(item.id)")
+            // "Mụn" keeps its setting with the photo (docs/ADR-0034).
+            if section?.isPerImage == true { continue }
             #expect(section.map { namespaces.contains($0.storageKey) } == true, "\(item.id)")
         }
         #expect(
@@ -244,7 +246,7 @@ struct RailLayoutTests {
     /// rather than one that grows a nineteenth entry when another suite happens
     /// to have the brush switched on.
     @MainActor
-    @Test("The eight active leaves point at the panels the wiring table names")
+    @Test("The nine active leaves point at the panels the wiring table names")
     func wiringTable() async throws {
         try await Self.withManualMask(false) {
         let byLabel = Dictionary(
@@ -257,6 +259,7 @@ struct RailLayoutTests {
         #expect(byLabel["Đầu"]?.sectionKey == SliderPanelLayout.PanelKey.head)
         #expect(byLabel["Tạo khối"]?.sectionKey == SliderPanelLayout.PanelKey.contour)
         #expect(byLabel["Sửa da"]?.sectionKey == SliderPanelLayout.PanelKey.skinFix)
+        #expect(byLabel["Mụn"]?.sectionKey == SliderPanelLayout.PanelKey.acne)
 
         // The user-visible half of the same fact: one slider under "Răng" and
         // one under "Kiềm dầu", three under "Mắt", seven under "Mịn da" — and
@@ -306,20 +309,20 @@ struct RailLayoutTests {
     /// being off disables the controls inside those panels instead of locking
     /// the items.)
     @MainActor
-    @Test("The other eight leaves are locked, for the four different reasons")
+    @Test("The other seven leaves are locked, for the four different reasons")
     func lockedItems() async throws {
         try await Self.withManualMask(false) {
         let locked = RailLayout.leafItems.filter(\.isLocked)
-        #expect(locked.count == 8)
+        #expect(locked.count == 7)
         #expect(
             locked.map(\.label) == [
-                "Căng mọng", "Mụn",
+                "Căng mọng",
                 "Trang điểm", "Thu gọn", "Săn chắc", "Tóc", "Khoá nền", "Cọ mask",
             ])
 
-        // No section behind it at all and no specific reason: four of the eight.
+        // No section behind it at all and no specific reason: three of the seven.
         let unbacked = locked.filter { $0.sectionKey == nil && $0.lockedReason == nil }
-        #expect(unbacked.count == 4)
+        #expect(unbacked.count == 3)
         for item in unbacked { #expect(item.lockedHint == "chưa khả dụng", "\(item.id)") }
 
         // The two Phase 5 groups keep the panel's own wording.
@@ -377,7 +380,7 @@ struct RailLayoutTests {
             uniqueKeysWithValues: RailLayout.leafItems.map { ($0.label, $0) })
         chrome.activeGroupKey = SliderPanelLayout.PanelKey.smooth
 
-        for label in ["Thu gọn", "Trang điểm", "Tóc", "Khoá nền", "Mụn"] {
+        for label in ["Thu gọn", "Trang điểm", "Tóc", "Khoá nền"] {
             chrome.selectRailItem(try #require(byLabel[label]))
             #expect(
                 chrome.activeGroupKey == SliderPanelLayout.PanelKey.smooth,
@@ -870,7 +873,7 @@ struct RailLayoutTests {
     @Test("Every unlocked slider panel is reachable from the rail")
     func noWorkingSectionIsOrphaned() {
         let working = Set(SliderPanelLayout.sections.filter { !$0.isLocked }.map(\.key))
-        #expect(working.count == 9)
+        #expect(working.count == 10)
         #expect(RailLayout.reachableSectionKeys == working)
     }
 

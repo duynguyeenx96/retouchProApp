@@ -40,7 +40,8 @@ struct DesignShellTests {
     func groupTabs() {
         #expect(
             SliderPanelLayout.sections.map(\.title) == [
-                "Mịn da", "Kiềm dầu", "Sửa da", "Mặt", "Đầu", "Tạo khối", "Mắt", "Răng",
+                "Mịn da", "Kiềm dầu", "Sửa da", "Mặt", "Đầu", "Tạo khối", "Mụn", "Mắt",
+                "Răng",
                 "Màu", "Trang điểm", "Tóc",
             ])
         #expect(!SliderPanelLayout.sections.map(\.title).contains("Mắt & Răng"))

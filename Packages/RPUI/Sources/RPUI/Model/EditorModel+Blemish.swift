@@ -81,8 +81,9 @@ public enum BlemishBrush {
 }
 
 extension EditorModel {
-    /// The open shot's "Tẩy vết" spots, oldest first.
-    public var blemishSpots: [BlemishSpot] { BlemishSpots.read(activeEditState) }
+    /// Everything healed on the open shot: "Tẩy vết" spots, oldest first, then
+    /// what "Mụn" found.
+    public var blemishSpots: [BlemishSpot] { BlemishSpots.active(activeEditState) }
 
     /// The default brush radius for the open shot (long-side fraction).
     public var defaultBlemishRadius: Double {
@@ -92,8 +93,8 @@ extension EditorModel {
     }
 
     /// A click with "Tẩy vết": on an existing spot it removes that spot,
-    /// anywhere else it adds one of `radius` there. `point` is in long-side
-    /// fractions.
+    /// anywhere else it adds one of `radius` there. A spot "Mụn" found is left on
+    /// the photo from then on. `point` is in long-side fractions.
     ///
     /// The spot list is part of the shot's edit document
     /// (`perImage.blemishSpots`), so this goes through exactly the path a face
@@ -102,10 +103,8 @@ extension EditorModel {
     /// It never reaches a preset or a "copy settings": both drop `perImage`.
     public func toggleBlemishSpot(at point: CGPoint, radius: Double) async {
         guard activeShot != nil,
-            let spots = BlemishSpots.toggling(at: point, radius: radius, in: blemishSpots)
+            let state = BlemishSpots.toggling(at: point, radius: radius, in: activeEditState)
         else { return }
-        var state = activeEditState
-        BlemishSpots.write(spots, into: &state)
         replaceActiveEditState(state)
         await commitEditState()
     }

@@ -1,0 +1,55 @@
+# ADR-0034 — "Mụn": finding blemishes automatically
+
+Status: accepted — 2026-12-23. Scope: docs/PLAN.md Phase 5 **M3**.
+
+## Decision
+
+1. **Detector** (`BlemishDetector`, RPEngine, CPU, no model). The face is cut out
+   of the full-size photo at 800 px wide at most. A mark is a round dark dot in
+   the log of the **green** channel, where blood and pigment both absorb: the
+   retoucher's black-and-white check layer. Five sizes, 0.35–1.4 % of the face
+   width.
+2. **A dot counts only when the skin is lighter all the way round it** (eight
+   sectors). This is what rejects hairs, lashes, folds and collars. Its contrast
+   must also be twice the grain around it.
+3. **Searched area**: skin and nose masks, minus margins round eyes, brows, lips,
+   hair and glasses, minus a disc round each nostril (FaceMesh 97/98, 326/327).
+4. **Moles** are as dark in red as in green; a pimple nearly disappears in red.
+   Moles are kept unless "Xoá cả nốt ruồi" is on.
+5. **Stored per photo**: `perImage["blemishAuto"]` holds the marks with their
+   contrast, the slider and the mole switch. Canvas, thumbnail and export heal
+   the same list (`BlemishSpots.active`), and the slider is only a threshold, so
+   a drag never searches again. It never enters a preset or a paste.
+6. **"Tẩy vết" on a found mark keeps it** on the photo, also after searching
+   again.
+7. The search runs only when "Tìm mụn" is pressed, on the selected photos, and
+   writes at the end. PLAN's `blemishAuto` flag was not added: nothing happens
+   until the button is pressed, and `blemishHeal` still gates the healing.
+
+## Measured
+
+Eleven of the user's RAW portraits (not in the repo), one face each, 258–1248 px
+wide. Marks were labelled by eye among the candidates of a looser detector.
+
+| Slider | Contrast | Found | Not a labelled mark | Labelled marks found |
+|---|---|---|---|---|
+| 60 (default) | 0.13 | 41 | 2 | 33 of 36 |
+| 70 | 0.10 | 50 | 3 | 38 of 42 |
+| 100 | 0.05 | 68 | 18 | — |
+
+* Counts include moles; doubtful candidates count neither way. At the default 26
+  marks are healed and 15 moles are kept.
+* **Optimistic**: the thresholds were tuned on the same photos, one person did the
+  labelling, and a mark the looser detector also missed is not in the table.
+* On one 33 MP photo, two marks healed: 344 pixels differ from the render without
+  healing, none outside the two discs.
+* Detection took 0.04–0.65 s per face on the Mac, decoding excluded, with other
+  work running.
+
+## Not covered
+
+* **No heavy acne in the set.** Clustered or inflamed acne is untested: the "lighter
+  all round" rule will miss marks that touch each other.
+* Large flat patches (melasma, redness) are not dots; that is "Mịn da".
+* Only the face is searched, not neck or shoulders.
+* Not run on an iPhone.

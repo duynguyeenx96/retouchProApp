@@ -98,6 +98,10 @@ public final class EditorModel {
     public internal(set) var lightProgress: LightProgress?
     /// What the last white balance / match action did.
     public internal(set) var lightMessage: String?
+    /// "Mụn" (`EditorModel+AutoBlemish`): photos searched so far.
+    public internal(set) var blemishProgress: LightProgress?
+    /// What the last search found.
+    public internal(set) var blemishMessage: String?
     /// Result of the last copy or paste, for the filmstrip's status line.
     /// Cleared by ``dismissSettingsMessage()``.
     public internal(set) var lastSettingsMessage: String?
@@ -377,6 +381,10 @@ public final class EditorModel {
     /// touched from this panel.
     public func resetSection(_ section: SliderSectionDescriptor) {
         guard !section.isLocked else { return resetSection(section.storageKey) }
+        if section.isPerImage {
+            Task { await clearAutoBlemishes() }
+            return
+        }
         for parameter in section.parameters {
             activeEditState.setSlider(parameter.key, in: section.storageKey, to: Slider.defaultValue)
         }

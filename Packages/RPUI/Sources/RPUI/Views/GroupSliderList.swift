@@ -60,13 +60,15 @@ struct GroupSliderList: View {
                     .padding(.top, 12)
                     .padding(.bottom, 4)
             }
-            if let blockedReason {
+            if let blockedReason, !section.isPerImage {
                 Label(blockedReason, systemImage: "info.circle")
                     .font(RPTheme.text(11))
                     .foregroundStyle(RPTheme.textTertiary)
                     .padding(.vertical, 8)
             }
-            if section.isLocked {
+            if section.isPerImage {
+                BlemishControls(model: model, thumbSize: thumbSize)
+            } else if section.isLocked {
                 ForEach(section.plannedParameters, id: \.self) { name in
                     RPSliderRow(
                         label: name, value: 0, thumbSize: thumbSize, isEnabled: false,

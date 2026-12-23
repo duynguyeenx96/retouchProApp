@@ -28,7 +28,7 @@ struct SliderPanelLayoutTests {
         #expect(SliderPanelLayout.storageKeys.filter { $0 != mask } == EditState.SectionKey.all)
         #expect(SliderPanelLayout.storageKeys.contains(mask))
         #expect(!EditState.SectionKey.all.contains(mask))
-        for section in SliderPanelLayout.sections {
+        for section in SliderPanelLayout.sections where !section.isPerImage {
             #expect(
                 EditState.SectionKey.all.contains(section.storageKey) || section.storageKey == mask,
                 "\(section.key)")

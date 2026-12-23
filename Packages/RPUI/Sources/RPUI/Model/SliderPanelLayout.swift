@@ -218,6 +218,10 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// control does not exist when it does (docs/ADR-0021 §UI).
     public var isLocked: Bool { parameters.isEmpty && toggles.isEmpty }
 
+    /// "Mụn" keeps its setting next to the marks found on that one photo
+    /// (``RPEngine/AutoBlemishes``), not in a section a preset could carry.
+    public var isPerImage: Bool { key == SliderPanelLayout.PanelKey.acne }
+
     /// Labels only, kept because the Phase 1 panel and its tests are written
     /// against it and because the Phase 5 groups still have nothing else.
     public var plannedParameters: [String] {
@@ -234,6 +238,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// "Sửa da" shares `mask` with "Khoá nền"'s own boolean and must not light
     /// its dot.
     public func activeParameterCount(in state: EditState) -> Int {
+        if isPerImage { return AutoBlemishes.read(state) == nil ? 0 : 1 }
         let values = state[section: storageKey]
         let sliders = parameters.reduce(into: 0) { count, parameter in
             if values.slider(parameter.key) != Slider.defaultValue { count += 1 }
@@ -420,6 +425,9 @@ public enum SliderPanelLayout {
         /// RPCore keeps out of `EditState.SectionKey.all` precisely because it
         /// is not a set of sliders.
         public static let skinFix = "skinFix"
+        /// "Mụn" — marks found automatically (docs/ADR-0034). Not a namespace of
+        /// `EditState.sections`: see `SliderSectionDescriptor.isPerImage`.
+        public static let acne = "acne"
     }
 
     /// Which of `EyesTeethSliders.Key.all` belong to the "Răng" panel. Everything
@@ -666,6 +674,20 @@ public enum SliderPanelLayout {
             needsFace: true,
             gatedBy: .contourSliders
         ),
+        SliderSectionDescriptor(
+            key: PanelKey.acne,
+            title: "Mụn",
+            panelTitle: "Xoá mụn",
+            sectionCaption: "Tự tìm trên da mặt",
+            systemImage: "circle.dotted",
+            phase: "Phase 5",
+            parameters: [
+                SliderParameter(
+                    key: "amount", label: "Mụn", direction: "càng cao càng xoá cả nốt mờ",
+                    range: Slider.range)
+            ],
+            needsFace: true
+        ),
         // Two panels, one namespace (2026-09-18). "Mắt" keeps the three eye
         // sliders; "Răng" is the single Trắng răng. Both write into
         // `EditState.SectionKey.eyesTeeth` through `storageKey`, so the document
@@ -862,7 +884,7 @@ public enum SliderPanelLayout {
     /// than sliders and several callers read `all` as "every slider group".
     public static var storageKeys: [String] {
         sections.reduce(into: [String]()) { keys, section in
-            if !keys.contains(section.storageKey) { keys.append(section.storageKey) }
+            if !section.isPerImage, !keys.contains(section.storageKey) { keys.append(section.storageKey) }
         }
     }
 
