@@ -166,7 +166,7 @@ struct FilmstripSelectionTests {
         #expect(added)
 
         #expect(selection.selectedShotIDs == [shots[0].id, shots[2].id])
-        #expect(selection.activeShotID == shots[2].id)
+        #expect(selection.activeShotID == shots[0].id, "the photo a sync copies from stays open")
         #expect(selection.isMultiSelecting)
         #expect(selection.selectedIDs(in: shots) == [shots[0].id, shots[2].id])
     }
@@ -175,9 +175,9 @@ struct FilmstripSelectionTests {
     func commandClickRemoves() {
         let shots = Self.shots(4)
         var selection = FilmstripSelection()
-        selection.select(shots[0].id, in: shots)
+        selection.select(shots[3].id, in: shots)
         selection.toggle(shots[1].id, in: shots)
-        selection.toggle(shots[3].id, in: shots)
+        selection.toggle(shots[0].id, in: shots)
         #expect(selection.activeShotID == shots[3].id)
 
         selection.toggle(shots[3].id, in: shots)
@@ -207,12 +207,18 @@ struct FilmstripSelectionTests {
         let ranged = selection.selectRange(to: shots[3].id, in: shots)
         #expect(ranged)
         #expect(selection.selectedShotIDs == Set(shots[1...3].map(\.id)))
-        #expect(selection.activeShotID == shots[3].id)
+        #expect(selection.activeShotID == shots[1].id)
 
         // A second shift-click pivots on the same anchor rather than stacking.
         selection.selectRange(to: shots[0].id, in: shots)
         #expect(selection.selectedShotIDs == Set(shots[0...1].map(\.id)))
-        #expect(selection.activeShotID == shots[0].id)
+        #expect(selection.activeShotID == shots[1].id)
+
+        // A range that leaves the open photo out opens its anchor.
+        selection.toggle(shots[3].id, in: shots)
+        selection.selectRange(to: shots[4].id, in: shots)
+        #expect(selection.selectedShotIDs == Set(shots[3...4].map(\.id)))
+        #expect(selection.activeShotID == shots[3].id)
     }
 
     @Test("A plain click collapses the batch back to one")
@@ -236,7 +242,7 @@ struct FilmstripSelectionTests {
 
         let stepped = selection.selectNext(in: shots)
         #expect(stepped)
-        #expect(selection.selectedShotIDs == [shots[3].id])
+        #expect(selection.selectedShotIDs == [shots[1].id])
     }
 
     @Test("Select all, then collapse back to the open photo")
@@ -256,9 +262,9 @@ struct FilmstripSelectionTests {
     func synchronizePrunesTheBatch() {
         let shots = Self.shots(4)
         var selection = FilmstripSelection()
-        selection.select(shots[0].id, in: shots)
+        selection.select(shots[3].id, in: shots)
         selection.toggle(shots[2].id, in: shots)
-        selection.toggle(shots[3].id, in: shots)
+        selection.toggle(shots[0].id, in: shots)
 
         // shot-3 (the open one) is deleted.
         let remaining = Array(shots.prefix(3))

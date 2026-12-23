@@ -112,7 +112,9 @@ public final class EditorModel {
     public internal(set) var lastSettingsMessage: String? {
         didSet {
             settingsMessageTimer?.cancel()
-            guard let message = lastSettingsMessage, !message.hasPrefix("Không ") else { return }
+            guard let message = lastSettingsMessage, !message.hasPrefix("Không ghi được"),
+                !message.hasPrefix("Không chép được")
+            else { return }
             let lifetime = settingsMessageLifetime
             settingsMessageTimer = Task { [weak self] in
                 try? await Task.sleep(for: lifetime)

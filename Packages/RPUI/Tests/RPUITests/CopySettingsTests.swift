@@ -180,15 +180,18 @@ struct CopySettingsTests {
         #expect(model.shots.count == 2)
     }
 
-    @Test("⌘-clicking another photo opens it and keeps its own edits")
-    func toggleSelectionOpensTheShot() async throws {
+    @Test("⌘-clicking the open photo out of the batch opens the other and keeps both edits")
+    func toggleSelectionKeepsEdits() async throws {
         let temp = try TempProject()
         defer { temp.cleanUp() }
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
         await editActiveShot(model)
 
         await model.toggleSelection(shotID: temp.project.shots[1].id)
+        #expect(model.activeShot?.id == temp.project.shots[0].id)
+        #expect(!model.activeEditState.isDefault)
 
+        await model.toggleSelection(shotID: temp.project.shots[0].id)
         #expect(model.activeShot?.id == temp.project.shots[1].id)
         #expect(model.activeEditState.isDefault)
         // Leaving the first photo committed it.
@@ -197,8 +200,8 @@ struct CopySettingsTests {
                 .slider("smooth", in: EditState.SectionKey.skin) == 40)
     }
 
-    @Test("Extending the selection with ⇧ opens the shot at the end of the range")
-    func extendSelectionOpensTheEnd() async throws {
+    @Test("Extending the selection with ⇧ keeps the open photo open")
+    func extendSelectionKeepsTheOpenPhoto() async throws {
         let temp = try TempProject()
         defer { temp.cleanUp() }
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
@@ -206,7 +209,7 @@ struct CopySettingsTests {
         await model.extendSelection(toShotID: temp.project.shots[2].id)
 
         #expect(model.selection.selectedShotIDs.count == 3)
-        #expect(model.activeShot?.id == temp.project.shots[2].id)
+        #expect(model.activeShot?.id == temp.project.shots[0].id)
         #expect(model.pasteTargetIDs == temp.project.shots.map(\.id))
     }
 
@@ -266,11 +269,13 @@ struct CopySettingsTests {
         defer { temp.cleanUp() }
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
         model.settingsMessageLifetime = .milliseconds(20)
-        model.lastSettingsMessage = "Đã đồng bộ 4 ảnh."
-        for _ in 0..<100 where model.lastSettingsMessage != nil {
-            try await Task.sleep(for: .milliseconds(20))
+        for message in ["Đã đồng bộ 4 ảnh.", "Không có ảnh nào thay đổi."] {
+            model.lastSettingsMessage = message
+            for _ in 0..<100 where model.lastSettingsMessage != nil {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(model.lastSettingsMessage == nil)
         }
-        #expect(model.lastSettingsMessage == nil)
 
         model.lastSettingsMessage = "Không ghi được 1 ảnh: A.ARW."
         try await Task.sleep(for: .milliseconds(120))

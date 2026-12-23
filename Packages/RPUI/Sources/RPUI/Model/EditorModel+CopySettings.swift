@@ -51,8 +51,8 @@ extension EditorModel {
     /// ⌘-click on macOS / a tap in the phone library's "Chọn" mode.
     ///
     /// Goes through the same "leaving a shot commits it, arriving loads it"
-    /// sequence as ``select(shotID:)`` — ⌘-clicking a photo opens it, so an
-    /// uncommitted slider drag on the outgoing shot must not be lost.
+    /// sequence as ``select(shotID:)``: taking the open photo out of the batch
+    /// opens another, and an uncommitted slider drag must not be lost.
     public func toggleSelection(shotID: ShotID) async {
         let shots = project.shots
         await changeSelection { selection in selection.toggle(shotID, in: shots) }

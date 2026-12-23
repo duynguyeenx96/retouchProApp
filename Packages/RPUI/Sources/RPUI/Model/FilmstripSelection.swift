@@ -143,8 +143,9 @@ public struct FilmstripSelection: Hashable, Sendable {
     /// ⌘-click on macOS, a tap in the phone's "Chọn" mode: adds `id` to the
     /// batch selection, or takes it out again.
     ///
-    /// Adding makes `id` the active shot — ⌘-clicking a photo shows it, which is
-    /// what both Finder and Lightroom do. Removing the active shot hands
+    /// The open photo stays open, as in Lightroom: it is the one "Đồng bộ" copies
+    /// **from**, so opening `id` would turn a sync around and write an unedited
+    /// photo over the finished one. Removing the active shot hands
     /// "active" to the nearest shot still selected, so the canvas never ends up
     /// showing something that is not in the selection.
     ///
@@ -164,14 +165,15 @@ public struct FilmstripSelection: Hashable, Sendable {
             }
         } else {
             selectedShotIDs.insert(id)
-            setActive(id, index: index)
+            if activeShotID == nil { setActive(id, index: index) }
         }
         anchorShotID = id
         return true
     }
 
-    /// ⇧-click: selects everything between the anchor and `id`, inclusive, and
-    /// makes `id` active. The anchor is left where it was, so a second
+    /// ⇧-click: selects everything between the anchor and `id`, inclusive. The
+    /// open photo stays open while it is in that range (see ``toggle(_:in:)``);
+    /// otherwise the anchor opens. The anchor is left where it was, so a second
     /// shift-click re-measures the range instead of stacking onto the first.
     ///
     /// `visible` is what the user is looking at when that is less than the
@@ -182,17 +184,20 @@ public struct FilmstripSelection: Hashable, Sendable {
         to id: ShotID, in shots: [Shot], visible: [Shot]? = nil
     ) -> Bool {
         let candidates = visible ?? shots
-        guard let index = shots.firstIndex(where: { $0.id == id }),
-            let target = candidates.firstIndex(where: { $0.id == id })
+        guard let target = candidates.firstIndex(where: { $0.id == id })
         else { return false }
         let anchorIndex =
             anchorShotID.flatMap { anchor in candidates.firstIndex { $0.id == anchor } }
             ?? activeIndex(in: candidates)
             ?? target
         let range = min(anchorIndex, target)...max(anchorIndex, target)
+        let anchor = candidates[anchorIndex].id
+        guard let anchorInProject = shots.firstIndex(where: { $0.id == anchor }) else { return false }
         selectedShotIDs = Set(range.map { candidates[$0].id })
-        setActive(id, index: index)
-        anchorShotID = candidates[anchorIndex].id
+        if activeShotID.map({ !selectedShotIDs.contains($0) }) ?? true {
+            setActive(anchor, index: anchorInProject)
+        }
+        anchorShotID = anchor
         return true
     }
 

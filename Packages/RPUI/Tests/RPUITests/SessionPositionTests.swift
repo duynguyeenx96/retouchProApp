@@ -18,8 +18,8 @@ struct SessionPositionTests {
         let ids = temp.project.shots.map(\.id)
         do {
             let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
-            await model.select(shotID: ids[2])
-            await model.toggleSelection(shotID: ids[3])  // ⌘-click: 3 opens, 2 stays selected
+            await model.select(shotID: ids[3])
+            await model.toggleSelection(shotID: ids[2])  // ⌘-click: 3 stays open
             model.viewport.setZoom(
                 2, anchor: CGPoint(x: 100, y: 80), viewSize: CGSize(width: 800, height: 600))
             model.noteTab(.edit)

@@ -1498,6 +1498,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Đã bấm thử thật trên app: tạo dự án, nhập ảnh, preset `.cube`, phối cảnh, xoay / cắt, tìm mụn, cọ mịn da, khớp màu, áp cho cả loạt và hoàn tác, xuất ảnh. Các lỗi gặp phải đã sửa (commit `8b96bba`).
 - Thêm phím ⌘A chọn hết, ⌘D bỏ chọn.
 - "Đồng bộ" ở cuối cột phải chép chỉnh sửa của ảnh đang mở sang các ảnh đang chọn như Sync của Lightroom, có "Giữ WB", hoàn tác được cả lượt. Công tắc cũ cùng tên đổi thành "Mọi khuôn mặt", chỉ hiện khi ảnh có từ hai mặt.
+- ⌘-click và ⇧-click giữ nguyên ảnh đang mở như Lightroom. Trước đó ảnh vừa bấm sẽ mở ra, nên "Đồng bộ" có thể chép ngược từ ảnh chưa chỉnh sang ảnh đã chỉnh xong.
 - iPhone chưa đo nên "Sửa da" vẫn tắt ở đó.
 
 **Cập nhật (2026-12-24) — Nhập LUT `.cube` làm preset (ADR-0048)**
