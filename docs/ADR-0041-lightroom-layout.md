@@ -30,6 +30,8 @@ Mac. The phone keeps its layout.
   matching a reference photo, curve, HSL, colour grading, noise, effects,
   calibration. "Cơ bản" keeps the stored key of "Ánh sáng", so it opens for whoever
   had that open.
+* **"Màu" is on top of the rail, and the panel a fresh editor opens on**, on the
+  phone too: the user does colour before retouching. It was last until now.
 * **The rail of tools stays on the far right**, with its labels. Lightroom has no
   counterpart to the retouching groups.
 * **Tab** hides both sides. A strip at the left edge shuts the left panel alone, and

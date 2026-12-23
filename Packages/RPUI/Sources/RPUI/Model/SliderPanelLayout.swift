@@ -928,12 +928,8 @@ public enum SliderPanelLayout {
         }
     }
 
-    /// The group a freshly opened editor starts on: the first working one
-    /// ("Mịn da" since the skin split — the same sliders the old "Da" panel
-    /// opened on, minus Khử bóng dầu).
-    public static var defaultSectionKey: String {
-        sections.first { !$0.isLocked }?.key ?? PanelKey.smooth
-    }
+    /// The group a freshly opened editor starts on: Màu, the user's first step.
+    public static var defaultSectionKey: String { EditState.SectionKey.color }
 }
 
 extension HueBand {

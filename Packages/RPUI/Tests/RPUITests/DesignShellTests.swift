@@ -94,9 +94,9 @@ struct DesignShellTests {
     @Test("Tapping a locked group does nothing; tapping a working one switches")
     func selectingGroups() {
         let chrome = EditorChrome()
-        // "Mịn da" since the skin split — the first working panel, which is what
-        // `defaultSectionKey` means. (It was `EditState.SectionKey.skin` while
-        // that namespace had exactly one panel.)
+        // Colour is the first step.
+        #expect(chrome.activeGroupKey == EditState.SectionKey.color)
+        chrome.selectGroup(SliderPanelLayout.PanelKey.smooth)
         #expect(chrome.activeGroupKey == SliderPanelLayout.PanelKey.smooth)
         chrome.selectGroup(EditState.SectionKey.color)
         #expect(chrome.activeGroupKey == EditState.SectionKey.color)

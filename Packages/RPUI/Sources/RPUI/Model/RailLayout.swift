@@ -267,8 +267,9 @@ public enum RailPresentation: Hashable, Sendable {
 ///
 /// **The order is not the canvas's either.** The canvas order buried the tools
 /// the user actually opens first behind locked placeholders; the user's real
-/// sequence is **Mặt → Da first**, everything else after them in the canvas's
-/// relative order, and **Màu last** (``colorItem``, pinned at the trailing end).
+/// sequence is **Màu first** (``colorItem``, pinned at the leading end; their
+/// correction of 2026-12-23), then **Mặt → Da**, and everything else after them in
+/// the canvas's relative order.
 /// Inside each parent the children run in workflow order — reshape, eyes, teeth,
 /// then the rest in the canvas's own order ("Đầu" and "Tạo khối" keep the slots
 /// they already had now that they open panels, rather than being promoted past
@@ -496,11 +497,10 @@ public enum RailLayout {
     /// panel it opens; the literals are only the unreachable fallback for a
     /// missing section, which would make the item locked and inert anyway.
     ///
-    /// It sits at the **trailing end** (right of the phone row, bottom of the
-    /// Mac rail) because colour is the user's *last* step — the same reason
-    /// "Mặt" leads ``items``. Pinned-and-last, not merely appended to
-    /// the scrolling list: being outside the scroll view is what guarantees the
-    /// Color panel cannot be scrolled out of reach.
+    /// It sits at the **leading end** (left of the phone row, top of the Mac
+    /// rail) because colour is the user's *first* step (2026-12-23). Pinned, not
+    /// merely put first in the scrolling list: being outside the scroll view is
+    /// what guarantees the Color panel cannot be scrolled out of reach.
     public static let colorItem: RailItemDescriptor = {
         let section = SliderPanelLayout.section(forKey: EditState.SectionKey.color)
         return RailItemDescriptor(
@@ -511,12 +511,12 @@ public enum RailLayout {
     }()
 
     /// Everything the rail draws at the top level, in the order it is drawn: the
-    /// scrolling eight, then the pinned Màu chip. **Not** the children — those
+    /// pinned Màu chip, then the scrolling eight. **Not** the children — those
     /// are drawn one level in, by the panel's own strip.
-    public static var allItems: [RailItemDescriptor] { items + [colorItem] }
+    public static var allItems: [RailItemDescriptor] { [colorItem] + items }
 
-    /// Every item a tap can land on: the top-level eight, each parent's children
-    /// spliced in after it, then the pinned Màu chip. Use this — not
+    /// Every item a tap can land on: the pinned Màu chip, then the top-level eight
+    /// with each parent's children spliced in after it. Use this — not
     /// ``allItems`` — to ask "can the user get anywhere from here".
     public static var leafItems: [RailItemDescriptor] {
         allItems.flatMap { $0.children ?? [$0] }

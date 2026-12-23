@@ -1490,6 +1490,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Màn hình chỉnh ảnh trên Mac: bên trái là Navigator, preset, sao chép / dán; bên phải là histogram trên cùng rồi tới thanh kéo; thanh kéo nằm gọn một dòng. Thay cho bố cục kiểu Evoto; iPhone giữ nguyên.
 - Rê chuột lên preset thì Navigator cho xem thử. Phím Tab ẩn hai bên.
 - Panel Màu xếp theo thứ tự của Lightroom, mở đầu là "Cơ bản".
+- Nút Màu nằm trên cùng cột công cụ, và app mở lên là vào sẵn Màu, vì chỉnh màu là bước đầu tiên.
 - "Cọ da" có thêm "Lông tơ": xoá lông tơ ở chỗ được tô, giữ lỗ chân lông.
 - Chưa làm: click thử trong app.
 

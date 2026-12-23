@@ -45,7 +45,7 @@ import RPEngine
 struct RailLayoutTests {
 
     /// The eight scrolling top-level entries. Màu is not here — it is pinned
-    /// outside the scroll view, at the trailing end (see
+    /// outside the scroll view, at the leading end (see
     /// ``colorItemIsPinnedAndSeparate``).
     private static let expectedTopLevel = [
         "Mặt", "Da", "Preset", "Trang điểm", "Cơ thể", "Tóc", "Khoá nền",
@@ -212,7 +212,7 @@ struct RailLayoutTests {
         // 18 tappable leaves: 5 top-level ones, 7 under Mặt, 3 under Da, 2 under
         // Cơ thể, and the pinned Màu chip.
         #expect(RailLayout.leafItems.count == 18)
-        #expect(RailLayout.leafItems.last?.id == "color")
+        #expect(RailLayout.leafItems.first?.id == "color")
     }
 
     /// A rail item may not invent a panel: every non-nil key has to be one the
@@ -286,14 +286,15 @@ struct RailLayoutTests {
         for item in RailLayout.leafItems where Self.activeLabels.contains(item.label) {
             #expect(!item.isLocked, "\(item.label) should open a working panel")
         }
-        // The pinned Màu chip is an active item too, and comes last — it is
-        // drawn after the scrolling eight in both shells, because colour is the
-        // user's last step. "Preset" is active as well from Phase 3, but as a
+        // The pinned Màu chip is an active item too, and comes first — it is
+        // drawn before the scrolling eight in both shells, because colour is the
+        // user's first step. "Preset" is active as well from Phase 3, but as a
         // screen rather than a section, so it carries no key.
         #expect(
-            RailLayout.activeItems.map(\.label) == RailLayout.leafItems.map(\.label).filter {
-                Self.activeLabels.contains($0) || Self.screenLabels.contains($0)
-            } + ["Màu"])
+            RailLayout.activeItems.map(\.label) == ["Màu"]
+                + RailLayout.leafItems.map(\.label).filter {
+                    Self.activeLabels.contains($0) || Self.screenLabels.contains($0)
+                })
         #expect(RailLayout.activeItems.filter { $0.sectionKey == nil }.map(\.label) == ["Preset"])
         }
     }
@@ -820,16 +821,16 @@ struct RailLayoutTests {
     /// commit the eighteen working Color sliders had **no** way in.
     /// `docs/design/SPEC.md` §"macOS panel (3f) structural note" asks for it as
     /// an always-visible top-level tab alongside the rail.
-    @Test("Màu is a pinned rail item, last, not one of the scrolling eight")
+    @Test("Màu is a pinned rail item, first, not one of the scrolling eight")
     func colorItemIsPinnedAndSeparate() throws {
         #expect(!RailLayout.items.contains { $0.opensPanel(EditState.SectionKey.color) })
         #expect(RailLayout.colorItem.sectionKey == EditState.SectionKey.color)
         #expect(!RailLayout.colorItem.isLocked)
         #expect(RailLayout.allItems.count == RailLayout.items.count + 1)
-        // Last, not first: colour is the final step of the user's workflow. It
-        // is still *pinned* (outside the scroll view in both shells), which is
-        // what keeps the Color panel from being scrollable out of reach.
-        #expect(RailLayout.allItems.last?.id == RailLayout.colorItem.id)
+        // First: colour is where the user's workflow starts. It is still
+        // *pinned* (outside the scroll view in both shells), which is what keeps
+        // the Color panel from being scrollable out of reach.
+        #expect(RailLayout.allItems.first?.id == RailLayout.colorItem.id)
         #expect(Set(RailLayout.leafItems.map(\.id)).count == RailLayout.leafItems.count)
 
         // Label and icon are the section's own, not a second copy that can drift
@@ -846,6 +847,8 @@ struct RailLayoutTests {
     @Test("Tapping the pinned Màu item lands on the Color panel")
     func tappingColorOpensTheColorPanel() {
         let chrome = EditorChrome()
+        // A fresh editor starts there.
+        #expect(chrome.isRailItemActive(RailLayout.colorItem))
         chrome.activeGroupKey = SliderPanelLayout.PanelKey.smooth
 
         chrome.selectRailItem(RailLayout.colorItem)

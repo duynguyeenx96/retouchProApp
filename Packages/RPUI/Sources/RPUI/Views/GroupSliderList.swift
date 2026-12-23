@@ -177,14 +177,13 @@ struct GroupSliderList: View {
 /// Nine items still do not fit a phone's width comfortably, so the row keeps its
 /// horizontal scroll and fixed item width.
 ///
-/// **Màu is pinned outside that scroll view**, at the trailing edge behind a
+/// **Màu is pinned outside that scroll view**, at the leading edge behind a
 /// hairline: the canvas's `RAIL` const has no colour entry, so replacing the old
 /// six-group tab row with it orphaned the eighteen working Color sliders. SPEC
 /// (§"macOS panel (3f) structural note") asks for it back as an always-visible
 /// top-level tab alongside the rail, which is what `RailLayout.colorItem` is —
 /// same icon, label and selected treatment as the eight, just not scrollable.
-/// Trailing rather than leading because colour is the user's last step, the same
-/// ordering decision that puts "Mặt" first in `RailLayout.items`.
+/// Leading because colour is the user's first step.
 struct GroupTabRow: View {
     @Bindable var chrome: EditorChrome
     /// How many sliders of the panel behind each item the active shot carries,
@@ -202,6 +201,14 @@ struct GroupTabRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            item(RailLayout.colorItem)
+                .padding(.leading, 6)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+            Rectangle()
+                .fill(RPTheme.hairlineStrong)
+                .frame(width: 1, height: 34)
+                .padding(.horizontal, 3)
             ScrollView(.horizontal) {
                 HStack(spacing: 2) {
                     ForEach(RailLayout.items) { railItem in
@@ -213,14 +220,6 @@ struct GroupTabRow: View {
                 .padding(.bottom, 4)
             }
             .scrollIndicators(.hidden)
-            Rectangle()
-                .fill(RPTheme.hairlineStrong)
-                .frame(width: 1, height: 34)
-                .padding(.horizontal, 3)
-            item(RailLayout.colorItem)
-                .padding(.trailing, 6)
-                .padding(.top, 6)
-                .padding(.bottom, 4)
         }
     }
 
@@ -358,10 +357,10 @@ struct RailChildStrip: View {
 /// It scrolls vertically, as it did when the rail was a flat nineteen — the
 /// hierarchy made it shorter, not fixed-height.
 ///
-/// **Màu is pinned below that scroll view**, behind a hairline, for the reason
+/// **Màu is pinned above that scroll view**, behind a hairline, for the reason
 /// spelled out on ``GroupTabRow``: the canvas's rail has no colour entry and the
-/// Color panel's eighteen sliders would otherwise have no way in. Bottom rather
-/// than top because colour is the user's last step.
+/// Color panel's eighteen sliders would otherwise have no way in. On top
+/// because colour is the user's first step.
 struct GroupIconRail: View {
     @Bindable var chrome: EditorChrome
     /// Off while the left panel has the presets.
@@ -376,21 +375,22 @@ struct GroupIconRail: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            item(RailLayout.colorItem)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
+            Rectangle()
+                .fill(RPTheme.hairlineStrong)
+                .frame(width: 28, height: 1)
             ScrollView(.vertical) {
                 VStack(spacing: 2) {
                     ForEach(items) { railItem in
                         item(railItem)
                     }
                 }
-                .padding(.vertical, 10)
-            }
-            .scrollIndicators(.hidden)
-            Rectangle()
-                .fill(RPTheme.hairlineStrong)
-                .frame(width: 28, height: 1)
-            item(RailLayout.colorItem)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
+            }
+            .scrollIndicators(.hidden)
         }
         .frame(width: RPTheme.Metrics.macRailWidth)
         .frame(maxHeight: .infinity)
