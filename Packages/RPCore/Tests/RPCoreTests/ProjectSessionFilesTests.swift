@@ -243,4 +243,35 @@ struct ProjectSessionFilesTests {
         #expect(!FileManager.default.fileExists(atPath: store.historyURL(for: shot.id).path))
         _ = store
     }
+
+    // MARK: - Export log
+
+    @Test("The export log round-trips, refuses a newer version, and goes with its shot")
+    func exportLog() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("rp-export-log-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (store, _) = try ProjectStore.create(name: "Log", in: root)
+        let id = try #require(ShotID("shot-1"))
+        #expect(try store.loadExportLog(for: id) == ShotExportLog())
+
+        func record(_ path: String, _ content: String) -> ShotExportRecord {
+            ShotExportRecord(
+                path: path, contentFingerprint: content, settingsFingerprint: "s", byteCount: 3,
+                modifiedAt: 812_345_678.123456)
+        }
+        var log = ShotExportLog()
+        log.add(record("/out/a.jpg", "1"))
+        log.add(record("/out/b.jpg", "1"))
+        log.add(record("/out/a.jpg", "2"))  // the same file, written again
+        #expect(log.records.map(\.contentFingerprint) == ["1", "2"])
+        try store.saveExportLog(log, for: id)
+        #expect(try store.loadExportLog(for: id) == log)
+
+        store.deleteSessionFiles(for: id)
+        #expect(!FileManager.default.fileExists(atPath: store.exportLogURL(for: id).path))
+
+        try Data(#"{"formatVersion":99,"records":[]}"#.utf8).write(to: store.exportLogURL(for: id))
+        #expect(throws: (any Error).self) { try store.loadExportLog(for: id) }
+    }
 }

@@ -173,17 +173,26 @@ public struct FilmstripSelection: Hashable, Sendable {
     /// ⇧-click: selects everything between the anchor and `id`, inclusive, and
     /// makes `id` active. The anchor is left where it was, so a second
     /// shift-click re-measures the range instead of stacking onto the first.
+    ///
+    /// `visible` is what the user is looking at when that is less than the
+    /// project (a filtered library grid): the range covers only those, so a
+    /// photo the filter hides never joins the batch.
     @discardableResult
-    public mutating func selectRange(to id: ShotID, in shots: [Shot]) -> Bool {
-        guard let target = shots.firstIndex(where: { $0.id == id }) else { return false }
+    public mutating func selectRange(
+        to id: ShotID, in shots: [Shot], visible: [Shot]? = nil
+    ) -> Bool {
+        let candidates = visible ?? shots
+        guard let index = shots.firstIndex(where: { $0.id == id }),
+            let target = candidates.firstIndex(where: { $0.id == id })
+        else { return false }
         let anchorIndex =
-            anchorShotID.flatMap { anchor in shots.firstIndex { $0.id == anchor } }
-            ?? activeIndex(in: shots)
+            anchorShotID.flatMap { anchor in candidates.firstIndex { $0.id == anchor } }
+            ?? activeIndex(in: candidates)
             ?? target
         let range = min(anchorIndex, target)...max(anchorIndex, target)
-        selectedShotIDs = Set(range.map { shots[$0].id })
-        setActive(id, index: target)
-        anchorShotID = shots[anchorIndex].id
+        selectedShotIDs = Set(range.map { candidates[$0].id })
+        setActive(id, index: index)
+        anchorShotID = candidates[anchorIndex].id
         return true
     }
 

@@ -487,7 +487,9 @@ public final class ExportController {
                 folder: folder, milliseconds: 0)
             return
         }
-        let items = makeItems(shots, of: model, settings: options.engineSettings, folder: folder)
+        let items = makeItems(
+            shots, of: model, settings: options.engineSettings, folder: folder,
+            repeatPolicy: options.repeatPolicy)
 
         // An `NSOpenPanel` URL carries its own sandbox extension; bracketing is
         // what makes it survive into the detached tasks, and is a no-op for the
@@ -525,9 +527,11 @@ public final class ExportController {
     // MARK: - Shots → jobs
 
     private func makeItems(
-        _ shots: [Shot], of model: EditorModel, settings: ExportSettings, folder: URL
+        _ shots: [Shot], of model: EditorModel, settings: ExportSettings, folder: URL,
+        repeatPolicy: ExportRepeatPolicy
     ) -> [BatchExportItem] {
         let store = model.store
+        let ledger = ExportLedger(store: store, settings: settings, folder: folder)
         let faceSource = faceSourceOverride ?? Self.faceSource(for: model.live)
         let activeID = model.activeShot?.id
         let activeState = model.activeEditState
@@ -562,7 +566,7 @@ public final class ExportController {
             let knownMasks: ExportMasks? = isActive ? liveMasks : nil
             let knownMasksComplete = isActive && liveSubjectAndBodyReady
             let knownStrokes: [ManualMaskStroke]? = isActive ? activeStrokes : nil
-            return BatchExportItem(shotID: shot.id, fileName: shot.originalFileName) { index in
+            var item = BatchExportItem(shotID: shot.id, fileName: shot.originalFileName) { index in
                 let editState = try knownState ?? store.loadEditState(for: shot.id)
                 let faces: ExportFaces
                 let origin: String
@@ -600,8 +604,28 @@ public final class ExportController {
                     originalFileName: shot.originalFileName,
                     index: index,
                     settings: settings,
-                    destinationDirectory: folder)
+                    destinationDirectory: folder,
+                    replacing: repeatPolicy == .replace ? ledger.replaceableFile(for: shot) : nil)
             }
+            item.finishedFile = {
+                // Anything unreadable here means "not known to be finished":
+                // the normal path runs and reports the problem itself.
+                guard let state = try? knownState ?? store.loadEditState(for: shot.id),
+                    let strokes = RPEngineFeatureFlags.manualMask
+                        ? try? knownStrokes ?? store.loadManualMaskStrokes(for: shot.id) : []
+                else { return nil }
+                return ledger.finishedFile(for: shot, editState: state, strokes: strokes)
+            }
+            item.didExport = { job, result in
+                do {
+                    try ledger.record(job, result: result, for: shot)
+                } catch {
+                    // The photo is exported; only the memory of it is lost.
+                    Self.log.error(
+                        "export log not saved for \(shot.originalFileName, privacy: .public): \(String(describing: error), privacy: .public)")
+                }
+            }
+            return item
         }
     }
 

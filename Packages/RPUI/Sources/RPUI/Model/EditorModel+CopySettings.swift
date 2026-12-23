@@ -55,10 +55,13 @@ extension EditorModel {
         await changeSelection { selection in selection.toggle(shotID, in: shots) }
     }
 
-    /// ⇧-click: extend the selection from the anchor to `shotID`.
-    public func extendSelection(toShotID shotID: ShotID) async {
+    /// ⇧-click: extend the selection from the anchor to `shotID`, over
+    /// `visible` when the grid is filtered.
+    public func extendSelection(toShotID shotID: ShotID, visible: [Shot]? = nil) async {
         let shots = project.shots
-        await changeSelection { selection in selection.selectRange(to: shotID, in: shots) }
+        await changeSelection { selection in
+            selection.selectRange(to: shotID, in: shots, visible: visible)
+        }
     }
 
     /// End of a marquee drag over the library grid.
@@ -67,9 +70,18 @@ extension EditorModel {
         await changeSelection { selection in selection.selectSet(ids, adding: adding, in: shots) }
     }
 
-    public func selectAllShots() async {
+    /// "Chọn tất cả": every photo in `visible` — what the grid shows after its
+    /// source and filters — or the whole project when nothing is filtered out.
+    /// Never more than the user can see: the next step is a paste or an export.
+    public func selectAllShots(visible: [Shot]? = nil) async {
         let shots = project.shots
-        await changeSelection { selection in selection.selectAll(in: shots) }
+        await changeSelection { selection in
+            if let visible {
+                selection.selectSet(Set(visible.map(\.id)), adding: false, in: shots)
+            } else {
+                selection.selectAll(in: shots)
+            }
+        }
     }
 
     /// Back to just the open photo.
@@ -161,23 +173,26 @@ extension EditorModel {
     @discardableResult
     public func pasteSettingsIntoSelection() async -> Int {
         let targets = pasteTargetIDs
-        let written = await pasteCopiedSettings(to: targets)
-        lastSettingsMessage =
-            written == 0
-            ? "Không có ảnh nào thay đổi."
-            : "Đã dán thiết lập cho \(written) ảnh."
-        return written
+        let result = await pasteCopiedSettings(to: targets)
+        lastSettingsMessage = Self.pasteMessage(result)
+        return result.written
     }
 
     /// Pastes onto exactly `ids`, and reports it.
     @discardableResult
     public func pasteSettings(to ids: [ShotID]) async -> Int {
-        let written = await pasteCopiedSettings(to: ids)
-        lastSettingsMessage =
-            written == 0
+        let result = await pasteCopiedSettings(to: ids)
+        lastSettingsMessage = Self.pasteMessage(result)
+        return result.written
+    }
+
+    /// The failure comes first: the filmstrip has little room and cuts the end.
+    private static func pasteMessage(_ result: BatchEditResult) -> String {
+        let done =
+            result.written == 0
             ? "Không có ảnh nào thay đổi."
-            : "Đã dán thiết lập cho \(written) ảnh."
-        return written
+            : "Đã dán thiết lập cho \(result.written) ảnh."
+        return [result.failureMessage, done].compactMap { $0 }.joined(separator: " ")
     }
 
     /// Applies the clipboard to every shot in `ids` and writes each one.
@@ -200,15 +215,16 @@ extension EditorModel {
     ///   If the user lands on a photo the batch has just rewritten, its document
     ///   is reloaded at the end.
     ///
-    /// Returns the number of photos actually changed; a target that already
-    /// looked like the source is skipped and not counted.
+    /// Returns how many photos actually changed — a target that already looked
+    /// like the source is skipped and not counted — and which could not be
+    /// written.
     @discardableResult
-    public func pasteCopiedSettings(to ids: [ShotID]) async -> Int {
-        guard let clipboard = copiedSettings, !isPastingSettings else { return 0 }
+    public func pasteCopiedSettings(to ids: [ShotID]) async -> BatchEditResult {
+        guard let clipboard = copiedSettings, !isPastingSettings else { return BatchEditResult() }
         let live = Set(project.shots.map(\.id))
         var seen: Set<ShotID> = []
         let targets = ids.filter { live.contains($0) && seen.insert($0).inserted }
-        guard !targets.isEmpty else { return 0 }
+        guard !targets.isEmpty else { return BatchEditResult() }
 
         isPastingSettings = true
         defer { isPastingSettings = false }
@@ -218,41 +234,22 @@ extension EditorModel {
         await commitEditState()
 
         let preset = clipboard.preset
-        var written = 0
+        var result = BatchEditResult()
         let openedID = activeShot?.id
         if let openedID, targets.contains(openedID) {
             let updated = activeEditState.applying(preset, mode: .replace)
             if updated != activeEditState {
                 replaceActiveEditState(updated)
                 await commitEditState()
-                written += 1
+                result.written += 1
             }
         }
 
         let others = targets.filter { $0 != openedID }
         if !others.isEmpty {
-            let store = self.store
-            written += await Task.detached { () -> Int in
-                var count = 0
-                for id in others {
-                    // One unreadable document must not abort the batch: it is
-                    // replaced by a fresh state carrying only the pasted look,
-                    // which is what the user asked for anyway.
-                    let current = (try? store.loadEditState(for: id)) ?? EditState()
-                    let updated = current.applying(preset, mode: .replace)
-                    guard updated != current else { continue }
-                    do {
-                        // An undo step in *that* shot's history too
-                        // (docs/ADR-0025) — its history is on disk now.
-                        try store.saveEditStateRecordingHistory(
-                            updated, replacing: current, for: id)
-                        count += 1
-                    } catch {
-                        continue
-                    }
-                }
-                return count
-            }.value
+            let batch = await writeEdits(to: others) { $0.applying(preset, mode: .replace) }
+            result.written += batch.written
+            result.failedFileNames = batch.failedFileNames
         }
 
         await refreshEditedIndex()
@@ -261,6 +258,6 @@ extension EditorModel {
         if let now = activeShot?.id, now != openedID, others.contains(now) {
             await loadActiveEditState()
         }
-        return written
+        return result
     }
 }

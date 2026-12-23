@@ -305,6 +305,137 @@ struct ExportRendererTests {
         #expect(!contents.contains { $0.hasPrefix(AtomicFileWriter.temporaryPrefix) })
     }
 
+    @Test("`replacing` overwrites that file and only that file")
+    func replacingOverwrites() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let fixture = try Self.Fixture(width: 64, height: 64, context: context)
+        defer { fixture.cleanUp() }
+        let renderer = try ExportRenderer(context: context)
+        var job = ExportJob(sourceURL: fixture.sourceURL, destinationDirectory: fixture.directory)
+        let first = try renderer.export(job)
+        try Data("old".utf8).write(to: first.url)
+        job.replacing = first.url
+        let second = try renderer.export(job)
+        #expect(second.url == first.url)
+        #expect(try Self.decodeSize(first.url) == CGSize(width: 64, height: 64))
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: fixture.directory.path).count == 2)
+    }
+
+    @Test("Capture time, camera and lens survive; GPS, serials and the old orientation do not",
+        arguments: ExportSettings.Format.allCases)
+    func keepsCaptureMetadata(format: ExportSettings.Format) throws {
+        guard let context = SpikeS3Support.context else { return }
+        let directory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let sourceURL = directory.appendingPathComponent("DSC05123.jpg")
+        let image = try Self.makeCGImage(
+            SpikeS3Support.syntheticImage(width: 96, height: 64), width: 96, height: 64)
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(
+                sourceURL as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        let taken = "2026:08:08 16:14:08"
+        CGImageDestinationAddImage(
+            destination, image,
+            [
+                kCGImagePropertyOrientation: 6,
+                kCGImagePropertyExifDictionary: [
+                    kCGImagePropertyExifDateTimeOriginal: taken,
+                    kCGImagePropertyExifFNumber: 1.8,
+                    kCGImagePropertyExifLensModel: "E 50mm F1.8 OSS",
+                    kCGImagePropertyExifBodySerialNumber: "123456",
+                ] as [CFString: Any],
+                kCGImagePropertyTIFFDictionary: [
+                    kCGImagePropertyTIFFMake: "SONY", kCGImagePropertyTIFFModel: "ILCE-6300",
+                ],
+                kCGImagePropertyGPSDictionary: [
+                    kCGImagePropertyGPSLatitude: 21.03, kCGImagePropertyGPSLatitudeRef: "N",
+                ] as [CFString: Any],
+            ] as [CFString: Any] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let result = try ExportRenderer(context: context).export(
+            ExportJob(
+                sourceURL: sourceURL, settings: ExportSettings(format: format),
+                destinationDirectory: directory))
+
+        let file = try #require(CGImageSourceCreateWithURL(result.url as CFURL, nil))
+        let all = try #require(
+            CGImageSourceCopyPropertiesAtIndex(file, 0, nil) as? [CFString: Any])
+        let exif = try #require(all[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        let tiff = try #require(all[kCGImagePropertyTIFFDictionary] as? [CFString: Any])
+        #expect(exif[kCGImagePropertyExifDateTimeOriginal] as? String == taken)
+        #expect(exif[kCGImagePropertyExifLensModel] as? String == "E 50mm F1.8 OSS")
+        #expect(exif[kCGImagePropertyExifBodySerialNumber] == nil)
+        #expect(tiff[kCGImagePropertyTIFFModel] as? String == "ILCE-6300")
+        #expect(all[kCGImagePropertyGPSDictionary] == nil)
+        #expect((all[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
+        // Upright pixels *and* orientation 1: turned once, not twice.
+        #expect(try Self.decodeSize(result.url) == CGSize(width: 64, height: 96))
+    }
+
+    /// Stands in for a real node's cache: holds something from the last render
+    /// until it is told to let go.
+    private final class HoardingNode: RenderNode, @unchecked Sendable {
+        let name = "hoarding"
+        let stage = RenderStage.color
+        let fails: Bool
+        private(set) var renders = 0
+        private(set) var isHolding = false
+
+        init(fails: Bool = false) { self.fails = fails }
+
+        func isActive(for request: RenderRequest) -> Bool { true }
+        func prewarm() throws {}
+        func releaseIntermediates() { isHolding = false }
+        func encode(
+            into commandBuffer: any MTLCommandBuffer, source: any MTLTexture,
+            destination: any MTLTexture, request: RenderRequest
+        ) throws {
+            renders += 1
+            isHolding = true
+            if fails { throw ExportError.cannotCreateContext }
+            let blit = try #require(commandBuffer.makeBlitCommandEncoder())
+            blit.copy(from: source, to: destination)
+            blit.endEncoding()
+        }
+    }
+
+    @Test("An export makes every node drop its cache, whether it finishes or throws",
+        arguments: [false, true])
+    func releasesNodeCaches(fails: Bool) throws {
+        guard let context = SpikeS3Support.context else { return }
+        let fixture = try Self.Fixture(width: 64, height: 64, context: context)
+        defer { fixture.cleanUp() }
+        let node = HoardingNode(fails: fails)
+        let renderer = ExportRenderer(
+            context: context, graph: RenderGraph(context: context, nodes: [node]))
+        let job = ExportJob(sourceURL: fixture.sourceURL, destinationDirectory: fixture.directory)
+        if fails {
+            #expect(throws: (any Error).self) { try renderer.export(job) }
+        } else {
+            _ = try renderer.export(job)
+        }
+        #expect(node.renders == 1)
+        #expect(!node.isHolding)
+    }
+
+    @Test("A RAW thumbnail comes from the embedded preview, upright, and no smaller than asked")
+    func rawThumbnail() throws {
+        let raw = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().appendingPathComponent(
+                "../../../../Research/data/DSC05123.ARW").standardizedFileURL
+        // The photos are the user's and not in every checkout.
+        guard FileManager.default.fileExists(atPath: raw.path) else { return }
+        let quick = try ImageDecoder.decodeThumbnail(contentsOf: raw, maxPixelSize: 256)
+        let full = try ImageDecoder.decode(contentsOf: raw, maxPixelSize: 256)
+        #expect(max(quick.pixelSize.width, quick.pixelSize.height) == 256)
+        #expect(abs(quick.pixelSize.width - full.pixelSize.width) <= 1)
+        // Larger than the embedded preview: falls back to the real decode.
+        let large = try ImageDecoder.decodeThumbnail(contentsOf: raw, maxPixelSize: 3000)
+        #expect(max(large.pixelSize.width, large.pixelSize.height) == 3000)
+    }
+
     @Test("An unreadable source throws instead of writing an empty file")
     func missingSourceThrows() throws {
         guard let context = SpikeS3Support.context else { return }

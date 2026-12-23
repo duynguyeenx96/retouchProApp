@@ -219,13 +219,16 @@ struct ExportWiringTests {
         #expect(onDisk.slider("smooth", in: EditState.SectionKey.skin) == 30)
     }
 
-    @Test("Two exports of the same shot are two files, not one overwritten")
+    @Test("Two versions of the same shot are two files by default, not one overwritten")
     func repeatedExportsDoNotOverwrite() async throws {
         let harness = try await Harness()
         defer { harness.cleanUp() }
 
         await harness.controller.exportActiveShot(of: harness.model, options: harness.options)
         let first = try #require(harness.controller.lastSummary?.url)
+        // Changed in between: an unchanged photo is not exported twice
+        // (`BatchQueueTests.repeatedBatchSkipsFinishedPhotos`).
+        harness.model.setSlider("smooth", in: EditState.SectionKey.skin, to: 30)
         await harness.controller.exportActiveShot(of: harness.model, options: harness.options)
         let second = try #require(harness.controller.lastSummary?.url)
 

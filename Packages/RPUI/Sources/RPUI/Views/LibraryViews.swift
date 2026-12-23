@@ -327,7 +327,7 @@ struct PhoneLibraryView: View {
                     .font(RPTheme.text(12.5, weight: .semibold))
                     .foregroundStyle(RPTheme.textPrimary)
                 Spacer(minLength: 8)
-                Button("Chọn tất cả") { Task { await model.selectAllShots() } }
+                Button("Chọn tất cả") { Task { await model.selectAllShots(visible: shots) } }
                     .buttonStyle(.plain)
                     .font(RPTheme.text(12.5))
                     .foregroundStyle(RPTheme.accent)
@@ -595,7 +595,7 @@ struct MacLibraryView: View {
                         .font(RPTheme.text(12))
                         .foregroundStyle(RPTheme.accent)
                 }
-                Button("Chọn tất cả") { Task { await model.selectAllShots() } }
+                Button("Chọn tất cả") { Task { await model.selectAllShots(visible: shots) } }
                     .buttonStyle(.plain)
                     .font(RPTheme.text(12))
                     .foregroundStyle(RPTheme.accent)
@@ -622,7 +622,7 @@ struct MacLibraryView: View {
                 ) {
                     ForEach(shots) { shot in
                         Button {
-                            model.handleShotClick(shot.id)
+                            model.handleShotClick(shot.id, visible: shots)
                         } label: {
                             RPThumbnail(
                                 request: PreviewRequest(

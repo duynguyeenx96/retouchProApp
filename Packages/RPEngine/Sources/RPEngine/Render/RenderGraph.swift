@@ -154,6 +154,10 @@ public protocol RenderNode: AnyObject, Sendable {
     /// ``RenderGraph/prewarm()``.
     func prewarm() throws
 
+    /// Drops every texture and memo the node holds for the last shot. Nodes
+    /// with nothing to drop get the empty default.
+    func releaseIntermediates()
+
     /// Encodes the node. `source` and `destination` are distinct textures of the
     /// same size and format.
     func encode(
@@ -197,6 +201,8 @@ extension RenderNode {
     /// keeps `detectionNotice(for:)` a zero-change addition for every existing
     /// conformer.
     public func detectionNotice(for request: RenderRequest) -> String? { nil }
+
+    public func releaseIntermediates() {}
 }
 
 /// What one `render` call did. Recorded so a bench or a UI overlay never has to
@@ -516,13 +522,17 @@ public final class RenderGraph: @unchecked Sendable {
         var size: SIMD2<UInt32>
     }
 
-    /// Drops the ping-pong intermediates. Call on a memory warning or when the
-    /// editor closes a project.
+    /// Drops the ping-pong intermediates **and every node's own cache**. Call on
+    /// a memory warning, when the editor closes a project, or when an export has
+    /// its pixels. The nodes hold far more than the pool does: after one 24 MP
+    /// export they kept about 900 MB that the pool's release did not touch
+    /// (measured 2026-12-23).
     public func releaseIntermediates() {
         lock.lock()
-        defer { lock.unlock() }
         pool.removeAll()
         poolWidth = 0
         poolHeight = 0
+        lock.unlock()
+        for node in nodes { node.releaseIntermediates() }
     }
 }

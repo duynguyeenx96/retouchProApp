@@ -13,9 +13,11 @@ import RPEngine
 ///   edits, once without) and, while the Phase 1 renderer ignores `EditState`,
 ///   those are literally the same request.
 ///
-/// Bounded by *count*, not bytes: everything in it is a thumbnail or one
-/// preview-sized image, and counting bytes would mean touching `CGImage`
-/// internals for no practical gain at this size.
+/// Bounded by **bytes**, in two pools. A 256 px thumbnail is about 0.2 MB and a
+/// 2048 px canvas image about 11 MB; one count for both meant 120 previews could
+/// hold 1.3 GB, while a 300-photo grid pushed its own thumbnails out. Separate
+/// budgets also mean that stepping through photos in the editor never empties
+/// the grid.
 public actor PreviewImageCache {
     public struct Key: Hashable, Sendable {
         var path: String
@@ -24,24 +26,24 @@ public actor PreviewImageCache {
     }
 
     private let renderer: any PreviewRendering
-    private let capacity: Int
-    private var storage: [Key: PreviewImage] = [:]
-    /// Most-recently-used last.
-    private var order: [Key] = []
+    private var thumbnails: Pool
+    private var previews: Pool
     /// In-flight loads, so two views asking for the same image decode once.
     private var inFlight: [Key: Task<PreviewImage, any Error>] = [:]
 
-    public init(renderer: any PreviewRendering = PassthroughPreviewRenderer(), capacity: Int = 120) {
+    /// The defaults hold roughly 500 thumbnails and a dozen canvas previews.
+    public init(
+        renderer: any PreviewRendering = PassthroughPreviewRenderer(),
+        thumbnailByteLimit: Int = 96 << 20, previewByteLimit: Int = 144 << 20
+    ) {
         self.renderer = renderer
-        self.capacity = max(1, capacity)
+        self.thumbnails = Pool(byteLimit: thumbnailByteLimit)
+        self.previews = Pool(byteLimit: previewByteLimit)
     }
 
     public func image(for request: PreviewRequest) async throws -> PreviewImage {
         let key = Self.key(for: request, renderer: renderer)
-        if let cached = storage[key] {
-            touch(key)
-            return cached
-        }
+        if let cached = lookUp(key) { return cached }
         if let running = inFlight[key] {
             return try await running.value
         }
@@ -57,12 +59,12 @@ public actor PreviewImageCache {
     }
 
     public func cachedImage(for request: PreviewRequest) -> PreviewImage? {
-        storage[Self.key(for: request, renderer: renderer)]
+        lookUp(Self.key(for: request, renderer: renderer))
     }
 
     public func removeAll() {
-        storage.removeAll()
-        order.removeAll()
+        thumbnails.removeAll()
+        previews.removeAll()
     }
 
     // MARK: - Private
@@ -86,17 +88,55 @@ public actor PreviewImageCache {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private func touch(_ key: Key) {
-        if let index = order.firstIndex(of: key) { order.remove(at: index) }
-        order.append(key)
+    private static func isThumbnail(_ key: Key) -> Bool {
+        key.maxPixelSize <= PassthroughPreviewRenderer.thumbnailPixelLimit
+    }
+
+    private func lookUp(_ key: Key) -> PreviewImage? {
+        Self.isThumbnail(key) ? thumbnails.image(for: key) : previews.image(for: key)
     }
 
     private func store(_ image: PreviewImage, for key: Key) {
-        storage[key] = image
-        touch(key)
-        while order.count > capacity, let oldest = order.first {
-            order.removeFirst()
-            storage[oldest] = nil
+        if Self.isThumbnail(key) {
+            thumbnails.store(image, for: key)
+        } else {
+            previews.store(image, for: key)
+        }
+    }
+
+    /// Least-recently-used images under a byte budget. Always keeps the newest
+    /// one, however large.
+    private struct Pool {
+        let byteLimit: Int
+        private var entries: [Key: (image: PreviewImage, bytes: Int, lastUse: UInt64)] = [:]
+        private var totalBytes = 0
+        private var clock: UInt64 = 0
+
+        init(byteLimit: Int) { self.byteLimit = byteLimit }
+
+        mutating func image(for key: Key) -> PreviewImage? {
+            guard let entry = entries[key] else { return nil }
+            clock += 1
+            entries[key]?.lastUse = clock
+            return entry.image
+        }
+
+        mutating func store(_ image: PreviewImage, for key: Key) {
+            clock += 1
+            let bytes = image.cgImage.bytesPerRow * image.cgImage.height
+            totalBytes += bytes - (entries[key]?.bytes ?? 0)
+            entries[key] = (image, bytes, clock)
+            while totalBytes > byteLimit, entries.count > 1,
+                let oldest = entries.min(by: { $0.value.lastUse < $1.value.lastUse })
+            {
+                entries[oldest.key] = nil
+                totalBytes -= oldest.value.bytes
+            }
+        }
+
+        mutating func removeAll() {
+            entries.removeAll()
+            totalBytes = 0
         }
     }
 }

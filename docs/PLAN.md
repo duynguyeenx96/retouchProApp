@@ -963,6 +963,24 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Test: RPCore 128, RPEngine 352, RPUI 307 — xanh; build app Debug macOS xanh.
 - **Còn treo**: chưa chạy trên iPhone thật (file mới trong sandbox iOS chưa xác nhận); chưa có UI xem lịch sử.
 
+**Cập nhật (2026-12-23) — đợt 1 chuẩn bị Tết: 7 lỗi khi làm hàng loạt**
+- **Chọn theo bộ lọc**: "Chọn tất cả" và ⇧-click trong lưới chỉ lấy ảnh đang hiện, không lấy ảnh bị lọc ẩn.
+- **EXIF khi xuất** (`ExportMetadata`): giữ giờ chụp, máy, ống kính, thông số chụp, tác giả/bản quyền. Cố ý bỏ GPS và
+  số serial. Vẫn không có link ngược về project.
+- **Dán/áp preset hàng loạt** (`EditorModel.writeEdits`): ảnh lỗi được nêu tên; file chỉnh sửa không đọc được thì để
+  nguyên, không còn bị ghi đè bằng bản trống.
+- **Xuất lại** (`edits/<shot id>.exports.json`, `ExportLedger`): ảnh không đổi thì bỏ qua; ảnh có sửa thêm thì theo
+  lựa chọn "Giữ cả hai" (mặc định) hoặc "Thay bản cũ". Chỉ ghi đè file do chính project này xuất, cùng thiết lập và
+  chưa ai đụng vào. Đổi thuật toán render ⇒ tăng `ExportLedger.renderVersion`.
+- **Giữ máy thức** khi xuất (`SystemSleepGuard`). iPhone: chuyển sang app khác vẫn làm batch dừng.
+- **Bộ nhớ**: `RenderGraph.releaseIntermediates()` xoá cả cache của node, export luôn nhả kể cả khi lỗi. Đo M1 Pro,
+  JPEG 24 MP: GPU còn giữ sau export 963 → 10–20 MB; graph chậm thêm ~17 ms/ảnh. Với ARW, ImageIO tự giữ
+  ~1,3–2 GB bộ đệm RAW, không tăng theo số ảnh và hệ thống tự thu hồi khi nghỉ.
+- **Thumbnail RAW** lấy preview nhúng: ~16 ms/ảnh thay vì ~230 ms. File RAW đầu tiên mỗi lần mở app vẫn mất ~5 s vì
+  macOS nạp bộ xử lý RAW. `PreviewImageCache` giới hạn theo byte, thumbnail và preview tách riêng.
+- **Chưa kiểm**: iPhone thật. **Thấy khi bấm thử, chưa sửa**: chuyển ảnh trong tab Chỉnh sửa thì canvas nhảy về 100 %
+  thay vì vừa khung.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

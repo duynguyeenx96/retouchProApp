@@ -5,8 +5,9 @@ import SwiftUI
     import AppKit
 #endif
 
-/// The four option rows shared by screen 2b (iPhone sheet) and 2d (macOS
-/// dialog): Định dạng / Chất lượng / Kích thước / Không gian màu.
+/// The option rows shared by screen 2b (iPhone sheet) and 2d (macOS
+/// dialog): Định dạng / Chất lượng / Kích thước / Không gian màu, and
+/// what to do with an earlier export of a photo that changed since.
 ///
 /// The pills are `ExportOptions`, and `ExportOptions.engineSettings` turns them
 /// into the `RPEngine.ExportSettings` the renderer takes — so what the row shows
@@ -36,6 +37,11 @@ struct ExportOptionRows: View {
             row("Không gian màu") {
                 ForEach(ExportOptions.ColorSpace.allCases, id: \.self) { value in
                     pill(value.title, options.colorSpace == value) { options.colorSpace = value }
+                }
+            }
+            row("Ảnh đã xuất, có sửa thêm") {
+                ForEach(ExportRepeatPolicy.allCases, id: \.self) { value in
+                    pill(value.title, options.repeatPolicy == value) { options.repeatPolicy = value }
                 }
             }
         }
@@ -215,7 +221,7 @@ struct PhoneExportSheet: View {
                     .font(RPTheme.mono(12))
                     .foregroundStyle(RPTheme.accent)
             }
-        } else if let batch = exporter.lastBatch, batch.total > 1 {
+        } else if let batch = exporter.lastBatch, batch.total > 1 || !batch.alreadyDone.isEmpty {
             HStack(spacing: 8) {
                 Image(systemName: batch.failures.isEmpty
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -233,8 +239,8 @@ struct PhoneExportSheet: View {
                     }
                 }
                 Spacer(minLength: 6)
-                if !batch.exported.isEmpty {
-                    ShareLink(items: batch.exported.map(\.url)) {
+                if !batch.files.isEmpty {
+                    ShareLink(items: batch.files) {
                         Text("Chia sẻ")
                             .font(RPTheme.text(12, weight: .medium))
                             .foregroundStyle(RPTheme.accent)
@@ -395,7 +401,7 @@ struct MacExportDialog: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
                     .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 10))
-                } else if let batch = exporter.lastBatch, batch.total > 1 {
+                } else if let batch = exporter.lastBatch, batch.total > 1 || !batch.alreadyDone.isEmpty {
                     batchCard(batch)
                 } else if let summary = exporter.lastSummary {
                     finishedCard(summary)
@@ -494,10 +500,9 @@ struct MacExportDialog: View {
                 }
                 Spacer(minLength: 6)
                 #if os(macOS)
-                    if !batch.exported.isEmpty {
+                    if !batch.files.isEmpty {
                         Button {
-                            NSWorkspace.shared.activateFileViewerSelecting(
-                                batch.exported.map(\.url))
+                            NSWorkspace.shared.activateFileViewerSelecting(batch.files)
                         } label: {
                             Text("Hiện trong Finder")
                                 .font(RPTheme.text(12, weight: .medium))

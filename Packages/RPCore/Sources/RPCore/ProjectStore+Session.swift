@@ -126,11 +126,13 @@ extension ProjectStore {
 
     // MARK: - Removal
 
-    /// Drops a removed shot's strokes and history. `try?` inside because
+    /// Drops a removed shot's strokes, history and export log. `try?` inside because
     /// failing to delete a side file must not abort the removal the user asked
     /// for (the same rule ``removeShot(id:from:fileManager:)`` applies to masks).
     func deleteSessionFiles(for shotID: ShotID, fileManager: FileManager = .default) {
-        for url in [manualMaskStrokesURL(for: shotID), historyURL(for: shotID)]
+        for url in [
+            manualMaskStrokesURL(for: shotID), historyURL(for: shotID), exportLogURL(for: shotID),
+        ]
         where fileManager.fileExists(atPath: url.path) {
             try? fileManager.removeItem(at: url)
         }

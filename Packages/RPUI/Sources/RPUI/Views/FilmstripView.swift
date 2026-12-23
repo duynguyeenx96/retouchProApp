@@ -207,8 +207,9 @@ struct FilmstripView: View {
                 Text(message)
                     .font(RPTheme.text(11))
                     .foregroundStyle(RPTheme.textTertiary)
+                    // Cut at the end: a photo the paste could not write is
+                    // named at the start.
                     .lineLimit(1)
-                    .truncationMode(.middle)
                     .frame(maxWidth: 260, alignment: .leading)
                     .help(message)
                     .accessibilityLabel(message)
@@ -256,7 +257,7 @@ extension EditorModel {
     /// batch, **⇧-click** takes the range from the anchor (Finder/Lightroom).
     /// Shared by the editor filmstrip and the library grid so the two can never
     /// disagree about what a click means again.
-    func handleShotClick(_ shotID: ShotID) {
+    func handleShotClick(_ shotID: ShotID, visible: [Shot]? = nil) {
         #if os(macOS)
             let flags = NSEvent.modifierFlags
             if flags.contains(.command) {
@@ -264,7 +265,7 @@ extension EditorModel {
                 return
             }
             if flags.contains(.shift) {
-                Task { await extendSelection(toShotID: shotID) }
+                Task { await extendSelection(toShotID: shotID, visible: visible) }
                 return
             }
         #endif

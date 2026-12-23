@@ -56,7 +56,9 @@ struct BatchQueueTests {
                 template: job.settings.namingTemplate,
                 originalFileName: job.originalFileName, index: job.index,
                 format: job.settings.format)
-            let url = ExportNaming.uniqueURL(in: job.destinationDirectory, fileName: name)
+            let url =
+                job.replacing
+                ?? ExportNaming.uniqueURL(in: job.destinationDirectory, fileName: name)
             try Data([0xFF, 0xD8, 0xFF]).write(to: url)
             var timings = ExportTimings()
             timings.total = 10
@@ -401,6 +403,7 @@ struct BatchQueueTests {
         #expect(harness.controller.lastSummary?.fileName == "DSC00000_retouch.jpg")
 
         harness.runner.failing = ["DSC00000.png"]
+        harness.model.setSlider("smooth", in: EditState.SectionKey.skin, to: 30)
         await harness.controller.exportActiveShot(of: harness.model, options: harness.options)
         #expect(harness.controller.lastErrorMessage == "fake failure")
         #expect(harness.controller.lastSummary == nil)
@@ -414,5 +417,112 @@ struct BatchQueueTests {
         #expect(!harness.controller.isCancelling)
         await harness.controller.export(scope: .allShots, of: harness.model, options: harness.options)
         #expect(harness.controller.lastBatch?.succeededCount == 3)
+    }
+
+    // MARK: - Running the same export again
+
+    static func files(in folder: URL) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    @Test("Running a finished batch again renders nothing and writes no duplicate")
+    func repeatedBatchSkipsFinishedPhotos() async throws {
+        let harness = try await Harness()
+        defer { harness.cleanUp() }
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+        let first = try Self.files(in: harness.destination)
+        #expect(first.count == 3)
+
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+
+        #expect(harness.runner.jobs.count == 3)  // nothing new
+        #expect(try Self.files(in: harness.destination) == first)
+        let batch = try #require(harness.controller.lastBatch)
+        #expect(batch.headline == "3 ảnh đã xuất từ trước, không có gì thay đổi")
+        #expect(batch.files.count == 3)
+    }
+
+    @Test("Only the photo that changed is rendered again: beside the old file, or over it")
+    func changedPhotoFollowsThePolicy() async throws {
+        let harness = try await Harness()
+        defer { harness.cleanUp() }
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+
+        harness.model.setSlider("smooth", in: EditState.SectionKey.skin, to: 40)
+        var options = harness.options
+        options.repeatPolicy = .replace
+        await harness.controller.export(scope: .allShots, of: harness.model, options: options)
+        #expect(harness.runner.jobs.count == 4)
+        #expect(harness.runner.jobs.last?.replacing != nil)
+        #expect(harness.controller.lastBatch?.headline == "Đã xuất 1/3 ảnh · 2 ảnh đã có sẵn")
+        #expect(try Self.files(in: harness.destination).count == 3)
+
+        harness.model.setSlider("smooth", in: EditState.SectionKey.skin, to: 60)
+        options.repeatPolicy = .keepBoth
+        await harness.controller.export(scope: .allShots, of: harness.model, options: options)
+        #expect(harness.runner.jobs.count == 5)
+        #expect(try Self.files(in: harness.destination).count == 4)
+    }
+
+    @Test("Other settings, a deleted file or a file someone touched are never taken for finished")
+    func repeatIsCareful() async throws {
+        let harness = try await Harness(shots: 1)
+        defer { harness.cleanUp() }
+        var options = harness.options
+        options.repeatPolicy = .replace
+        func export() async {
+            await harness.controller.export(scope: .allShots, of: harness.model, options: options)
+        }
+        await export()
+        let url = try #require(harness.controller.lastSummary?.url)
+
+        // A web-sized copy must not replace the full-size file.
+        options.size = .long2048
+        await export()
+        #expect(harness.runner.jobs.last?.replacing == nil)
+        #expect(try Self.files(in: harness.destination).count == 2)
+
+        // Edited in another app: neither skipped nor overwritten.
+        options.size = .original
+        let foreign = Data("edited elsewhere".utf8)
+        try foreign.write(to: url)
+        await export()
+        #expect(harness.runner.jobs.count == 3)
+        #expect(try Data(contentsOf: url) == foreign)
+
+        // Deleted: exported again.
+        for name in try Self.files(in: harness.destination) {
+            try FileManager.default.removeItem(
+                at: harness.destination.appendingPathComponent(name))
+        }
+        await export()
+        #expect(harness.runner.jobs.count == 4)
+        #expect(try Self.files(in: harness.destination).count == 1)
+    }
+
+    // MARK: - Staying awake
+
+    final class RecordingSleepGuard: SleepPreventing {
+        var events: [String] = []
+        func begin(reason: String) { events.append("begin") }
+        func end() { events.append("end") }
+    }
+
+    @Test("The device is kept awake for the whole batch and released after it, failures included")
+    func staysAwake() async throws {
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let runner = RecordingRunner()
+        runner.failing = ["b.png"]
+        let sleep = RecordingSleepGuard()
+        let queue = BatchQueue(
+            runner: runner, thermal: ScriptedThermal([.nominal]), sleepGuard: sleep)
+        _ = await queue.run(Self.items(["a.png", "b.png"], folder: folder), folder: folder) { _ in
+            #expect(sleep.events == ["begin"])
+        }
+        #expect(sleep.events == ["begin", "end"])
     }
 }

@@ -446,7 +446,7 @@ struct PreviewImageCacheTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
-        let cache = PreviewImageCache(capacity: 2)
+        let cache = PreviewImageCache(thumbnailByteLimit: 1)  // room for the newest only
         var requests: [PreviewRequest] = []
         for index in 0..<3 {
             let url = try TempProject.writePNG(

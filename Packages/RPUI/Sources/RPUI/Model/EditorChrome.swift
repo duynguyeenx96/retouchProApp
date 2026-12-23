@@ -334,6 +334,8 @@ public struct ExportOptions: Hashable, Sendable {
     /// Which photos the button exports: the filmstrip selection (the open
     /// photo alone unless more are selected) or the whole project.
     public var scope: ExportScope = .selection
+    /// A photo exported before and changed since: keep both files or overwrite.
+    public var repeatPolicy: ExportRepeatPolicy = .keepBoth
     /// The macOS dialog's destination folder row. `nil` until the user picks
     /// one, in which case the export lands in
     /// ``ExportDestination/defaultDirectory(fileManager:)``.

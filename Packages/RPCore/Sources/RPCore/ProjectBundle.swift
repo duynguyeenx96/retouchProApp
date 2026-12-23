@@ -12,6 +12,8 @@ import Foundation
 ///   edits/<shot id>.json          one EditState per shot (slider document)
 ///   edits/<shot id>.strokes.json  the shot's brush strokes, normalised
 ///                                 (docs/ADR-0019 addendum 2026-09-23) — optional
+///   edits/<shot id>.exports.json  files exported from the shot, so a repeated
+///                                 batch skips finished photos — optional
 ///   history/<shot id>.json        the shot's undo/redo timeline (docs/ADR-0025)
 ///                                 — optional
 ///   presets/<preset id>.json
@@ -52,6 +54,8 @@ public enum ProjectBundle {
     public static let sessionFileName = "session.json"
     /// `edits/<shot id>` + this: the shot's brush strokes.
     public static let manualMaskStrokesSuffix = ".strokes.json"
+    /// `edits/<shot id>` + this: the shot's ``ShotExportLog``.
+    public static let exportLogSuffix = ".exports.json"
 
     /// Directories created by ``ProjectStore/create(name:in:)`` and re-created
     /// on load if a user deleted one.

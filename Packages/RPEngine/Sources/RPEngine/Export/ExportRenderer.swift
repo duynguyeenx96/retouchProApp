@@ -44,6 +44,11 @@ public struct ExportJob: Sendable {
     public var settings: ExportSettings
     /// Folder the file lands in. Created if missing.
     public var destinationDirectory: URL
+    /// An earlier export of this same photo to overwrite, atomically. `nil` —
+    /// the default — never replaces anything: a taken name gets a suffix
+    /// (``ExportNaming/uniqueURL(in:fileName:fileManager:)``). The caller vouches
+    /// that the file is one this app wrote.
+    public var replacing: URL?
 
     public init(
         sourceURL: URL,
@@ -54,7 +59,8 @@ public struct ExportJob: Sendable {
         originalFileName: String? = nil,
         index: Int = 1,
         settings: ExportSettings = ExportSettings(),
-        destinationDirectory: URL
+        destinationDirectory: URL,
+        replacing: URL? = nil
     ) {
         self.sourceURL = sourceURL
         self.editState = editState
@@ -65,6 +71,7 @@ public struct ExportJob: Sendable {
         self.index = index
         self.settings = settings
         self.destinationDirectory = destinationDirectory
+        self.replacing = replacing
     }
 }
 
@@ -211,8 +218,22 @@ public final class ExportRenderer: @unchecked Sendable {
 
     /// Renders and writes one picture. Blocking: it waits on the GPU and on the
     /// file system, so call it off the main actor.
+    ///
+    /// Holds no picture memory once it returns or throws. The pool matters in a
+    /// batch: Metal and ImageIO hand back autoreleased objects, and a loop on a
+    /// thread that never drains would keep every photo's buffers.
     @discardableResult
     public func export(_ job: ExportJob) throws -> ExportResult {
+        defer { releaseIntermediates() }
+        return try autoreleasepool { try render(job) }
+    }
+
+    private func releaseIntermediates() {
+        graph.releaseIntermediates()
+        maskResolver.releaseIntermediates()
+    }
+
+    private func render(_ job: ExportJob) throws -> ExportResult {
         let started = DispatchTime.now().uptimeNanoseconds
         var timings = ExportTimings()
         var stages: [ExportPipeline.Stage] = []
@@ -299,11 +320,9 @@ public final class ExportRenderer: @unchecked Sendable {
             from: destination, queue: context.commandQueue, bitsPerComponent: bits,
             colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
         timings.readback = Self.milliseconds(since: readbackStart)
-        // The graph's intermediates are up to two full-size rgba16Float
-        // textures (384 MB at 24 MP). The picture is in `rendered` now, so
-        // nothing needs them until the next export.
-        graph.releaseIntermediates()
-        maskResolver.releaseIntermediates()
+        // The picture is in `rendered` now, so nothing needs the graph's
+        // textures; let go of them before the encode asks for its own memory.
+        releaseIntermediates()
 
         // ---- resize, then sharpen (never the other way round) ----
         let outputSize = job.settings.resize.outputSize(for: renderedSize)
@@ -328,14 +347,18 @@ public final class ExportRenderer: @unchecked Sendable {
             index: job.index,
             outputSize: outputSize,
             format: job.settings.format)
-        let url = ExportNaming.uniqueURL(in: job.destinationDirectory, fileName: fileName)
+        let url =
+            job.replacing
+            ?? ExportNaming.uniqueURL(in: job.destinationDirectory, fileName: fileName)
 
         let encodeStart = DispatchTime.now().uptimeNanoseconds
         let temporary = job.destinationDirectory.appendingPathComponent(
             "\(AtomicFileWriter.temporaryPrefix)\(UUID().uuidString).\(job.settings.format.fileExtension)"
         )
         do {
-            try Self.encode(finished, to: temporary, settings: job.settings)
+            try Self.encode(
+                finished, to: temporary, settings: job.settings,
+                metadata: ExportMetadata.properties(fromImageAt: job.sourceURL))
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error
@@ -453,13 +476,13 @@ public final class ExportRenderer: @unchecked Sendable {
     /// the finished file so the result reports what is in the file, not what was
     /// intended.
     private static func encode(
-        _ image: CGImage, to url: URL, settings: ExportSettings
+        _ image: CGImage, to url: URL, settings: ExportSettings, metadata: [CFString: Any]
     ) throws {
         guard
             let destination = CGImageDestinationCreateWithURL(
                 url as CFURL, settings.format.contentType.identifier as CFString, 1, nil)
         else { throw ExportError.encodeFailed(format: settings.format) }
-        var properties: [CFString: Any] = [:]
+        var properties = metadata
         if settings.format.isLossy {
             properties[kCGImageDestinationLossyCompressionQuality] = settings.lossyQuality
         }

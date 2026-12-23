@@ -104,7 +104,7 @@ struct CopySettingsTests {
 
         let written = await model.pasteCopiedSettings(to: [target])
 
-        #expect(written == 1)
+        #expect(written.written == 1)
         // In memory — this is what the GPU preview is fed.
         #expect(model.activeEditState.slider("smooth", in: EditState.SectionKey.skin) == 40)
         // …and on disk.
@@ -131,7 +131,7 @@ struct CopySettingsTests {
 
         let written = await model.pasteCopiedSettings(to: [dirty])
 
-        #expect(written == 1)
+        #expect(written.written == 1)
         #expect(try temp.store.loadEditState(for: dirty).isDefault)
         #expect(model.editedShotIDs.contains(dirty) == false)
     }
@@ -144,7 +144,7 @@ struct CopySettingsTests {
 
         // (a) nothing copied yet
         #expect(model.canPasteSettingsIntoSelection == false)
-        #expect(await model.pasteCopiedSettings(to: model.pasteTargetIDs) == 0)
+        #expect(await model.pasteCopiedSettings(to: model.pasteTargetIDs).written == 0)
 
         // (b) copied, but the selection is just the photo it came from
         await editActiveShot(model)
@@ -156,9 +156,9 @@ struct CopySettingsTests {
         #expect(model.canPasteSettingsIntoSelection)
 
         // (d) an empty target list writes nothing rather than crashing
-        #expect(await model.pasteCopiedSettings(to: []) == 0)
+        #expect(await model.pasteCopiedSettings(to: []).written == 0)
         // …and so does a target that is no longer in the project.
-        #expect(await model.pasteCopiedSettings(to: [ShotID("gone")!]) == 0)
+        #expect(await model.pasteCopiedSettings(to: [ShotID("gone")!]).written == 0)
     }
 
     @Test("Pasting is not confused by a stale target list")
@@ -176,7 +176,7 @@ struct CopySettingsTests {
         let written = await model.pasteCopiedSettings(
             to: temp.project.shots.map(\.id) + [removed, removed])
 
-        #expect(written == 1)  // only shot 1; shot 0 is the source, shot 2 is gone
+        #expect(written.written == 1)  // only shot 1; shot 0 is the source, shot 2 is gone
         #expect(model.shots.count == 2)
     }
 
@@ -208,5 +208,50 @@ struct CopySettingsTests {
         #expect(model.selection.selectedShotIDs.count == 3)
         #expect(model.activeShot?.id == temp.project.shots[2].id)
         #expect(model.pasteTargetIDs == temp.project.shots.map(\.id))
+    }
+
+    @Test("⇧-click and Chọn tất cả take only the photos a filter leaves visible")
+    func filteredSelectionNeverTakesHiddenPhotos() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let shots = temp.project.shots
+        let visible = [shots[0], shots[2]]  // the filter hides shots[1]
+
+        await model.extendSelection(toShotID: shots[2].id, visible: visible)
+        #expect(model.selection.selectedShotIDs == [shots[0].id, shots[2].id])
+
+        await model.collapseSelection()
+        await model.selectAllShots(visible: visible)
+        #expect(model.selection.selectedShotIDs == [shots[0].id, shots[2].id])
+
+        // The open photo is hidden: a visible one opens instead of keeping a
+        // hidden one in the batch.
+        await model.selectAllShots(visible: [shots[1]])
+        #expect(model.selection.selectedShotIDs == [shots[1].id])
+        #expect(model.activeShot?.id == shots[1].id)
+
+        await model.selectAllShots()
+        #expect(model.selection.selectedShotIDs.count == 3)
+    }
+
+    @Test("A photo whose edits cannot be read is reported and left untouched")
+    func unreadableTargetIsReported() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        await editActiveShot(model)
+        await model.copySettingsFromActiveShot()
+        let broken = temp.project.shots[1]
+        let damaged = Data("{ not json".utf8)
+        try damaged.write(to: temp.store.editsURL(for: broken.id))
+
+        let written = await model.pasteSettings(to: temp.project.shots.map(\.id))
+
+        #expect(written == 1)  // shot 2 still got the look
+        let message = try #require(model.lastSettingsMessage)
+        #expect(message.contains("Không ghi được 1 ảnh: \(broken.originalFileName)"))
+        #expect(message.contains("Đã dán thiết lập cho 1 ảnh."))
+        #expect(try Data(contentsOf: temp.store.editsURL(for: broken.id)) == damaged)
     }
 }

@@ -87,31 +87,13 @@ extension EditorModel {
                     activeEditState.applying(preset, replacingSections: sectionNames))
                 await commitEditState()
             }
-            let store = self.store
             let others = project.shots.map(\.id).filter { $0 != activeID }
-            let written = await Task.detached { () -> Int in
-                var count = 0
-                for id in others {
-                    // One unreadable document must not abort the batch: it is
-                    // replaced by a fresh state carrying only the preset, which
-                    // is what the user asked for anyway.
-                    let current = (try? store.loadEditState(for: id)) ?? EditState()
-                    let updated = current.applying(preset, replacingSections: sectionNames)
-                    guard updated != current else { continue }
-                    do {
-                        // An undo step in *that* shot's history too
-                        // (docs/ADR-0025) — its history is on disk now.
-                        try store.saveEditStateRecordingHistory(
-                            updated, replacing: current, for: id)
-                        count += 1
-                    } catch {
-                        continue
-                    }
-                }
-                return count
-            }.value
+            let result = await writeEdits(to: others) {
+                $0.applying(preset, replacingSections: sectionNames)
+            }
+            lastSettingsMessage = result.failureMessage
             await refreshEditedIndex()
-            return written + (activeID == nil ? 0 : 1)
+            return result.written + (activeID == nil ? 0 : 1)
         }
     }
 

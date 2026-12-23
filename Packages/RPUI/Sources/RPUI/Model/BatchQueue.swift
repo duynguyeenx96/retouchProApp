@@ -61,14 +61,23 @@ public struct BatchExportItem: Sendable {
     /// `index` is the 1-based position in the batch (the naming template's
     /// `{n}`).
     public var makeJob: @Sendable (_ index: Int) async throws -> ExportJob
+    /// The file an earlier run already wrote for this photo as it is now, if
+    /// there is one; the photo is then skipped. Asked right before its turn.
+    public var finishedFile: (@Sendable () -> URL?)?
+    /// Called with what was rendered once the file is on disk.
+    public var didExport: (@Sendable (ExportJob, ExportResult) -> Void)?
 
     public init(
         shotID: ShotID, fileName: String,
-        makeJob: @escaping @Sendable (_ index: Int) async throws -> ExportJob
+        makeJob: @escaping @Sendable (_ index: Int) async throws -> ExportJob,
+        finishedFile: (@Sendable () -> URL?)? = nil,
+        didExport: (@Sendable (ExportJob, ExportResult) -> Void)? = nil
     ) {
         self.shotID = shotID
         self.fileName = fileName
         self.makeJob = makeJob
+        self.finishedFile = finishedFile
+        self.didExport = didExport
     }
 }
 
@@ -87,6 +96,8 @@ public struct BatchExportFailure: Hashable, Sendable {
 public struct BatchExportSummary: Hashable, Sendable {
     /// Files written, in batch order.
     public var exported: [ExportSummary]
+    /// Files an earlier run had already written and nothing has changed since.
+    public var alreadyDone: [URL]
     public var failures: [BatchExportFailure]
     /// Photos never started because the user pressed stop.
     public var notStarted: Int
@@ -95,10 +106,11 @@ public struct BatchExportSummary: Hashable, Sendable {
     public var milliseconds: Double
 
     public init(
-        exported: [ExportSummary], failures: [BatchExportFailure], notStarted: Int, total: Int,
-        folder: URL, milliseconds: Double
+        exported: [ExportSummary], alreadyDone: [URL] = [], failures: [BatchExportFailure],
+        notStarted: Int, total: Int, folder: URL, milliseconds: Double
     ) {
         self.exported = exported
+        self.alreadyDone = alreadyDone
         self.failures = failures
         self.notStarted = notStarted
         self.total = total
@@ -107,14 +119,21 @@ public struct BatchExportSummary: Hashable, Sendable {
     }
 
     public var succeededCount: Int { exported.count }
+    /// Every file the requested photos now have on disk.
+    public var files: [URL] { exported.map(\.url) + alreadyDone }
     public var wasCancelled: Bool { notStarted > 0 }
 
+    /// "Đã xuất 2/10 ảnh · 8 ảnh đã có sẵn" when a batch is run again.
     /// "Đã xuất 3/3 ảnh" · "Đã xuất 2/3 ảnh · 1 lỗi" · "Đã dừng — xuất 2/5 ảnh"
     public var headline: String {
+        if total > 0, alreadyDone.count == total {
+            return "\(total) ảnh đã xuất từ trước, không có gì thay đổi"
+        }
         var text =
             wasCancelled
             ? "Đã dừng — xuất \(succeededCount)/\(total) ảnh"
             : "Đã xuất \(succeededCount)/\(total) ảnh"
+        if !alreadyDone.isEmpty { text += " · \(alreadyDone.count) ảnh đã có sẵn" }
         if !failures.isEmpty { text += " · \(failures.count) lỗi" }
         return text
     }
@@ -155,6 +174,7 @@ public final class BatchQueue {
     public let runner: any ExportRunning
     public let thermal: any ThermalStateProviding
     public let thermalPollInterval: Duration
+    private let sleepGuard: any SleepPreventing
 
     public private(set) var isRunning = false
     private var cancelRequested = false
@@ -162,10 +182,12 @@ public final class BatchQueue {
     public init(
         runner: any ExportRunning,
         thermal: any ThermalStateProviding = SystemThermalState(),
-        thermalPollInterval: Duration = .seconds(5)
+        thermalPollInterval: Duration = .seconds(5),
+        sleepGuard: any SleepPreventing = SystemSleepGuard()
     ) {
         self.runner = runner
         self.thermal = thermal
+        self.sleepGuard = sleepGuard
         self.thermalPollInterval = thermalPollInterval
     }
 
@@ -194,13 +216,16 @@ public final class BatchQueue {
         }
         isRunning = true
         cancelRequested = false
+        sleepGuard.begin(reason: "Exporting photos")
         defer {
+            sleepGuard.end()
             isRunning = false
             cancelRequested = false
         }
 
         let total = items.count
         var exported: [ExportSummary] = []
+        var alreadyDone: [URL] = []
         var failures: [BatchExportFailure] = []
         var notStarted = 0
 
@@ -224,12 +249,22 @@ public final class BatchQueue {
 
             let index = offset + 1
             let runner = self.runner
-            let makeJob = item.makeJob
             do {
-                let result = try await Task.detached(priority: .userInitiated) {
-                    let job = try await makeJob(index)
-                    return try runner.run(job)
+                let outcome = try await Task.detached(priority: .userInitiated) {
+                    () -> PhotoOutcome in
+                    if let url = item.finishedFile?() { return .alreadyDone(url) }
+                    let job = try await item.makeJob(index)
+                    let result = try runner.run(job)
+                    item.didExport?(job, result)
+                    return .exported(result)
                 }.value
+                guard case .exported(let result) = outcome else {
+                    if case .alreadyDone(let url) = outcome { alreadyDone.append(url) }
+                    onProgress(
+                        ExportProgress(
+                            currentFileName: item.fileName, completed: completed + 1, total: total))
+                    continue
+                }
                 let summary = ExportSummary(
                     url: result.url, byteCount: result.byteCount, pixelSize: result.pixelSize,
                     milliseconds: result.timings.total, notes: result.notes)
@@ -251,15 +286,21 @@ public final class BatchQueue {
 
         let milliseconds = Self.milliseconds(clock.now - started)
         let summary = BatchExportSummary(
-            exported: exported, failures: failures, notStarted: notStarted, total: total,
-            folder: folder, milliseconds: milliseconds)
+            exported: exported, alreadyDone: alreadyDone, failures: failures,
+            notStarted: notStarted, total: total, folder: folder, milliseconds: milliseconds)
         ExportController.log.log(
             """
             batch export done: \(summary.succeededCount, privacy: .public) ok, \
+            \(alreadyDone.count, privacy: .public) already done, \
             \(failures.count, privacy: .public) failed, \(notStarted, privacy: .public) not started \
             of \(total, privacy: .public) in \(String(format: "%.0f", milliseconds), privacy: .public) ms
             """)
         return summary
+    }
+
+    private enum PhotoOutcome: Sendable {
+        case exported(ExportResult)
+        case alreadyDone(URL)
     }
 
     private func waitWhileHot(

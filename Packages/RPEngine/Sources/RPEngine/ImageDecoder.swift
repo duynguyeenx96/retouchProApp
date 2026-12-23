@@ -36,6 +36,37 @@ public enum ImageDecoder {
         return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(of: source))
     }
 
+    /// Decodes a **grid-sized** image, taking a RAW file's embedded camera JPEG
+    /// when it is big enough.
+    ///
+    /// On macOS ``decode(contentsOf:maxPixelSize:)`` develops the whole mosaic
+    /// even for a 256 px cell — hundreds of ms per ARW, against 16 ms for the
+    /// embedded preview (a6300, measured 2026-12-23). RAW only: a JPEG's embedded
+    /// thumbnail is 160 px and often letterboxed, and its normal decode is
+    /// already fast. The preview carries the camera's rendering, so its colour
+    /// can differ slightly from the developed file on the canvas.
+    public static func decodeThumbnail(contentsOf url: URL, maxPixelSize: Int) throws
+        -> PreviewImage
+    {
+        if ExportRenderer.isRawExtension(url.pathExtension),
+            let source = CGImageSourceCreateWithURL(url as CFURL, nil)
+        {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(1, maxPixelSize),
+            ]
+            if let image = CGImageSourceCreateThumbnailAtIndex(
+                source, 0, options as CFDictionary),
+                max(image.width, image.height) >= maxPixelSize
+            {
+                return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(of: source))
+            }
+        }
+        return try decode(contentsOf: url, maxPixelSize: maxPixelSize)
+    }
+
     /// Full-resolution pixel size read from the file header, orientation
     /// applied. `nil` when the file is not readable as an image.
     public static func pixelSize(ofImageAt url: URL) -> CGSize? {
