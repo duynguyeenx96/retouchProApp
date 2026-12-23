@@ -454,7 +454,9 @@ struct RPSliderTrack: View {
                     .offset(x: width * fraction - thumbSize / 2)
             }
             .frame(height: geometry.size.height, alignment: .center)
-            .contentShape(Rectangle())
+            // At either end half the thumb hangs over the edge of the track: it
+            // has to be there to grab, too.
+            .contentShape(Rectangle().inset(by: -thumbSize / 2))
             .gesture(
                 DragGesture(minimumDistance: minimumDistance)
                     .onChanged { gesture in

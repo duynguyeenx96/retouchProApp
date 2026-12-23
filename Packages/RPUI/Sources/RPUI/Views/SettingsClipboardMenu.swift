@@ -66,8 +66,9 @@ struct SettingsClipboardMenuItems: View {
 ///
 /// The context menu alone would be a discoverability trap: a photographer who
 /// never right-clicks a thumbnail would never find the feature. The paste
-/// buttons come once something has been copied, and say how many photos they
-/// are about to write.
+/// buttons say how many photos they are about to write. They are there, dimmed,
+/// before anything is copied: a button that appeared under the pointer turned a
+/// double click on "Sao chép" into a paste.
 struct SettingsClipboardButtons: View {
     let model: EditorModel
     var fillsWidth = false
@@ -75,19 +76,20 @@ struct SettingsClipboardButtons: View {
     var body: some View {
         button("Sao chép") { await model.copySettingsFromActiveShot() }
             .help("Sao chép thiết lập chỉnh sửa của ảnh đang mở")
-        if let copied = model.copiedSettings {
-            let targets = model.pasteTargetIDs
-            button("Dán · \(targets.count)", enabled: model.canPasteSettingsIntoSelection) {
-                await model.pasteSettingsIntoSelection()
-            }
-            .help(
-                "Dán thiết lập của \(copied.sourceFileName) cho \(targets.count) ảnh đang chọn (⌘-click / ⇧-click để chọn nhiều)"
-            )
-            button("Dán, giữ WB", enabled: model.canPasteSettingsIntoSelection) {
-                await model.pasteSettings(to: targets, keepingCorrection: true)
-            }
-            .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
+        let targets = model.pasteTargetIDs
+        let canPaste = model.canPasteSettingsIntoSelection
+        let source = model.copiedSettings?.sourceFileName
+        button("Dán · \(targets.count)", enabled: canPaste) {
+            await model.pasteSettingsIntoSelection()
         }
+        .help(
+            source.map {
+                "Dán thiết lập của \($0) cho \(targets.count) ảnh đang chọn (⌘-click / ⇧-click để chọn nhiều)"
+            } ?? "Sao chép thiết lập của một ảnh trước đã")
+        button("Dán, giữ WB", enabled: canPaste) {
+            await model.pasteSettings(to: targets, keepingCorrection: true)
+        }
+        .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
     }
 
     private func button(
