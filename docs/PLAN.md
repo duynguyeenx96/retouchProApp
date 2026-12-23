@@ -1489,3 +1489,4 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 
 - Nhóm "Khử noise" trong panel Màu: "Noise sáng tối" và "Noise màu"; nhập `.xmp` đọc noise sáng tối. Preset nhập từ trước cần nhập lại.
 - DNG nén "lossy" của Lightroom bị macOS dựng ra ảnh đen: app dùng ảnh xem trước trong file và báo ở dưới canvas.
+- DNG của Lightroom: canvas, thanh kéo và file xuất cùng dựng từ dữ liệu RAW, không còn nhảy sang ảnh đã chỉnh sẵn khi chạm vào cân bằng trắng (ADR-0038).

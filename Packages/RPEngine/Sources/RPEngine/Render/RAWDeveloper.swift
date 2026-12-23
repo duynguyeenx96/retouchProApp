@@ -90,13 +90,32 @@ public final class RAWDeveloper: @unchecked Sendable {
                 .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
                 .workingFormat: CIFormat.RGBAh, .cacheIntermediates: keepsIntermediates,
             ])
-        // The filter's own scaling is softer or harsher than ImageIO's, so it
-        // only takes whole halvings and the last step is a proper downsample.
         let native = filter.nativeSize
-        let wanted = max(size.width, size.height) / max(native.width, native.height)
+        filter.scaleFactor = Self.scaleFactor(
+            for: max(size.width, size.height) / max(native.width, native.height))
+    }
+
+    /// The filter's own scaling is softer or harsher than ImageIO's, so it only
+    /// takes whole halvings; ``fitted(_:width:height:)`` does the last step.
+    static func scaleFactor(for wanted: Double) -> Float {
         var scale = 1.0
-        while scale / 2 >= wanted { scale /= 2 }
-        filter.scaleFactor = Float(scale)
+        while scale / 2 >= wanted, scale > 1.0 / 64 { scale /= 2 }
+        return Float(scale)
+    }
+
+    /// `output` from the origin on, at most white, sampled down to `width` × `height`.
+    static func fitted(_ output: CIImage, width: Double, height: Double) -> CIImage {
+        let extent = output.extent
+        // The picture ImageIO decodes stops at white too; the graph expects it.
+        let picture =
+            output
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .applyingFilter("CIColorClamp").clampedToExtent()
+        let across = width / extent.width
+        let down = height / extent.height
+        guard min(across, down) < 0.99 else { return picture }
+        return picture.transformed(
+            by: CGAffineTransform(scaleX: across, y: down), highQualityDownsample: true)
     }
 
     /// A developer that has already read the mosaic, so its next development
@@ -136,18 +155,7 @@ public final class RAWDeveloper: @unchecked Sendable {
             let commands = context.commandQueue.makeCommandBuffer()
         else { throw Failure.renderFailed }
 
-        let extent = output.extent
-        // The picture ImageIO decodes stops at white too; the graph expects it.
-        var picture =
-            output
-            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
-            .applyingFilter("CIColorClamp").clampedToExtent()
-        let across = CGFloat(width) / extent.width
-        let down = CGFloat(height) / extent.height
-        if min(across, down) < 0.99 {
-            picture = picture.transformed(
-                by: CGAffineTransform(scaleX: across, y: down), highQualityDownsample: true)
-        }
+        let picture = Self.fitted(output, width: Double(width), height: Double(height))
         let destination = CIRenderDestination(mtlTexture: texture, commandBuffer: commands)
         // Row 0 of the texture is the top of the photo.
         destination.isFlipped = true

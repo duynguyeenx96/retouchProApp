@@ -44,6 +44,6 @@ check lets them through.
 
 For such a file the embedded preview is the photo everywhere: canvas, face
 search, export, reported size. Its size and crop may differ from the full picture
-(2688×4032 against 3226×4032 in the sample). Exposure and white balance are then
+(2688×4032 against 3226×4032 in the sample). A Lightroom DNG that can be read is another matter: ADR-0038. Exposure and white balance are then
 applied as on a JPEG. A line under the canvas says so. A DNG exported without
 lossy compression opens normally.

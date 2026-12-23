@@ -72,6 +72,40 @@ struct RAWDeveloperTests {
         #expect(difference(theirs, pixels) < 1.2)
     }
 
+    private static let lightroomDNGs: [URL] = {
+        let folder = photo.deletingLastPathComponent().appendingPathComponent("acne")
+        let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)
+        return (files ?? []).filter { $0.pathExtension.lowercased() == "dng" }
+    }()
+
+    /// ImageIO may hand back the finished JPEG inside such a file, with
+    /// Lightroom's colours and grain (docs/ADR-0038).
+    @Test("The smallest step of a slider does not swap the photo", .enabled(if: hasPhoto))
+    func smallStep() throws {
+        let context = try #require(MetalContext.shared)
+        for url in [Self.photo] + Self.lightroomDNGs {
+            for longEdge in [256, 2048] {
+                let image = try ImageDecoder.decode(contentsOf: url, maxPixelSize: longEdge)
+                #expect(Int(max(image.pixelSize.width, image.pixelSize.height)) == longEdge)
+                try withFlags {
+                    let renderer = try LivePreviewRenderer(context: context)
+                    try renderer.setSource(image.cgImage)
+                    _ = try renderer.render(RenderRequest(editState: EditState()))
+                    let untouched = try renderer.readOutputPixels()
+                    let state = edited(temperature: 0.5)
+                    if RAWDevelopment(state, url: url) != nil {
+                        renderer.setRAW(
+                            try RAWDeveloper(url: url, size: image.pixelSize, context: context))
+                    }
+                    _ = try renderer.render(RenderRequest(editState: state))
+                    let change = difference(untouched, try renderer.readOutputPixels())
+                    #expect(change < 3, "\(url.lastPathComponent) at \(longEdge): \(change)")
+                }
+            }
+        }
+    }
+
     @Test("Canvas, thumbnail and export agree; an old photo keeps the old colours",
         .enabled(if: hasPhoto))
     func samePath() throws {
