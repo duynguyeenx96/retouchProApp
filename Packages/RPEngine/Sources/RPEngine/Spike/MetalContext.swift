@@ -112,6 +112,7 @@ public final class MetalContext: @unchecked Sendable {
         ("RenderShaderSources", "BlemishShaders"),
         // docs/ADR-0036. Reads `kRPLuma`; last for the same reason.
         ("RenderShaderSources", "EffectShaders"),
+        ("RenderShaderSources", "TableShaders"),
         // docs/ADR-0037. Reads `kRPLuma` too.
         ("RenderShaderSources", "NoiseShaders"),
         // docs/ADR-0039. SkinShaders calls its `rp_tone_apply`.

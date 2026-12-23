@@ -65,7 +65,7 @@ struct LivePreviewRendererTests {
         defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
 
         let graph = try RenderGraph.standard(context: context)
-        #expect(graph.nodes.map(\.name) == ["noise", "lens", "color", "look", "detail", "finish"])
+        #expect(graph.nodes.map(\.name) == ["noise", "lens", "color", "look", "table", "detail", "finish"])
         let request = RenderRequest(editState: Self.colourEdit, faces: [], quality: .preview)
 
         // Control: the path every golden number in ADR-0009…0012 was measured on.
@@ -177,6 +177,8 @@ struct LivePreviewRendererTests {
     @Test("Outside the image rectangle the drawable gets the background colour")
     func presentFillsTheBackground() throws {
         guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enter {}  // the renderer reads the flags
+        defer { flags.leave {} }
         let renderer = try LivePreviewRenderer(context: context)
         try renderer.prewarm()
         try renderer.setSource(Self.sourceImage())
@@ -243,6 +245,8 @@ struct LivePreviewRendererTests {
     @Test("Rendering without a source is an error, not a crash")
     func renderingWithoutASourceThrows() throws {
         guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enter {}  // the renderer reads the flags
+        defer { flags.leave {} }
         let renderer = try LivePreviewRenderer(context: context)
         #expect(renderer.hasSource == false)
         #expect(throws: LivePreviewRenderer.Failure.self) { try renderer.render(RenderRequest()) }

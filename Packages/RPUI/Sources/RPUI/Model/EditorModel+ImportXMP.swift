@@ -48,11 +48,21 @@ extension EditorModel {
             let name = url.deletingPathExtension().lastPathComponent
                 .trimmingCharacters(in: .whitespaces)
             do {
+                if url.pathExtension.lowercased() == "cube" {
+                    let table = try ColorTable(cube: Data(contentsOf: url))
+                    batch.items.append(
+                        .init(name: name, color: EditSection(colorTable: table.id), table: table))
+                    continue
+                }
                 let color = try LightroomXMPSettings.parse(contentsOf: url).colorSection()
                 if color.isEmpty { throw LightroomXMPError.noDevelopSettings }
                 batch.items.append(.init(name: name, color: color))
             } catch LightroomXMPError.noDevelopSettings {
                 skipped.append((name, "không có chỉnh màu nào app đọc được"))
+            } catch ColorTable.Failure.oneDimensional {
+                skipped.append((name, "là LUT 1D, app chỉ đọc LUT 3D"))
+            } catch ColorTable.Failure.notACube {
+                skipped.append((name, "không phải file .cube hợp lệ"))
             } catch LightroomXMPError.invalidXML {
                 skipped.append((name, "không phải file .xmp hợp lệ"))
             } catch {
@@ -67,7 +77,7 @@ extension EditorModel {
             batch.skippedMessage = "Bỏ qua “\(skipped[0].name)”: \(skipped[0].reason)."
         } else if !skipped.isEmpty {
             batch.skippedMessage =
-                "Bỏ qua \(skipped.count)/\(urls.count) file không có chỉnh màu mà app đọc được: "
+                "Bỏ qua \(skipped.count)/\(urls.count) file app không đọc được: "
                 + skipped.map(\.name).joined(separator: ", ") + "."
         }
         library.startImport(batch)
@@ -91,10 +101,10 @@ extension EditorModel {
         }
         let xmpFiles =
             children
-            .filter { $0.pathExtension.lowercased() == "xmp" }
+            .filter { ["xmp", "cube"].contains($0.pathExtension.lowercased()) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !xmpFiles.isEmpty else {
-            library.say("Không có file .xmp nào trong \"\(url.lastPathComponent)\".")
+            library.say("Không có file .xmp hay .cube nào trong \"\(url.lastPathComponent)\".")
             return
         }
         importBatch(xmpFiles, in: library, collection: url.lastPathComponent)

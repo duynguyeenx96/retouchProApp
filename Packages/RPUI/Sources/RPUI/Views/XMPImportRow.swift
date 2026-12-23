@@ -28,12 +28,12 @@ struct XMPImportRow: View {
 
     var body: some View {
         Menu {
-            Button("Nhập file .xmp…") { isPickingFiles = true }
+            Button("Nhập file .xmp, .cube…") { isPickingFiles = true }
             Button("Nhập thư mục…") { isPickingFolder = true }
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "square.and.arrow.down").font(.system(size: 11))
-                Text("Nhập từ .xmp…").font(RPTheme.text(12.5))
+                Text("Nhập preset, LUT…").font(RPTheme.text(12.5))
             }
             .foregroundStyle(RPTheme.textPrimary)
             .padding(.horizontal, 14)
@@ -45,7 +45,7 @@ struct XMPImportRow: View {
         .fixedSize()
         .fileImporter(
             isPresented: $isPickingFiles,
-            allowedContentTypes: [UTType(filenameExtension: "xmp") ?? .xml],
+            allowedContentTypes: ["xmp", "cube"].compactMap { UTType(filenameExtension: $0) },
             allowsMultipleSelection: true
         ) { result in
             switch result {

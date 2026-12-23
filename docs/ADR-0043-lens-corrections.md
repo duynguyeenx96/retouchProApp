@@ -60,7 +60,7 @@ panel says so.
 ## Not done
 
 * No profiles for other makes, and none to choose by hand.
-* No Transform (perspective) sliders.
+* ~~No Transform (perspective) sliders.~~ ADR-0047.
 * Lightroom presets' lens settings are not read; `crs:VignetteAmount` still goes to
   the "Hiệu ứng" vignette (ADR-0036).
 * The "Hiệu ứng" vignette is placed without the straightening, so it can sit a few

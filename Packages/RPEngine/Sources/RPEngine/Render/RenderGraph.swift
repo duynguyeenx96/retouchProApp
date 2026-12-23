@@ -17,6 +17,8 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case color = 100
     /// The preset layer, graded on top of the corrected photo (docs/ADR-0030).
     case look = 110
+    /// The preset layer's LUT (docs/ADR-0048).
+    case table = 115
     /// Texture, Clarity, Dehaze (docs/ADR-0036).
     case detail = 120
     /// "Tẩy vết" (``BlemishHealRenderNode``): after Color so the donor patch is
@@ -347,6 +349,7 @@ public final class RenderGraph: @unchecked Sendable {
             nodes.append(try LensRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context, layer: .look))
+            nodes.append(try TableRenderNode(context: context))
             nodes.append(try DetailRenderNode(context: context))
             nodes.append(try FinishRenderNode(context: context))
         }

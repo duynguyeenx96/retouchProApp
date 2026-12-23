@@ -113,6 +113,7 @@ extension EditorModel {
 
         isPastingSettings = true
         defer { isPastingSettings = false }
+        keepTable(of: preset)
 
         var blend = PresetIntensityPreview(preset, baseline: EditState())
         blend.intensity = Slider.clamp(intensity)
@@ -204,11 +205,23 @@ extension EditorModel {
     /// the session was ended (e.g. by an undo); its release writes.
     public func beginPresetBlend(_ preset: Preset) {
         guard activeShot != nil else { return }
+        keepTable(of: preset)
         blendPreset(PresetIntensityPreview(preset, baseline: presetBaseline ?? activeEditState))
     }
 
     /// The look's strength from the "Màu" panel, without a preset session.
     /// Memory and GPU preview only; ``commitEditState()`` writes.
+    /// A project opens on another machine too, so it keeps the LUTs it uses.
+    private func keepTable(of preset: Preset) {
+        guard let id = preset.sections[EditState.SectionKey.color]?.colorTableID else { return }
+        do {
+            try ColorTables.copy(id, to: store.colorTablesURL)
+        } catch {
+            lastSettingsMessage =
+                "Không chép được bảng màu của \(preset.name) vào dự án: \(error.localizedDescription)"
+        }
+    }
+
     public func setLookAmount(_ value: Double) {
         guard activeEditState.hasLook else { return }
         var state = activeEditState

@@ -141,6 +141,7 @@ public final class PresetLibraryModel {
         } else {
             self.store = try? PresetLibraryStore.default()
         }
+        if let store = self.store { ColorTables.register(store.colorTablesURL) }
     }
 
     // MARK: - Contents
@@ -290,6 +291,9 @@ public final class PresetLibraryModel {
             limitedTo: kind.sectionNames
         )
         do {
+            if let id = preset.sections[EditState.SectionKey.color]?.colorTableID {
+                try ColorTables.copy(id, to: store.colorTablesURL)
+            }
             try store.savePreset(preset)
             mine.insert(preset, at: 0)
             tab = .mine
@@ -305,6 +309,7 @@ public final class PresetLibraryModel {
         public struct Item: Sendable {
             let name: String
             let color: EditSection
+            var table: ColorTable?
         }
         public internal(set) var items: [Item] = []
         /// The folder they came from, their heading in
@@ -358,8 +363,11 @@ public final class PresetLibraryModel {
         }
         // Only what was there before: two files of one batch never replace each other.
         var replaceable = choice == .replace ? namesakes(in: batch.collection) : []
+        let before = mine
+        defer { removeUnusedTables(of: before) }
         do {
             for item in batch.items {
+                if let table = item.table { try ColorTables.save(table, in: store.colorTablesURL) }
                 let sections = [EditState.SectionKey.color: item.color]
                 if let index = replaceable.firstIndex(where: { $0.name == item.name }) {
                     var preset = replaceable.remove(at: index)
@@ -398,6 +406,7 @@ public final class PresetLibraryModel {
             try store.deletePreset(id: preset.id)
             mine.removeAll { $0.id == preset.id }
             favorites.remove(preset.id)
+            removeUnusedTables(of: [preset])
         } catch {
             lastErrorMessage = "Không xoá được preset: \(error)"
         }
@@ -420,6 +429,17 @@ public final class PresetLibraryModel {
             hidden = ids
         } catch {
             lastErrorMessage = "Không lưu được danh sách preset: \(error)"
+        }
+    }
+
+    /// Projects have their own copy (`EditorModel.beginPresetBlend`).
+    private func removeUnusedTables(of presets: [Preset]) {
+        guard let store else { return }
+        func tables(_ presets: [Preset]) -> Set<String> {
+            Set(presets.compactMap { $0.sections[EditState.SectionKey.color]?.colorTableID })
+        }
+        for id in tables(presets).subtracting(tables(mine)) {
+            ColorTables.remove(id, from: store.colorTablesURL)
         }
     }
 

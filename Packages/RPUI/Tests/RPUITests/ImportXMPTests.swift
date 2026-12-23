@@ -338,4 +338,45 @@ struct ImportXMPTests {
         library.showHiddenFeatured()
         #expect(library.shownFeatured == library.allFeatured && library.favorites.count == 2)
     }
+
+    // MARK: - .cube (docs/ADR-0048)
+
+    @Test("A .cube becomes a preset; the project keeps its table when the preset is gone")
+    func cubeImport() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let library = makeLibrary(try PresetLibraryTests.TemporaryLibraryRoot())
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let folder = try writeSampleFolder(named: "Pack", fileNames: ["A"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let rows = (0..<8).map { _ in
+            (0..<3).map { _ in String(Float.random(in: 0...1)) }.joined(separator: " ")
+        }
+        try Data(("LUT_3D_SIZE 2\n" + rows.joined(separator: "\n")).utf8)
+            .write(to: folder.appendingPathComponent("Phim.CUBE"))
+        try Data("LUT_1D_SIZE 2\n0 0 0\n1 1 1".utf8)
+            .write(to: folder.appendingPathComponent("Cong.cube"))
+
+        model.importXMPPresets(fromFolder: folder, in: library)
+        #expect(Set(library.mine.map(\.name)) == ["A", "Phim"])
+        #expect(library.notice?.text.contains("LUT 1D") == true)
+        let preset = try #require(library.mine.first { $0.name == "Phim" })
+        let id = try #require(preset.sections["color"]?.colorTableID)
+        let file = "\(id).lut"
+        let inLibrary = library.store!.colorTablesURL.appendingPathComponent(file)
+        let inProject = temp.store.colorTablesURL.appendingPathComponent(file)
+        #expect(FileManager.default.fileExists(atPath: inLibrary.path))
+        #expect(!FileManager.default.fileExists(atPath: inProject.path))
+
+        model.beginPresetBlend(preset)
+        #expect(model.activeEditState.lookTable?.id == id)
+        #expect(FileManager.default.fileExists(atPath: inProject.path))
+
+        let saved = try #require(library.savePreset(named: "Mine", from: model.activeEditState))
+        library.delete(preset)
+        #expect(FileManager.default.fileExists(atPath: inLibrary.path), "\"Mine\" uses it")
+        library.delete(saved)
+        #expect(!FileManager.default.fileExists(atPath: inLibrary.path))
+        #expect(ColorTables.url(of: id) == inProject)
+    }
 }

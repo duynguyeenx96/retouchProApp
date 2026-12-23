@@ -176,6 +176,7 @@ public final class EditorModel {
         self.renderer = renderer
         self.live = live
         self.importer = importer
+        ColorTables.register(store.colorTablesURL)
         selection.synchronize(with: project.shots)
     }
 

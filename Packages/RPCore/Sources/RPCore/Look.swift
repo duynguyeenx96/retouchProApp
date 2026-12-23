@@ -22,7 +22,9 @@ extension EditState {
         static let amount = "amount"
         static let name = "presetName"
         static let id = "presetID"
-        static let all: Set<String> = [amount, name, id]
+        static let all: Set<String> = [
+            amount, name, id, EditSection.TableKey.id, EditSection.TableKey.amount,
+        ]
     }
 
     public var hasLook: Bool { sections[SectionKey.look] != nil }
@@ -113,6 +115,12 @@ extension EditState {
             colour.setSlider(
                 key, to: colour.slider(key) + number,
                 range: Slider.range(for: key, in: SectionKey.color))
+        }
+        // The table comes after every slider here as it does in the picture.
+        if let table = lookTable {
+            colour[EditSection.TableKey.id] = .string(table.id)
+            colour[EditSection.TableKey.amount] =
+                table.strength == 1 ? nil : .number(table.strength * 100)
         }
         result.removeLook()
         result[section: SectionKey.lens] = EditSection()

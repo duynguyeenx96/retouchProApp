@@ -1491,6 +1491,19 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — Nhập LUT `.cube` làm preset (ADR-0048)**
+
+- Nút "Nhập preset, LUT…" nhận cả `.xmp` lẫn `.cube` (LUT 3D), từng file hoặc cả thư mục. LUT nằm trong danh sách
+  preset và dùng y như preset: rê chuột xem thử, chỉnh độ đậm, áp cho cả loạt, xoá.
+- Dự án tự giữ bản LUT mà nó dùng, nên xoá preset hay mở dự án ở máy khác thì ảnh vẫn đúng màu.
+- LUT làm cho video log (S-Log3, Apple Log, D-Log) đặt lên ảnh thường thì sẽ rất gắt; app không tự phân biệt được.
+
+**Cập nhật (2026-12-24) — Nắn phối cảnh (ADR-0047)**
+
+- Panel Ống kính có thêm "Phối cảnh": Dọc, Ngang, Tỉ lệ. Kéo Dọc về âm thì toà nhà chụp ngước lên hết chụm đầu.
+  Ảnh không bao giờ bị hở mép, và giữa ảnh đứng yên.
+- Chưa có: tự động nắn thẳng, vẽ đường dẫn, phóng to và dịch ảnh sau khi nắn.
+
 **Cập nhật (2026-12-23) — Con mắt: tắt tạm từng nhóm (ADR-0046)**
 
 - Nút con mắt ở đầu mỗi panel tắt tạm nhóm đó mà vẫn giữ số. Ảnh, thumbnail và file xuất đều theo. Kéo lại thanh của
@@ -1528,7 +1541,6 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Thông báo nhập preset nằm cuối khung preset, gọi tên file bị bỏ qua, tự tắt. Thông báo nhập ảnh nằm trên dải ảnh,
   tự tắt; báo lỗi thì ở lại đến khi bấm Đóng.
 - Sửa: sau khi nhập `.xmp`, "Lưu preset" chỉ lưu phần màu.
-- Chưa có: preset dùng bảng màu LUT (`crs:RGBTable`).
 
 **Cập nhật (2026-12-23) — Ống kính, và Khớp màu thành panel riêng (ADR-0043)**
 
@@ -1536,7 +1548,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Ống kính: công tắc theo hồ sơ (méo, tối góc, viền màu) đọc từ chính file ARW của Sony, mặc định tắt, bật được
   cho cả loạt ảnh đang chọn; thanh kéo tay cho méo hình, tối góc, viền tím, viền xanh lá. Sao chép và dán mang
   theo, preset thì không.
-- Chưa có: hồ sơ cho hãng khác, nắn phối cảnh (Transform). Chưa bấm thử trên app thật.
+- Chưa có: hồ sơ cho hãng khác. Chưa bấm thử trên app thật.
 
 **Cập nhật (2026-12-23) — Màn hình Mac kiểu Lightroom (ADR-0041), cọ Lông tơ (ADR-0042)**
 
