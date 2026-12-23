@@ -4,7 +4,7 @@ import SwiftUI
 
 /// **Screen 1b's right panel** — 340 pt, `#141518`: a header carrying the active
 /// group's icon, title and "Đặt lại"; the group's slider list; and a footer with
-/// the disabled "Lưu preset · Phase 3" chip and the "Đồng bộ" toggle.
+/// "Đồng bộ" and, with several faces, "Mọi khuôn mặt".
 ///
 /// It shows **one** group at a time — whichever the far-right rail
 /// (``GroupIconRail``) has selected — rather than six collapsible sections. That
@@ -97,10 +97,8 @@ struct SliderPanelView: View {
                         SkinPaintControls(model: model, chrome: chrome)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
-                        SkinRegionControls(model: model, chrome: chrome)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
                     }
+                    if section.worksOnSkin { skinRegion }
                     GroupSliderList(
                         model: model, section: section,
                         thumbSize: RPTheme.Metrics.macSliderThumb,
@@ -109,6 +107,8 @@ struct SliderPanelView: View {
                     .opacity(model.isHidden(section) ? 0.5 : 1)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
+                    // Its own switch first: that is what this panel is for.
+                    if section.showsSkinArea, !section.worksOnSkin { skinRegion }
                 }
             }
             .scrollIndicators(.visible)
@@ -151,6 +151,12 @@ struct SliderPanelView: View {
         .padding(.bottom, 12)
     }
 
+    private var skinRegion: some View {
+        SkinRegionControls(model: model, chrome: chrome)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+    }
+
     private var footer: some View {
         HStack(spacing: 8) {
             // The left panel has its own.
@@ -177,28 +183,47 @@ struct SliderPanelView: View {
                 .help("Mở thư viện preset để lưu hoặc áp một preset")
             }
 
-            Button {
-                model.setSyncingAllFaces(!model.isSyncingAllFaces)
-            } label: {
-                Text("Đồng bộ")
-                    .font(RPTheme.text(12.5, weight: .medium))
-                    .foregroundStyle(
-                        model.isSyncingAllFaces ? RPTheme.accent : RPTheme.textSecondary
-                    )
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(
-                        model.isSyncingAllFaces ? RPTheme.accentSoft : Color.white.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 8))
-            }
-            .buttonStyle(.plain)
-            .disabled(model.detectedFaceCount < 2)
-            .opacity(model.detectedFaceCount < 2 ? 0.5 : 1)
+            let others = model.syncTargetIDs.count
+            let canSync = others > 0 && !model.isPastingSettings
+            RPSecondaryButton(
+                title: others > 0 ? "Đồng bộ · \(others)" : "Đồng bộ", horizontalPadding: 4,
+                verticalPadding: 8, fontSize: 12.5, fillsWidth: true, isEnabled: canSync
+            ) { Task { await model.syncSelection() } }
             .help(
-                model.detectedFaceCount < 2
-                    ? "Chỉ có tác dụng khi ảnh có nhiều khuôn mặt"
-                    : "Áp chỉnh sửa cho mọi khuôn mặt thay vì một khuôn mặt đã chọn")
-            .accessibilityAddTraits(model.isSyncingAllFaces ? [.isButton, .isSelected] : .isButton)
+                others > 0
+                    ? "Chép chỉnh sửa của ảnh đang mở sang \(others) ảnh đang chọn, khung cắt của mỗi ảnh giữ nguyên"
+                    : "Chọn thêm ảnh (⌘-click, ⇧-click hoặc ⌘A) để chép chỉnh sửa của ảnh đang mở sang")
+            if others > 0 {
+                RPSecondaryButton(
+                    title: "Giữ WB", horizontalPadding: 4, verticalPadding: 8, fontSize: 12.5,
+                    fillsWidth: true, isEnabled: canSync
+                ) { Task { await model.syncSelection(keepingCorrection: true) } }
+                .help("Đồng bộ mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
+            }
+
+            if model.detectedFaceCount > 1 {
+                Button {
+                    model.setSyncingAllFaces(!model.isSyncingAllFaces)
+                } label: {
+                    Text("Mọi khuôn mặt")
+                        .font(RPTheme.text(12.5, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(
+                            model.isSyncingAllFaces ? RPTheme.accent : RPTheme.textSecondary
+                        )
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            model.isSyncingAllFaces
+                                ? RPTheme.accentSoft : Color.white.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help("Áp chỉnh sửa cho mọi khuôn mặt thay vì một khuôn mặt đã chọn")
+                .accessibilityAddTraits(
+                    model.isSyncingAllFaces ? [.isButton, .isSelected] : .isButton)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

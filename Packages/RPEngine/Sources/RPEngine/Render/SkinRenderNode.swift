@@ -525,8 +525,13 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         let cache = try self.cache(
             width: source.width, height: source.height, subsample: subsample)
         // `nil` when nothing was found and the user painted the skin in.
+        let reachesBody = RPEngineFeatureFlags.bodySkinSync && request.bodySkinMask != nil
         let faceCoverage = try skinMask.encode(
-            into: commandBuffer, faces: faces, width: source.width, height: source.height)
+            into: commandBuffer,
+            masks: faces.compactMap {
+                (reachesBody ? $0.masks[.bareSkin] : nil) ?? $0.masks[.skin]
+            },
+            width: source.width, height: source.height)
 
         // ------------------------------------------------------------------
         // The coverage the composite reads is built in steps, and the order

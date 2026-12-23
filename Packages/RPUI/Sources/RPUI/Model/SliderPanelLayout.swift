@@ -167,6 +167,11 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
         ].contains(key)
     }
 
+    /// The panels where the area taken for skin can be shown and corrected.
+    public var showsSkinArea: Bool {
+        worksOnSkin || key == SliderPanelLayout.PanelKey.skinFix
+    }
+
     /// The `RenderNode.name` whose ``RPEngine/RenderNode/detectionNotice(for:)``
     /// this group should also show, or `nil` for a group that has no detection
     /// behind it.
@@ -553,9 +558,9 @@ public enum SliderPanelLayout {
                     // does fail, the panel says so on its own line
                     // (`notifiesFromNodeNamed`) — docs/ADR-0021 §UI.
                     detail:
-                        "Áp 8 thanh trượt Da lên cả da cổ / vai / tay, không chỉ trong khuôn mặt. "
-                        + "Cần nhận được vùng da ngoài mặt; với tông da rất đậm máy thường không "
-                        + "nhận ra và sẽ báo ở đây.")
+                        "Các thanh trượt Da tác động cả lên cổ, vai và tay. Máy lấy màu da mặt làm "
+                        + "mẫu nên quần áo cùng màu da có thể bị tính vào: bật Hiện vùng da để "
+                        + "xem, rồi dùng Bớt vùng da để bỏ ra.")
             ],
             needsFace: true,
             // `SkinRenderNode.detectionNotice(for:)`: "Không phát hiện được da."

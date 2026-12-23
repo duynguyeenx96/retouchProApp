@@ -79,6 +79,7 @@ public enum RenderMaskRequirements {
         if RPEngineFeatureFlags.eyesTeethSliders {
             kinds.formUnion(EyesTeethRenderNode.maskKinds)
         }
+        if RPEngineFeatureFlags.bodySkinSync { kinds.formUnion(BodySkinFinder.maskKinds) }
         if RPEngineFeatureFlags.headSliders { kinds.formUnion(WarpRenderNode.maskKinds) }
         return kinds
     }

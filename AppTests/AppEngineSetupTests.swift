@@ -32,9 +32,13 @@ struct AppEngineSetupTests {
         let blemish = RPEngineFeatureFlags.blemishHeal
         let contour = RPEngineFeatureFlags.contourSliders
         let head = RPEngineFeatureFlags.headSliders
+        let bodySkin = RPEngineFeatureFlags.bodySkinSync
+        let person = RPVisionFeatureFlags.personSegmentation
         defer {
             RPEngineFeatureFlags.contourSliders = contour
             RPEngineFeatureFlags.headSliders = head
+            RPEngineFeatureFlags.bodySkinSync = bodySkin
+            RPVisionFeatureFlags.personSegmentation = person
             RPEngineFeatureFlags.blemishHeal = blemish
             RPEngineFeatureFlags.manualMask = brush
             RPEngineFeatureFlags.colorSliders = color
@@ -61,11 +65,13 @@ struct AppEngineSetupTests {
             #if os(macOS)
                 #expect(
                     enabled == [
-                        "color", "contour", "skin", "warp", "head", "eyesTeeth", "manualMask",
-                        "blemish",
+                        "color", "contour", "skin", "bodySkin", "warp", "head", "eyesTeeth",
+                        "manualMask", "blemish",
                     ])
                 #expect(RPEngineFeatureFlags.contourSliders)
                 #expect(RPEngineFeatureFlags.headSliders)
+                #expect(RPEngineFeatureFlags.bodySkinSync)
+                #expect(RPVisionFeatureFlags.personSegmentation)
                 #expect(
                     FaceAnalyzerFaceInputProvider.options().parsing?.headCropScale
                         == FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale)

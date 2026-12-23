@@ -240,7 +240,7 @@ public final class EditorChrome {
     /// `true` while the canvas shows the skin area in red: only next to the
     /// switch that turns it off.
     public var tintsSkin: Bool {
-        (showsSkinArea || skinBrush != nil) && activeSection.worksOnSkin && !isBrushing
+        (showsSkinArea || skinBrush != nil) && activeSection.showsSkinArea && !isBrushing
             && presetLibrary == nil && macTool != .crop && skinPaint == nil
     }
     /// Size / hardness / flow / add-or-erase. Chrome, not document —

@@ -84,6 +84,14 @@ enum FaceAnalysisRenderBridge {
         of parsing: ParsedFace, kinds: Set<RenderMaskKind>
     ) -> [RenderMaskKind: RenderMask] {
         var masks: [RenderMaskKind: RenderMask] = [:]
+        if kinds.contains(.bareSkin) {
+            masks[.bareSkin] = RenderMask(
+                width: parsing.mask.width, height: parsing.mask.height,
+                values: parsing.feathered(
+                    [.skin, .nose, .neck, .leftEar, .rightEar],
+                    radius: FaceParsingGroup.skin.recommendedFeatherRadius),
+                maskToImage: parsing.region.outputToImage)
+        }
         for (group, kind) in groups where kinds.contains(kind) {
             masks[kind] = RenderMask(
                 width: parsing.mask.width,

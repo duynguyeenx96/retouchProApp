@@ -82,37 +82,16 @@ enum BodySkinSelfTest {
             // that has to be said.
             let ms = PersonSegmenterSubjectMaskProvider.milliseconds(since: started)
             if let mask = live.bodySkinMask {
-                // The v1 control, on the same photo: coverage with no subject
-                // mask at all. Without it a low coverage figure is unreadable —
-                // "the subject mask trimmed the background" and "the subject
-                // mask is misaligned and ate the skin" produce the same single
-                // number, and that is precisely the failure this path can have
-                // (docs/ADR-0021 §v2, the resampling).
-                let control = try? BodySkinMask.make(image: image.cgImage)
-                // The alignment check, and the reason it is worth a line in the
-                // log: a subject mask that is flipped, transposed or scaled
-                // wrong produces a *lower* coverage figure, exactly like a
-                // subject mask that is doing its job. These two numbers tell
-                // them apart — the face is unambiguously skin and unambiguously
-                // inside the subject, so if the v2 coverage collapses inside the
-                // detected face box while the control's does not, the mask is
-                // in the wrong place. Mirrors what
-                // `PersonSegmentationMask.meanCoverage(inImageRect:)` does in
-                // RPVision's own tests.
-                var alignment = ""
-                if let box = live.faceBox(0) {
-                    let after = meanCoverage(of: mask, inImageRect: box)
-                    let before = control.map { meanCoverage(of: $0.mask, inImageRect: box) } ?? 0
-                    alignment = String(
-                        format: ", in the face box: %.3f (no subject mask: %.3f)", after, before)
-                }
+                // A mask in the wrong place also shows as low coverage, so the
+                // face, which is skin for certain, is measured by itself.
+                let alignment = live.faceBox(0).map {
+                    String(format: ", in the face box: %.3f", meanCoverage(of: mask, inImageRect: $0))
+                } ?? ""
                 AppLog.write(
                     "body-skin selftest: \(url.lastPathComponent) "
                         + "\(Int(image.pixelSize.width))x\(Int(image.pixelSize.height)) — mask "
                         + "\(mask.width)x\(mask.height), coverage "
                         + String(format: "%.3f", live.bodySkinCoverageFraction ?? 0)
-                        + " (no subject mask: "
-                        + String(format: "%.3f", control?.coverageFraction ?? 0) + ")"
                         + ", subject mask \(live.bodySkinUsedSubjectMask ? "APPLIED" : "absent")"
                         + alignment
                         + ", open took " + String(format: "%.1f ms", ms))

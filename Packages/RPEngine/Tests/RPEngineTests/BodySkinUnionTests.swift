@@ -187,6 +187,40 @@ struct BodySkinUnionTests {
             "every pixel the union added was inside the crop; the neck was never reached")
     }
 
+    @Test("Inside the face crop the neck counts only while the body does")
+    func neckComesWithTheBody() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enter {
+            RPEngineFeatureFlags.enableSkinRenderGraph()
+            RPEngineFeatureFlags.bodySkinSync = true
+        }
+        defer {
+            flags.leave {
+                RPEngineFeatureFlags.bodySkinSync = false
+                RPEngineFeatureFlags.disableSkinRenderGraph()
+            }
+        }
+        var face = SkinRenderNodeTests.face
+        let skin = try #require(face.masks[.skin])
+        face.masks[.bareSkin] = RenderMask(
+            width: skin.width, height: skin.height,
+            values: [UInt8](repeating: 255, count: skin.values.count),
+            maskToImage: skin.maskToImage)
+        let node = try SkinRenderNode(context: context)
+        func coverage(_ body: RenderMask?) throws -> Double {
+            var request = SkinRenderNodeTests.request(SkinRenderNodeTests.allSliders, faces: [face])
+            request.bodySkinMask = body
+            _ = try SkinRenderNodeTests.runNode(node, context: context, request: request)
+            return try SkinRenderNodeTests.readR8(
+                #require(node.debugFaceMask), queue: context.commandQueue
+            ).reduce(0, +)
+        }
+        let face_ = try coverage(nil)
+        let whole = try coverage(Self.fullFrameMask(value: 0))
+        #expect(whole > face_ * 1.05)
+        #expect(try coverage(nil) == face_)
+    }
+
     @Test("With no faces the node stays inactive, whole-frame mask or not")
     func noFaceStillMeansNoWork() throws {
         guard let context = SpikeS3Support.context else { return }

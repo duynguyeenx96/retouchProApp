@@ -235,6 +235,31 @@ struct CopySettingsTests {
         #expect(model.selection.selectedShotIDs.count == 3)
     }
 
+    @Test("Đồng bộ gives the other selected photos the open one's edits, as one undo step")
+    func syncSelection() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let shots = temp.project.shots
+        #expect(model.syncTargetIDs.isEmpty)
+        await editActiveShot(model)
+        await model.selectAllShots(visible: [shots[0], shots[1]])
+        #expect(model.activeShot?.id == shots[0].id)
+        #expect(model.syncTargetIDs == [shots[1].id])
+        let edits = model.activeEditState
+        let before = try temp.store.loadEditState(for: shots[1].id)
+
+        #expect(await model.syncSelection() == 1)
+        #expect(model.copiedSettings == nil)
+        #expect(model.lastSettingsMessage == "Đã đồng bộ 1 ảnh.")
+        #expect(try temp.store.loadEditState(for: shots[1].id).sections == edits.sections)
+        #expect(try temp.store.loadEditState(for: shots[2].id).isDefault)
+
+        await model.undoLastBatch()
+        #expect(try temp.store.loadEditState(for: shots[1].id) == before)
+        #expect(model.activeEditState == edits)
+    }
+
     @Test("A photo whose edits cannot be read is reported and left untouched")
     func unreadableTargetIsReported() async throws {
         let temp = try TempProject()

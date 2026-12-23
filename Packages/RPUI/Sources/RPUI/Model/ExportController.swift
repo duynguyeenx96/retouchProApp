@@ -259,7 +259,7 @@ public struct ExportMaskResult: Sendable {
 ///   `SubjectMaskProviding` under the same content hash — so the provider's
 ///   cache and quality level (``LivePreviewController/subjectMaskQuality``) are
 ///   the canvas's too. The `PreviewFaceSource` pattern.
-/// * **Body skin**: `BodySkinMask.make` over that same preview with that same
+/// * **Body skin**: `BodySkinFinder.mask` over that same preview with that same
 ///   subject prior, as `LivePreviewController.prepareShotMasks` runs it.
 ///
 /// Subject and body are only built when a flag *and* the document's switch
@@ -268,15 +268,19 @@ public struct ExportMaskResult: Sendable {
 public struct PreviewMaskSource: ExportMaskSource {
     public let store: ProjectStore
     public let subjectProvider: any SubjectMaskProviding
+    /// The face in the photo is what "Sửa da" learns the skin from.
+    public let faceProvider: any FaceInputProviding
     public let longEdge: Int
 
     public init(
         store: ProjectStore,
         subjectProvider: any SubjectMaskProviding = NoSubjectMaskProvider(),
+        faceProvider: any FaceInputProviding = NoFaceInputProvider(),
         longEdge: Int = RenderQuality.preview.preferredLongEdge ?? 2048
     ) {
         self.store = store
         self.subjectProvider = subjectProvider
+        self.faceProvider = faceProvider
         self.longEdge = longEdge
     }
 
@@ -321,7 +325,12 @@ public struct PreviewMaskSource: ExportMaskSource {
         var body: RenderMask?
         if wantsBody {
             do {
-                body = try BodySkinMask.make(image: image.cgImage, subject: subject).mask
+                let faces = try await faceProvider.faceInputs(
+                    for: image, contentHash: shot.contentHash ?? shot.id.rawValue,
+                    kinds: RenderMaskRequirements.forEnabledGroups())
+                body = try BodySkinFinder.mask(
+                    image: image.cgImage, faces: faces, subject: subject
+                ).mask
             } catch {
                 notes.append("body skin mask failed, exported without it: \(error)")
             }
@@ -701,7 +710,8 @@ public final class ExportController {
     private static func maskSource(for model: EditorModel) -> any ExportMaskSource {
         PreviewMaskSource(
             store: model.store,
-            subjectProvider: model.live?.subjectProvider ?? NoSubjectMaskProvider())
+            subjectProvider: model.live?.subjectProvider ?? NoSubjectMaskProvider(),
+            faceProvider: model.live?.faceProvider ?? NoFaceInputProvider())
     }
 
     /// `nil` when there is no provider or it is the "no faces, ever" one —

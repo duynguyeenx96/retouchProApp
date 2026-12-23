@@ -122,7 +122,16 @@ extension EditorModel {
     /// commit (``setSlider(_:in:to:)``). Any other photo is read from its file,
     /// which is the only copy of its state that exists.
     public func copySettings(from shotID: ShotID) async {
-        guard let shot = project.shot(id: shotID) else { return }
+        guard let copied = await settings(of: shotID) else { return }
+        copiedSettings = copied
+        lastSettingsMessage =
+            copied.isEmpty
+            ? "Đã chép thiết lập của \(copied.sourceFileName) — ảnh này chưa chỉnh gì, dán sẽ đưa ảnh khác về gốc."
+            : "Đã chép thiết lập của \(copied.sourceFileName)."
+    }
+
+    private func settings(of shotID: ShotID) async -> CopiedSettings? {
+        guard let shot = project.shot(id: shotID) else { return nil }
         let state: EditState
         if shotID == activeShot?.id {
             state = activeEditState
@@ -136,11 +145,7 @@ extension EditorModel {
             sourceShotID: shotID,
             sourceFileName: shot.originalFileName)
         if isRAWDeveloped(shotID), state.hasCorrection { copied.correctsInRAW = state.correctsInRAW }
-        copiedSettings = copied
-        lastSettingsMessage =
-            copied.isEmpty
-            ? "Đã chép thiết lập của \(shot.originalFileName) — ảnh này chưa chỉnh gì, dán sẽ đưa ảnh khác về gốc."
-            : "Đã chép thiết lập của \(shot.originalFileName)."
+        return copied
     }
 
     /// Copies the photo on the canvas.
@@ -190,6 +195,26 @@ extension EditorModel {
         return result.written
     }
 
+    // MARK: - Sync
+
+    /// The selected photos beside the open one: what "Đồng bộ" writes.
+    public var syncTargetIDs: [ShotID] { pasteTargetIDs.filter { $0 != activeShot?.id } }
+
+    /// Lightroom's *Sync*: gives the other selected photos the edits of the open
+    /// one, in one undo step. What was copied before stays copied.
+    @discardableResult
+    public func syncSelection(keepingCorrection: Bool = false) async -> Int {
+        let targets = syncTargetIDs
+        guard let open = activeShot?.id, let settings = await settings(of: open) else { return 0 }
+        let result = await apply(
+            settings, to: targets, keepingCorrection: keepingCorrection, label: "Đồng bộ")
+        let done =
+            result.written == 0
+            ? "Không có ảnh nào thay đổi." : "Đã đồng bộ \(result.written) ảnh."
+        lastSettingsMessage = [result.failureMessage, done].compactMap { $0 }.joined(separator: " ")
+        return result.written
+    }
+
     /// The failure comes first: the filmstrip has little room and cuts the end.
     private static func pasteMessage(_ result: BatchEditResult) -> String {
         let done =
@@ -229,7 +254,15 @@ extension EditorModel {
     public func pasteCopiedSettings(
         to ids: [ShotID], keepingCorrection: Bool = false
     ) async -> BatchEditResult {
-        guard let clipboard = copiedSettings, !isPastingSettings else { return BatchEditResult() }
+        guard let copiedSettings else { return BatchEditResult() }
+        return await apply(
+            copiedSettings, to: ids, keepingCorrection: keepingCorrection, label: "Dán thiết lập")
+    }
+
+    private func apply(
+        _ settings: CopiedSettings, to ids: [ShotID], keepingCorrection: Bool, label: String
+    ) async -> BatchEditResult {
+        guard !isPastingSettings else { return BatchEditResult() }
         let live = Set(project.shots.map(\.id))
         var seen: Set<ShotID> = []
         let targets = ids.filter { live.contains($0) && seen.insert($0).inserted }
@@ -238,10 +271,10 @@ extension EditorModel {
         isPastingSettings = true
         defer { isPastingSettings = false }
 
-        let preset = clipboard.preset
-        let rawSource = keepingCorrection ? nil : clipboard.correctsInRAW
+        let preset = settings.preset
+        let rawSource = keepingCorrection ? nil : settings.correctsInRAW
         return await changeEdits(
-            of: targets, label: "Dán thiết lập", rawSource: rawSource, showsHidden: false
+            of: targets, label: label, rawSource: rawSource, showsHidden: false
         ) { _, state in
             let pasted = state.applying(preset, mode: .replace)
                 .keepingPhotoOnlyHiddenGroups(of: state)

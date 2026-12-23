@@ -1491,6 +1491,15 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — Sửa da chạy được trên Mac (ADR-0049); vòng bấm thử thật**
+
+- "Sửa da" bật trên bản Mac: các thanh trượt Da tác động cả lên cổ, vai, tay. Máy lấy màu da mặt trong chính ảnh đó làm mẫu, nên da ngăm hay da trong bóng đều nhận. Mỗi ảnh có công tắc riêng, mặc định tắt.
+- Quần áo cùng màu da vẫn có thể bị tính vào (5 trên 19 ảnh thử); panel có "Hiện vùng da" và "Bớt vùng da" để sửa.
+- Đã bấm thử thật trên app: tạo dự án, nhập ảnh, preset `.cube`, phối cảnh, xoay / cắt, tìm mụn, cọ mịn da, khớp màu, áp cho cả loạt và hoàn tác, xuất ảnh. Các lỗi gặp phải đã sửa (commit `8b96bba`).
+- Thêm phím ⌘A chọn hết, ⌘D bỏ chọn.
+- "Đồng bộ" ở cuối cột phải chép chỉnh sửa của ảnh đang mở sang các ảnh đang chọn như Sync của Lightroom, có "Giữ WB", hoàn tác được cả lượt. Công tắc cũ cùng tên đổi thành "Mọi khuôn mặt", chỉ hiện khi ảnh có từ hai mặt.
+- iPhone chưa đo nên "Sửa da" vẫn tắt ở đó.
+
 **Cập nhật (2026-12-24) — Nhập LUT `.cube` làm preset (ADR-0048)**
 
 - Nút "Nhập preset, LUT…" nhận cả `.xmp` lẫn `.cube` (LUT 3D), từng file hoặc cả thư mục. LUT nằm trong danh sách

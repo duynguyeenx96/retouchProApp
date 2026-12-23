@@ -591,9 +591,9 @@ struct RailLayoutTests {
         #expect(panel.parameters.isEmpty)
         #expect(panel.toggles.map(\.key) == [BodySkinSync.key])
         #expect(panel.toggles.first?.label == "Đồng bộ da toàn thân")
-        // The copy does not promise it always works — ADR-0021's gap, in the
-        // control's own words.
-        #expect(panel.toggles.first?.detail.contains("tông da rất đậm") == true)
+        // The copy names what goes wrong and what to do about it (ADR-0049).
+        #expect(panel.toggles.first?.detail.contains("Bớt vùng da") == true)
+        #expect(panel.showsSkinArea)
         #expect(panel.storageKey == EditState.SectionKey.mask)
         #expect(panel.gatedBy == .bodySkinSync)
         #expect(panel.notifiesFromNodeNamed == "skin")

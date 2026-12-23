@@ -1,6 +1,6 @@
 # ADR-0021 — "Sửa da": whole-body skin sync, and why it widens *before* the gates narrow
 
-Status: accepted — 2026-09-15; amended 2026-09-16 (see "v2 — the
+Status: its classifier is replaced by ADR-0049; accepted — 2026-09-15; amended 2026-09-16 (see "v2 — the
 person-segmentation intersection"); UI wired 2026-09-21 (see "UI (2026-09-21)")
 
 > **Addendum 2026-09-21 — there is a UI now; the flag still does not move, and

@@ -26,9 +26,9 @@ extension EditorModel {
     public var lastBatchEdit: BatchEditRecord? { batchUndoStack.last }
     public var nextBatchRedo: BatchEditRecord? { batchRedoStack.last }
 
-    /// A change to a single photo is what the ordinary "Hoàn tác" is for.
+    /// A change to the open photo alone is what the ordinary "Hoàn tác" is for.
     func recordBatch(_ label: String, _ changes: [ShotID: EditChange]) {
-        guard changes.count > 1 else { return }
+        guard changes.keys.contains(where: { $0 != activeShot?.id }) else { return }
         batchUndoStack.append(BatchEditRecord(label: label, changes: changes))
         batchUndoStack.removeFirst(max(0, batchUndoStack.count - Self.maximumBatchRecords))
         batchRedoStack = []

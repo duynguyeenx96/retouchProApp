@@ -471,10 +471,11 @@ public final class LivePreviewController {
         }
         let source = image.cgImage
         let prior = subject
-        let result: BodySkinMask.Result?
+        let faces = self.faces
+        let result: BodySkinFinder.Result?
         do {
             result = try await Task.detached(priority: .userInitiated) {
-                try BodySkinMask.make(image: source, subject: prior)
+                try BodySkinFinder.mask(image: source, faces: faces, subject: prior)
             }.value
         } catch {
             Self.log.error(

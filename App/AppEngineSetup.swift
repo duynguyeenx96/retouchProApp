@@ -75,6 +75,15 @@ enum AppEngineSetup {
             RPEngineFeatureFlags.enableSkinRenderGraph()
             enabled.append("skin")
         }
+        #if os(macOS)
+            // "Sửa da" (docs/ADR-0049): measured on the Mac only. It finds the
+            // body by the person mask, so both flags go together.
+            if !disabled.contains("skin"), !disabled.contains("bodySkin") {
+                RPEngineFeatureFlags.bodySkinSync = true
+                RPVisionFeatureFlags.personSegmentation = true
+                enabled.append("bodySkin")
+            }
+        #endif
         if !disabled.contains("warp") {
             RPEngineFeatureFlags.enableWarpRenderGraph()
             enabled.append("warp")
@@ -123,22 +132,12 @@ enum AppEngineSetup {
     /// incompletely measured** features to turn on for this launch. Empty by
     /// default, and it must stay that way.
     ///
-    /// The mirror image of ``disableKey``, and it exists for a narrow reason:
-    /// `bodySkinSync`'s plumbing is wired end to end (segmentation → classifier →
-    /// `RenderRequest.bodySkinMask` → `SkinRenderNode`) but the feature is
-    /// **default off and has to stay off** — `Research/bench/p6-skin-sync-*.json`
-    /// still reports 0.000 IoU for the deepest skin tone on the tone ladder, and
-    /// a feature that silently does nothing for deep skin tones cannot ship on by
-    /// default (docs/ADR-0021 §5). Without a key like this the only way to
-    /// exercise the wiring on a real device is to edit code and rebuild, which is
-    /// how a path ends up shipped untested.
+    /// The mirror image of ``disableKey``. `bodySkinSync` is on in the Mac app; on an
+    /// iPhone it has not been measured, and this turns it on there without a rebuild.
     ///
     /// ```
     /// defaults write com.duynguyen.RetouchPro RPEnableExperiments -string "bodySkinSync"
     /// ```
-    ///
-    /// This is deliberately **not** a UI toggle: docs/PLAN.md §6.2's toggle waits
-    /// on numbers that do not exist yet.
     static let enableKey = "RPEnableExperiments"
 
     /// Which experiments a launch asked for.

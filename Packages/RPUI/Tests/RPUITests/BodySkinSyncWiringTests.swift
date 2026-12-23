@@ -128,9 +128,9 @@ struct BodySkinSyncWiringTests {
             #expect(provider.qualities == [LivePreviewController.subjectMaskQuality])
             #expect(controller.bodySkinUsedSubjectMask)
             let mask = try #require(controller.bodySkinMask)
-            // The working grid follows the frame's aspect, not the subject
-            // mask's: 320 px wide capped at the frame's own width.
-            #expect(mask.width == min(320, Int(decoded.pixelSize.width)))
+            // The grid follows the frame, not the subject mask, and is never
+            // larger than the frame.
+            #expect(mask.width == Int(decoded.pixelSize.width))
             #expect(controller.renderRequest.bodySkinMask?.values == mask.values)
             #expect(controller.bodySkinCoverageFraction != nil)
 
@@ -167,8 +167,8 @@ struct BodySkinSyncWiringTests {
     /// still runs — unmultiplied, i.e. v1's answer. The failure this guards is
     /// the tempting one: reading `nil` as an all-zero mask, which would silently
     /// remove all skin coverage from every landscape and product shot.
-    @Test("No subject found is not an empty mask — the v1 coverage is kept")
-    func nilSubjectStillProducesCoverage() async throws {
+    @Test("No person found: nothing is taken for skin, and the panel can say so")
+    func nilSubjectFindsNothing() async throws {
         guard let context = MetalContext.shared else { return }
         try await Self.withBodySkinSync(true) {
             let provider = CountingSubjectProvider(mask: nil)
@@ -180,14 +180,10 @@ struct BodySkinSyncWiringTests {
             await controller.open(decoded, contentHash: "no-subject", editState: EditState())
             #expect(provider.calls == 1)
             #expect(controller.bodySkinUsedSubjectMask == false)
-            let mask = try #require(controller.bodySkinMask)
-            let reference = try BodySkinMask.make(image: decoded.cgImage)
-            #expect(mask.values == reference.mask.values)
+            #expect(controller.bodySkinCoverageFraction == 0)
         }
     }
 
-    /// The default conformance is the one the app uses on every normal launch,
-    /// and it has to be the *honest* no-op rather than an empty mask.
     @Test("NoSubjectMaskProvider answers nil, not an empty mask")
     func defaultProviderIsHonest() async throws {
         let (decoded, url) = try Self.decodedFixture()

@@ -344,8 +344,9 @@ struct FaceAnalysisRenderBridgeTests {
             ).first)
         // The head cover comes from the wide crop, which this face has not got
         // (`headCoverComesFromTheWideCrop`).
-        let fromTheFaceCrop = Set(RenderMaskKind.allCases).subtracting([.headCover])
-        #expect(Set(all.masks.keys) == fromTheFaceCrop)
+        let fromTheFaceCrop = Set(RenderMaskKind.allCases).subtracting([.headCover, .bareSkin])
+        // `.bareSkin` is several groups in one (docs/ADR-0049).
+        #expect(Set(all.masks.keys) == fromTheFaceCrop.union([.bareSkin]))
         // The bridge's table must stay total: every other RenderMaskKind has a
         // FaceParsingGroup behind it, so no kind can be silently unfillable.
         #expect(FaceAnalysisRenderBridge.groups.count == fromTheFaceCrop.count)
