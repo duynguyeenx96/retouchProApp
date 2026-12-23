@@ -379,6 +379,16 @@ struct PhoneLibraryView: View {
                 .disabled(!model.canPasteSettingsIntoSelection)
                 .opacity(model.canPasteSettingsIntoSelection ? 1 : 0.4)
             }
+            if model.copiedSettings != nil {
+                RPSecondaryButton(
+                    title: "Dán, giữ cân bằng trắng và phơi sáng từng ảnh",
+                    horizontalPadding: 12, verticalPadding: 9,
+                    isEnabled: model.canPasteSettingsIntoSelection
+                ) {
+                    let targets = model.pasteTargetIDs
+                    Task { await model.pasteSettings(to: targets, keepingCorrection: true) }
+                }
+            }
         }
         .padding(14)
         .frame(maxWidth: .infinity)

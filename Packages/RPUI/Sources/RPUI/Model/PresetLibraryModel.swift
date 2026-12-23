@@ -255,7 +255,7 @@ public final class PresetLibraryModel {
         let preset = Preset(
             name: trimmed.isEmpty ? defaultPresetName() : trimmed,
             group: kind.groupName,
-            from: editState,
+            from: editState.flattenedForPreset,
             limitedTo: kind.sectionNames
         )
         do {

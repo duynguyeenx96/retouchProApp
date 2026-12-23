@@ -10,7 +10,7 @@ import RPCore
 /// Colour only, on purpose: after a preset or a paste over 300 photos, colour is
 /// what a 256 px cell can show. The face groups need a face analysis per photo
 /// (hundreds of ms) and move a pixel or two at this size. Callers therefore put
-/// only the colour section in the request, so a skin slider does not redraw the
+/// only the colour and look sections in the request, so a skin slider does not redraw the
 /// grid.
 public final class EditedThumbnailRenderer: PreviewRendering {
     public var appliesEditState: Bool { true }
@@ -63,7 +63,11 @@ public final class EditedThumbnailRenderer: PreviewRendering {
             return try autoreleasepool {
                 let graph = try self.graph
                     ?? RenderGraph(
-                        context: context, nodes: [try ColorRenderNode(context: context)])
+                        context: context,
+                        nodes: [
+                            try ColorRenderNode(context: context),
+                            try ColorRenderNode(context: context, layer: .look),
+                        ])
                 self.graph = graph
                 let source = try ExportImageBuilder.makeTexture(
                     from: image, space: RenderQuality.preview.pixelSpace,

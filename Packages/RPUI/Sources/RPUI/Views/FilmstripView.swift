@@ -200,6 +200,14 @@ struct FilmstripView: View {
                     .help(
                         "Dán thiết lập của \(copied.sourceFileName) cho \(model.pasteTargetIDs.count) ảnh đang chọn (⌘-click / ⇧-click để chọn nhiều)"
                     )
+                    RPSecondaryButton(
+                        title: "Dán, giữ WB", horizontalPadding: 10, verticalPadding: 4,
+                        fontSize: 11.5, isEnabled: model.canPasteSettingsIntoSelection
+                    ) {
+                        let targets = model.pasteTargetIDs
+                        Task { await model.pasteSettings(to: targets, keepingCorrection: true) }
+                    }
+                    .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
                 }
             }
             if let message = model.lastSettingsMessage {

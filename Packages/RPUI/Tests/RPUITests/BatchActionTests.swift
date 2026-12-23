@@ -35,6 +35,10 @@ struct BatchActionTests {
         try temp.store.loadEditState(for: id).slider("exposure", in: color)
     }
 
+    private func lookExposure(_ temp: TempProject, _ id: ShotID) throws -> Double {
+        try temp.store.loadEditState(for: id).scaledLook.slider("exposure")
+    }
+
     // MARK: - Whole-batch undo
 
     @Test("Undoing a paste restores every photo, and redo brings it back")
@@ -81,9 +85,9 @@ struct BatchActionTests {
         await model.commitEditState()
         await model.undoLastBatch()
 
-        #expect(try exposure(temp, ids[0]) == 0)
-        #expect(try exposure(temp, ids[1]) == 40)
-        #expect(try exposure(temp, ids[2]) == 0)
+        #expect(try lookExposure(temp, ids[0]) == 0)
+        #expect(try lookExposure(temp, ids[1]) == 40)
+        #expect(try lookExposure(temp, ids[2]) == 0)
         #expect(model.lastSettingsMessage?.contains("1 ảnh được giữ nguyên") == true)
     }
 
@@ -102,7 +106,7 @@ struct BatchActionTests {
         await model.undoLastBatch()
         #expect(model.activeEditState.isDefault)
         #expect(model.activeStrokes.count == 1)
-        #expect(try exposure(temp, ids[2]) == 0)
+        #expect(try lookExposure(temp, ids[2]) == 0)
     }
 
     @Test("A change to one photo makes no batch record")
@@ -110,7 +114,7 @@ struct BatchActionTests {
         let (temp, model, _) = try await open()
         defer { temp.cleanUp() }
         await model.applyPresetToSelection(look(40))
-        #expect(model.activeEditState.slider("exposure", in: color) == 40)
+        #expect(model.activeEditState.scaledLook.slider("exposure") == 40)
         #expect(model.lastBatchEdit == nil)
     }
 
@@ -128,17 +132,19 @@ struct BatchActionTests {
         await model.selectShots([ids[0], ids[1]], adding: false)
         let preset = look(50)
         await model.selectPresetForApply(preset)
-        #expect(try exposure(temp, ids[1]) == 10, "picking a row is the open photo only")
+        #expect(try lookExposure(temp, ids[1]) == 0, "picking a row is the open photo only")
 
         await model.applyPresetToSelection(preset, intensity: 100)
-        #expect(try exposure(temp, ids[1]) == 50)
+        #expect(try lookExposure(temp, ids[1]) == 50)
+        #expect(try exposure(temp, ids[1]) == 10, "the photo keeps its own exposure")
         #expect(model.lastBatchEdit?.changes.count == 2, "the open photo belongs to the batch")
 
         model.setPresetApplyIntensity(50)
         await model.commitPresetApply()
         await model.applyPresetToSelection(preset, intensity: 50)
-        #expect(try exposure(temp, ids[0]) == 25)
-        #expect(try exposure(temp, ids[1]) == 30, "halfway from its own 10, not from 50")
+        #expect(try lookExposure(temp, ids[0]) == 25)
+        #expect(try lookExposure(temp, ids[1]) == 25)
+        #expect(try exposure(temp, ids[1]) == 10)
         #expect(try temp.store.loadEditState(for: ids[1]).slider("smooth", in: EditState.SectionKey.skin) == 25)
         #expect(try temp.store.loadEditState(for: ids[2]).isDefault, "not selected")
 
@@ -146,6 +152,49 @@ struct BatchActionTests {
         await model.undoLastBatch()
         #expect(try temp.store.loadEditState(for: ids[1]) == earlier)
         #expect(model.activeEditState.isDefault)
+    }
+
+    @Test("Pasting can leave every photo its own white balance and exposure")
+    func pasteKeepingCorrection() async throws {
+        let (temp, model, ids) = try await open()
+        defer { temp.cleanUp() }
+        var earlier = EditState()
+        earlier.setSlider("exposure", in: color, to: 10)
+        earlier.setSlider("wbTemperature", in: color, to: -15)
+        try temp.store.saveEditState(earlier, for: ids[1])
+        await model.selectPresetForApply(look(50))
+        await model.endPresetApply()
+        model.setSlider("exposure", in: color, to: 30)
+        model.setSlider("contrast", in: color, to: 8)
+        await model.commitEditState()
+        await model.copySettingsFromActiveShot()
+
+        await model.pasteSettings(to: [ids[1], ids[2]], keepingCorrection: true)
+        let pasted = try temp.store.loadEditState(for: ids[1])
+        #expect(pasted.slider("exposure", in: color) == 10)
+        #expect(pasted.slider("wbTemperature", in: color) == -15)
+        #expect(pasted.slider("contrast", in: color) == 8)
+        #expect(pasted.scaledLook.slider("exposure") == 50)
+        #expect(try exposure(temp, ids[2]) == 0)
+    }
+
+    @Test("The strength set in Màu is saved, down to 0, and taking the look off keeps the rest")
+    func lookStrengthFromColourPanel() async throws {
+        let (temp, model, ids) = try await open()
+        defer { temp.cleanUp() }
+        model.setSlider("exposure", in: color, to: 10)
+        await model.selectPresetForApply(look(50))
+        await model.endPresetApply()
+
+        model.setLookAmount(0)
+        await model.commitEditState()
+        let saved = try temp.store.loadEditState(for: ids[0])
+        #expect(saved.hasLook && saved.lookAmount == 0)
+        #expect(saved.scaledLook.isEmpty)
+
+        await model.removeLook()
+        #expect(!model.activeEditState.hasLook)
+        #expect(model.activeEditState.slider("exposure", in: color) == 10)
     }
 
     // MARK: - Thumbnails
@@ -160,7 +209,7 @@ struct BatchActionTests {
         await model.selectAllShots()
         await model.applyPresetToSelection(look(40))
         for shot in model.shots {
-            #expect(model.thumbnailRequest(for: shot).editState.slider("exposure", in: color) == 40)
+            #expect(model.thumbnailRequest(for: shot).editState.scaledLook.slider("exposure") == 40)
         }
         let before = model.thumbnailRequest(for: shots[0])
         model.setSlider("smooth", in: EditState.SectionKey.skin, to: 60)

@@ -180,8 +180,8 @@ extension EditorModel {
 
     /// Pastes onto exactly `ids`, and reports it.
     @discardableResult
-    public func pasteSettings(to ids: [ShotID]) async -> Int {
-        let result = await pasteCopiedSettings(to: ids)
+    public func pasteSettings(to ids: [ShotID], keepingCorrection: Bool = false) async -> Int {
+        let result = await pasteCopiedSettings(to: ids, keepingCorrection: keepingCorrection)
         lastSettingsMessage = Self.pasteMessage(result)
         return result.written
     }
@@ -215,11 +215,16 @@ extension EditorModel {
     ///   If the user lands on a photo the batch has just rewritten, its document
     ///   is reloaded at the end.
     ///
+    /// `keepingCorrection` leaves each target its own white balance and
+    /// exposure, for photos shot in different light.
+    ///
     /// Returns how many photos actually changed — a target that already looked
     /// like the source is skipped and not counted — and which could not be
     /// written.
     @discardableResult
-    public func pasteCopiedSettings(to ids: [ShotID]) async -> BatchEditResult {
+    public func pasteCopiedSettings(
+        to ids: [ShotID], keepingCorrection: Bool = false
+    ) async -> BatchEditResult {
         guard let clipboard = copiedSettings, !isPastingSettings else { return BatchEditResult() }
         let live = Set(project.shots.map(\.id))
         var seen: Set<ShotID> = []
@@ -231,7 +236,8 @@ extension EditorModel {
 
         let preset = clipboard.preset
         return await changeEdits(of: targets, label: "Dán thiết lập") { _, state in
-            state.applying(preset, mode: .replace)
+            let pasted = state.applying(preset, mode: .replace)
+            return keepingCorrection ? pasted.withCorrection(of: state) : pasted
         }
     }
 }

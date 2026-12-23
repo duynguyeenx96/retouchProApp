@@ -258,6 +258,10 @@ struct PhoneEditorView: View {
                             LightControls(model: model)
                                 .padding(.horizontal, 16)
                                 .padding(.top, 10)
+                            LookLayerRow(
+                                model: model, thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 10)
                         }
                         GroupSliderList(
                             model: model, section: chrome.activeSection,

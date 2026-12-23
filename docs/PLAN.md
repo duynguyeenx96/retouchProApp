@@ -995,6 +995,10 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - **Phím tắt Mac** (`EditorKeys`): 0–5, P / X / U, mũi tên, ⌘Z, ⇧⌘Z, ⌥⌘Z (cả lượt). Thư viện: mọi ảnh đang chọn;
   Chỉnh sửa: ảnh đang mở. Lọc theo cờ ở thanh bên.
 
+**Cập nhật (2026-12-23) — preset thành lớp màu riêng (ADR-0030)**
+- Cân bằng trắng và phơi sáng của từng ảnh được giữ khi áp preset; preset có cường độ riêng, chỉnh và bỏ được trong
+  panel Màu. Dán thiết lập có thêm lựa chọn giữ cân bằng trắng và phơi sáng từng ảnh.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

@@ -11,6 +11,8 @@ import RPCore
 /// renumbering the ones around it.
 public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case color = 100
+    /// The preset layer, graded on top of the corrected photo (docs/ADR-0030).
+    case look = 110
     /// "Tẩy vết" (``BlemishHealRenderNode``): after Color so the donor patch is
     /// chosen on the graded picture, before Skin so smoothing runs on skin that
     /// is already clean, before Warp so spot coordinates are original-image
@@ -312,6 +314,7 @@ public final class RenderGraph: @unchecked Sendable {
         var nodes: [any RenderNode] = []
         if RPEngineFeatureFlags.colorSliders {
             nodes.append(try ColorRenderNode(context: context))
+            nodes.append(try ColorRenderNode(context: context, layer: .look))
         }
         if RPEngineFeatureFlags.blemishHeal {
             nodes.append(try BlemishHealRenderNode(context: context))

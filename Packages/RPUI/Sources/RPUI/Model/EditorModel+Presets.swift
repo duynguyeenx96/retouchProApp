@@ -32,9 +32,9 @@ public struct PresetIntensityPreview: Sendable, Equatable {
     /// preview even if the preset's own tag could theoretically change under
     /// it (it cannot, in practice, but the type does not need to know that).
     let sectionNames: Set<String>
-    /// The preset's own sections, exactly as saved — a key absent here reads
-    /// as neutral (0) for every key inside `sectionNames`, not "untouched".
-    let presetSections: [String: EditSection]
+    /// A key the preset does not carry reads as neutral (0) for every key
+    /// inside `sectionNames`, not "untouched".
+    let preset: Preset
     /// The shot's own state before this preset was selected.
     public let baseline: EditState
     /// 0…100, default 100 — the preset at full strength, exactly like
@@ -44,7 +44,7 @@ public struct PresetIntensityPreview: Sendable, Equatable {
     init(_ preset: Preset, baseline: EditState) {
         presetID = preset.id
         sectionNames = preset.inferredKind.sectionNames
-        presetSections = preset.sections
+        self.preset = preset
         self.baseline = baseline
     }
 }
@@ -173,6 +173,24 @@ extension EditorModel {
         applyPresetIntensityPreview()
     }
 
+    /// The look's strength from the "Màu" panel, without a preset session.
+    /// Memory and GPU preview only; ``commitEditState()`` writes.
+    public func setLookAmount(_ value: Double) {
+        guard activeEditState.hasLook else { return }
+        var state = activeEditState
+        state.lookAmount = value
+        replaceActiveEditState(state)
+    }
+
+    /// Takes the preset's colour off the open photo and keeps the photo's own.
+    public func removeLook() async {
+        guard activeEditState.hasLook else { return }
+        var state = activeEditState
+        state.removeLook()
+        replaceActiveEditState(state)
+        await commitEditState()
+    }
+
     /// Moves the intensity slider — memory and GPU preview only.
     public func setPresetApplyIntensity(_ value: Double) {
         guard presetApply != nil else { return }
@@ -215,8 +233,17 @@ extension EditorModel {
         let t = preview.intensity / 100
         for sectionName in preview.sectionNames {
             var section = state[section: sectionName]
-            let presetSection = preview.presetSections[sectionName] ?? EditSection()
-            for key in allSliderKeys(inSection: sectionName) {
+            if sectionName == EditState.SectionKey.color {
+                // The look layer carries its own strength; the photo's
+                // correction underneath stays (docs/ADR-0030).
+                state.setLook(preview.preset, amount: preview.intensity)
+                guard !state.hasLook else { continue }
+            }
+            let presetSection = preview.preset.sections[sectionName] ?? EditSection()
+            for key in allSliderKeys(inSection: sectionName)
+            where !(sectionName == EditState.SectionKey.color
+                && EditState.correctionParameters.contains(key))
+            {
                 let target = presetSection.slider(key)
                 let start = section.slider(key)
                 guard start != target else { continue }

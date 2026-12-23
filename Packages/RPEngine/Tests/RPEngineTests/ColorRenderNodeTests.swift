@@ -140,6 +140,52 @@ struct ColorRenderNodeTests {
         #expect(SpikeTextureIO.maxAbsoluteDifference(Self.source, output) > 1e-3)
     }
 
+    // MARK: - The look layer
+
+    @Test("A preset grades the corrected photo, at its own strength, without moving the correction")
+    func lookIsASecondPass() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enterColorRenderGraph()
+        defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
+        let own = ColorSliders(exposure: -15, wbTemperature: 30)
+        let look = ColorSliders(
+            exposure: 10, contrast: 40, wbTemperature: -20, saturation: -30, curves: 60)
+        var lookState = EditState()
+        look.write(into: &lookState)
+        let preset = Preset(name: "p", from: lookState)
+
+        let table = ColorToneCurve.table()
+        func reference(_ source: [Float], _ sliders: ColorSliders) -> [Float] {
+            ColorReference.renderNode(
+                source: source, width: Self.width, height: Self.height, sliders: sliders,
+                curveTable: table)
+        }
+        let corrected = reference(Self.source, own)
+        let half = ColorSliders(
+            exposure: 5, contrast: 20, wbTemperature: -10, saturation: -15, curves: 30)
+        let graph = try RenderGraph.standard(context: context)
+        for (amount, expected, nodes) in [
+            (100.0, reference(corrected, look), ["color", "look"]),
+            (50, reference(corrected, half), ["color", "look"]),
+            (0, corrected, ["color"]),
+        ] {
+            var state = EditState()
+            own.write(into: &state)
+            state.setLook(preset, amount: amount)
+            let source = try SpikeTextureIO.makeTexture(
+                fromFloatPixels: Self.source, width: Self.width, height: Self.height,
+                device: context.device, usage: [.shaderRead, .shaderWrite])
+            let destination = try SpikeTextureIO.makeTexture(
+                width: Self.width, height: Self.height, device: context.device,
+                pixelFormat: .rgba32Float, usage: [.shaderRead, .shaderWrite])
+            let report = try graph.render(
+                source: source, destination: destination, request: RenderRequest(editState: state))
+            #expect(report.nodes == nodes)
+            let output = try RenderGraph.readFloat32(destination, queue: context.commandQueue)
+            #expect(SpikeTextureIO.maxAbsoluteDifference(expected, output) < 3e-3)
+        }
+    }
+
     // MARK: - 1. Composite
 
     @Test("rp_color_composite matches a Double reference fed the GPU's own analysis")

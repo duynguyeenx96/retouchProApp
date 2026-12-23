@@ -215,7 +215,10 @@ public struct ColorSliders: Sendable, Equatable {
     }
 
     public init(_ state: EditState) {
-        let section = state[section: EditState.SectionKey.color]
+        self.init(state[section: EditState.SectionKey.color])
+    }
+
+    public init(_ section: EditSection) {
         self.init(
             exposure: section.slider(Key.exposure),
             contrast: section.slider(Key.contrast),

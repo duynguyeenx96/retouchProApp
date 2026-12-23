@@ -22,8 +22,8 @@ struct PresetApplyTests {
 
         #expect(result.slider("smooth", in: EditState.SectionKey.skin) == 40)
         #expect(
-            result[section: EditState.SectionKey.color]
-                == look.sections[EditState.SectionKey.color])
+            result.scaledLook == look.sections[EditState.SectionKey.color])
+        #expect(result.slider("exposure", in: EditState.SectionKey.color) == 12)
     }
 
     @Test("An empty preset resets exactly its own sections — that is what 'Gốc' means")
@@ -33,7 +33,10 @@ struct PresetApplyTests {
 
         let result = edited().applying(goc, replacingSections: [EditState.SectionKey.color])
 
-        #expect(result[section: EditState.SectionKey.color].isEmpty)
+        #expect(!result.hasLook)
+        #expect(
+            result.slider("exposure", in: EditState.SectionKey.color) == 12,
+            "the photo's own correction is not part of any look")
         #expect(result.slider("smooth", in: EditState.SectionKey.skin) == 40)
     }
 

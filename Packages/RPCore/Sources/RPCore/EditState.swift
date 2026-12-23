@@ -34,7 +34,9 @@ public enum Slider {
     /// Exactly one, and adding a second is a plan-level decision, not a tidy-up:
     /// a signed value has to *mean* something in the node that reads it
     /// (docs/ADR-0016).
-    public static let bidirectionalSections: Set<String> = [EditState.SectionKey.color]
+    public static let bidirectionalSections: Set<String> = [
+        EditState.SectionKey.color, EditState.SectionKey.look,
+    ]
 
     /// Parameters that stay `0...100` even inside a bidirectional section,
     /// keyed by section.
@@ -50,7 +52,8 @@ public enum Slider {
     /// RPEngine, so `ColorRenderNodeTests.rangesAreScopedToTheColorGroup` pins
     /// the two lists together.
     public static let oneDirectionalParameters: [String: Set<String>] = [
-        EditState.SectionKey.color: ["curves", "autoDodgeBurn"]
+        EditState.SectionKey.color: ["curves", "autoDodgeBurn"],
+        EditState.SectionKey.look: ["curves", "autoDodgeBurn"],
     ]
 
     /// The range one parameter of one section accepts.
@@ -249,6 +252,9 @@ public struct EditState: Hashable, Sendable {
         public static let eyesTeeth = "eyesTeeth"
         /// "Color" — exposure, contrast, WB, curves, HSL, D&B.
         public static let color = "color"
+        /// The preset layer on top of ``color`` (`Look.swift`). Not in ``all``:
+        /// it has no panel of sliders.
+        public static let look = "look"
         /// Phase 5 makeup.
         public static let makeup = "makeup"
         /// Phase 5 hair.

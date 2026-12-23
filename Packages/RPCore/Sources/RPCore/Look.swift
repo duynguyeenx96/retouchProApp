@@ -1,0 +1,111 @@
+import Foundation
+
+/// The **look layer** (docs/ADR-0030): a preset's colour sits in its own
+/// section, on top of the photo's own colour section, with its own strength.
+///
+/// `sections["color"]` is what the user corrected on *this* photo — white
+/// balance, exposure, and any grading by hand. `sections["look"]` holds the
+/// preset's colour values as saved, plus the three keys below. Applying,
+/// changing or removing a preset therefore never moves a photo's white balance
+/// or exposure.
+///
+/// Preset files keep their colour under `"color"`, as they always have; only an
+/// `EditState` has a look section.
+extension EditState {
+    /// The colour keys that correct one photo rather than style it. They are
+    /// left out when a preset is saved from a photo.
+    public static let correctionParameters: Set<String> = [
+        "exposure", "wbTemperature", "wbTint",
+    ]
+
+    private enum LookKey {
+        static let amount = "amount"
+        static let name = "presetName"
+        static let id = "presetID"
+        static let all: Set<String> = [amount, name, id]
+    }
+
+    public var hasLook: Bool { sections[SectionKey.look] != nil }
+
+    /// 0…100. Stored even at 0: "the preset is here, turned all the way down"
+    /// is not "no preset". A missing value reads as full strength.
+    public var lookAmount: Double {
+        get { self[section: SectionKey.look][LookKey.amount]?.numberValue ?? 100 }
+        set {
+            guard hasLook else { return }
+            sections[SectionKey.look]?[LookKey.amount] = .number(Slider.clamp(newValue))
+        }
+    }
+
+    public var lookName: String? { self[section: SectionKey.look][LookKey.name]?.stringValue }
+
+    public var lookPresetID: PresetID? {
+        self[section: SectionKey.look][LookKey.id]?.stringValue.flatMap { PresetID($0) }
+    }
+
+    /// Puts `preset`'s colour on this photo, replacing the look it had. A
+    /// preset without colour removes the look.
+    public mutating func setLook(_ preset: Preset, amount: Double = 100) {
+        guard var look = preset.sections[SectionKey.color], !look.isEmpty else {
+            sections[SectionKey.look] = nil
+            return
+        }
+        look[LookKey.name] = .string(preset.name)
+        look[LookKey.id] = .string(preset.id.rawValue)
+        sections[SectionKey.look] = look
+        lookAmount = amount
+    }
+
+    public mutating func removeLook() { sections[SectionKey.look] = nil }
+
+    /// The look's values at its current strength, without the layer's own keys.
+    public var scaledLook: EditSection {
+        var scaled = EditSection()
+        for (key, value) in self[section: SectionKey.look].values where !LookKey.all.contains(key) {
+            guard let number = value.numberValue else { continue }
+            scaled.setSlider(
+                key, to: number * lookAmount / 100,
+                range: Slider.range(for: key, in: SectionKey.look))
+        }
+        return scaled
+    }
+
+    /// This photo's edits in the shape a preset file has: one colour section,
+    /// the look plus the hand grading, without the photo's own correction.
+    ///
+    /// Exact when only one of the two layers grades the photo. When both do,
+    /// their amounts are added, which is close to and not the same as rendering
+    /// one after the other.
+    public var flattenedForPreset: EditState {
+        var result = self
+        var colour = scaledLook
+        for (key, value) in self[section: SectionKey.color].values
+        where !Self.correctionParameters.contains(key) {
+            guard let number = value.numberValue else { continue }
+            colour.setSlider(
+                key, to: colour.slider(key) + number,
+                range: Slider.range(for: key, in: SectionKey.color))
+        }
+        result.removeLook()
+        result[section: SectionKey.color] = colour
+        return result
+    }
+
+    /// Drops the hand grading and keeps white balance and exposure.
+    public mutating func removeGrading() {
+        self[section: SectionKey.color] = EditSection(
+            values: self[section: SectionKey.color].values.filter {
+                Self.correctionParameters.contains($0.key)
+            })
+    }
+
+    /// `self` with `other`'s white balance and exposure.
+    public func withCorrection(of other: EditState) -> EditState {
+        var values = self[section: SectionKey.color].values
+        let theirs = other[section: SectionKey.color].values
+        for key in Self.correctionParameters { values[key] = theirs[key] }
+        var result = self
+        result[section: SectionKey.color] = EditSection(values: values)
+        return result
+    }
+}

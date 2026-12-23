@@ -14,9 +14,18 @@ extension EditState {
     /// is touched, and inside them the preset is the whole truth, so an empty
     /// preset is a reset of those sections. ``perImage`` is never touched, for
     /// the reason spelled out on ``applying(_:mode:)``.
+    ///
+    /// Colour is the exception (docs/ADR-0030): it goes to the look layer, so the
+    /// photo's white balance and exposure stay. A preset whose scope is colour
+    /// but which carries none ("Gốc") also clears the grading done by hand.
     public func applying(_ preset: Preset, replacingSections names: Set<String>) -> EditState {
         var result = self
         for name in names {
+            if name == SectionKey.color {
+                result.setLook(preset)
+                if !result.hasLook { result.removeGrading() }
+                continue
+            }
             result[section: name] = preset.sections[name] ?? EditSection()
         }
         result.additionalValues = additionalValues.merging(preset.additionalValues) { _, new in new }

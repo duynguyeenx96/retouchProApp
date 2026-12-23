@@ -41,6 +41,10 @@ struct SettingsClipboardMenuItems: View {
                 Task { await model.pasteSettings(to: targets) }
             }
             .disabled(!model.canPasteSettings(into: targets))
+            Button("Dán, giữ cân bằng trắng và phơi sáng từng ảnh") {
+                Task { await model.pasteSettings(to: targets, keepingCorrection: true) }
+            }
+            .disabled(!model.canPasteSettings(into: targets))
         } else {
             Button("Dán thiết lập") {}
                 .disabled(true)

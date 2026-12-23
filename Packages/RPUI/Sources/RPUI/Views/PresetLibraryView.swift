@@ -68,7 +68,7 @@ struct PresetLibraryView: View {
         }
         .background(RPTheme.chrome)
         .task {
-            selectedID = nil
+            selectedID = model.activeEditState.lookPresetID
             await library.reload()
         }
         // Leaving the panel (e.g. for Màu to fine-tune) keeps the preset: it
@@ -79,7 +79,9 @@ struct PresetLibraryView: View {
             Button("Huỷ", role: .cancel) {}
             Button("Lưu") { save() }
         } message: {
-            Text("Lưu thiết lập của ảnh đang mở thành preset trong \"Của tôi\".")
+            Text(
+                "Lưu thiết lập của ảnh đang mở thành preset trong \"Của tôi\". Cân bằng trắng và phơi sáng chỉnh riêng cho ảnh này thì không đi theo preset."
+            )
         }
     }
 
@@ -243,8 +245,7 @@ struct PresetLibraryView: View {
             if let preset = selected {
                 RPSliderRow(
                     label: "Cường độ",
-                    value: model.presetApply?.presetID == preset.id
-                        ? model.presetApply!.intensity : 100,
+                    value: intensity(of: preset),
                     range: Slider.range,
                     onChange: { value in
                         if model.presetApply?.presetID != preset.id {
@@ -262,9 +263,7 @@ struct PresetLibraryView: View {
                         title: "Áp cho \(count) ảnh đang chọn",
                         isEnabled: !model.isPastingSettings
                     ) {
-                        let intensity =
-                            model.presetApply?.presetID == preset.id
-                            ? model.presetApply!.intensity : 100
+                        let intensity = intensity(of: preset)
                         Task { await model.applyPresetToSelection(preset, intensity: intensity) }
                     }
                 }
@@ -314,6 +313,14 @@ struct PresetLibraryView: View {
     }
 
     // MARK: - Actions
+
+    /// Reopening the panel on a photo that already has this preset shows the
+    /// strength it was left at.
+    private func intensity(of preset: Preset) -> Double {
+        if let session = model.presetApply, session.presetID == preset.id { return session.intensity }
+        let state = model.activeEditState
+        return state.lookPresetID == preset.id ? state.lookAmount : 100
+    }
 
     private func beginSaving() {
         guard model.activeShot != nil else {

@@ -171,7 +171,7 @@ struct RenderGraphTests {
         }
         #expect(
             try RenderGraph.standard(context: context).nodes.map(\.name)
-                == ["color", "skin", "eyesTeeth"])
+                == ["color", "look", "skin", "eyesTeeth"])
 
         RPEngineFeatureFlags.disableColorRenderGraph()
         #expect(RPEngineFeatureFlags.skinSliders)
@@ -186,7 +186,7 @@ struct RenderGraphTests {
         RPEngineFeatureFlags.disableSkinRenderGraph()
         RPEngineFeatureFlags.disableEyesTeethRenderGraph()
         #expect(RPEngineFeatureFlags.colorSliders)
-        #expect(try RenderGraph.standard(context: context).nodes.map(\.name) == ["color"])
+        #expect(try RenderGraph.standard(context: context).nodes.map(\.name) == ["color", "look"])
     }
 
     /// All four groups on at once: the graph must run them in the order
@@ -209,8 +209,8 @@ struct RenderGraphTests {
             }
         }
         let graph = try RenderGraph.standard(context: context)
-        #expect(graph.nodes.map(\.name) == ["color", "skin", "warp", "eyesTeeth"])
-        #expect(graph.nodes.map(\.stage) == [.color, .skin, .warp, .eyesTeeth])
+        #expect(graph.nodes.map(\.name) == ["color", "look", "skin", "warp", "eyesTeeth"])
+        #expect(graph.nodes.map(\.stage) == [.color, .look, .skin, .warp, .eyesTeeth])
     }
 
     /// The 0-default rule for this group at the graph level.

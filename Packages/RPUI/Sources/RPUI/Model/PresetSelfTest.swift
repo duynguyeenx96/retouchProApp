@@ -178,7 +178,7 @@ public enum PresetSelfTest {
             look, replacingSections: PresetLibraryKind.looks.sectionNames)
 
         let onDisk = (try? model.store.loadEditState(for: shot.id)) ?? EditState()
-        let colour = onDisk[section: EditState.SectionKey.color]
+        let colour = onDisk.scaledLook
         let matches = colour == (look.sections[EditState.SectionKey.color] ?? EditSection())
         log(
             "preset-selftest: applied \"\(look.name)\" to \(shot.originalFileName) "

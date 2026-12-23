@@ -110,8 +110,15 @@ import simd
 /// touch exactly one bit and cannot take another group down with them (the
 /// failure ADR-0010 records and ADR-0011 had to work around).
 public final class ColorRenderNode: RenderNode, @unchecked Sendable {
-    public let name = "color"
-    public let stage = RenderStage.color
+    /// Which of the photo's two colour layers a node draws.
+    public enum Layer: Sendable {
+        case color
+        case look
+    }
+
+    public let layer: Layer
+    public var name: String { layer == .color ? "color" : "look" }
+    public var stage: RenderStage { layer == .color ? .color : .look }
 
     /// Width of the Auto D&B analysis grid, in pixels. `SMALL_W` in
     /// `panelpts/RetouchProUXP/autoskin.js`, unchanged.
@@ -194,7 +201,8 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         }
     }
 
-    public init(context: MetalContext) throws {
+    public init(context: MetalContext, layer: Layer = .color) throws {
+        self.layer = layer
         guard RPEngineFeatureFlags.colorSliders else {
             throw RPEngineFeatureDisabled(feature: "colorSliders")
         }
@@ -228,8 +236,15 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     /// thing in this node that needs a face, and it is default-off twice over:
     /// `RPEngineFeatureFlags.contourSliders` and three sliders at 0.
     public func isActive(for request: RenderRequest) -> Bool {
-        if !ColorSliders(request.editState).isIdentity { return true }
+        if !sliders(for: request).isIdentity { return true }
         return !contourLobes(for: request).isEmpty
+    }
+
+    private func sliders(for request: RenderRequest) -> ColorSliders {
+        switch layer {
+        case .color: ColorSliders(request.editState)
+        case .look: ColorSliders(request.editState.scaledLook)
+        }
     }
 
     /// The contour lobes for a request, or `[]` when the feature flag is off,
@@ -240,7 +255,8 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     /// leave the "Color" group constructible and bit-exact what it was — not
     /// throw `RPEngineFeatureDisabled` at a caller who only wanted Exposure.
     func contourLobes(for request: RenderRequest) -> [ContourLobe] {
-        guard RPEngineFeatureFlags.contourSliders else { return [] }
+        // Contour models the face once, not once per layer.
+        guard layer == .color, RPEngineFeatureFlags.contourSliders else { return [] }
         return ContourMask.lobes(
             faces: request.faces, sliders: ContourSliders(request.editState))
     }
@@ -280,7 +296,7 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         destination: any MTLTexture,
         request: RenderRequest
     ) throws {
-        let sliders = ColorSliders(request.editState)
+        let sliders = sliders(for: request)
         let lobes = contourLobes(for: request)
         guard !sliders.isIdentity || !lobes.isEmpty else {
             // Not reachable through RenderGraph (isActive gates it), but a direct

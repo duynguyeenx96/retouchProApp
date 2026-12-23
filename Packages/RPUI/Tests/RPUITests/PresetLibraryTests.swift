@@ -92,7 +92,7 @@ struct PresetLibraryTests {
 
         var state = EditState()
         state.setSlider("smooth", in: EditState.SectionKey.skin, to: 35)
-        state.setSlider("exposure", in: EditState.SectionKey.color, to: 10)
+        state.setSlider("contrast", in: EditState.SectionKey.color, to: 10)
 
         let saved = try #require(library.savePreset(named: "Look A", from: state))
         #expect(saved.carriedSectionNames == [EditState.SectionKey.color])
@@ -172,7 +172,10 @@ struct PresetLibraryTests {
         #expect(count == 1)
         let target = try #require(model.activeShot?.id)
         let onDisk = try temp.store.loadEditState(for: target)
-        #expect(onDisk.sections == preset.sections)
+        #expect(onDisk.scaledLook == preset.sections[EditState.SectionKey.color])
+        for name in [EditState.SectionKey.skin, EditState.SectionKey.eyesTeeth] {
+            #expect(onDisk.sections[name] == preset.sections[name])
+        }
         // The other two are untouched — scope was "this photo".
         for other in temp.project.shots.map(\.id) where other != target {
             #expect(try temp.store.loadEditState(for: other).isDefault)
@@ -191,7 +194,11 @@ struct PresetLibraryTests {
 
         #expect(count == 3)
         for id in temp.project.shots.map(\.id) {
-            #expect(try temp.store.loadEditState(for: id).sections == preset.sections)
+            let onDisk = try temp.store.loadEditState(for: id)
+            #expect(onDisk.scaledLook == preset.sections[EditState.SectionKey.color])
+            #expect(
+                onDisk.sections[EditState.SectionKey.skin]
+                    == preset.sections[EditState.SectionKey.skin])
         }
     }
 
@@ -211,7 +218,7 @@ struct PresetLibraryTests {
         let onDisk = try temp.store.loadEditState(for: target)
         #expect(onDisk.slider("smooth", in: EditState.SectionKey.skin) == 40)
         #expect(
-            onDisk[section: EditState.SectionKey.color]
+            onDisk.scaledLook
                 == look.sections[EditState.SectionKey.color])
 
         // …and "Gốc" (the empty Look) takes the colour back off without
@@ -219,7 +226,7 @@ struct PresetLibraryTests {
         _ = await model.applyPreset(
             BuiltInPresets.looks[0], replacingSections: PresetLibraryKind.looks.sectionNames)
         let reset = try temp.store.loadEditState(for: target)
-        #expect(reset[section: EditState.SectionKey.color].isEmpty)
+        #expect(reset[section: EditState.SectionKey.color].isEmpty && !reset.hasLook)
         #expect(reset.slider("smooth", in: EditState.SectionKey.skin) == 40)
     }
 
@@ -240,7 +247,7 @@ struct PresetLibraryTests {
         #expect(model.presetApply?.presetID == look.id)
         #expect(model.presetApply?.intensity == 100)
         #expect(
-            model.activeEditState[section: EditState.SectionKey.color]
+            model.activeEditState.scaledLook
                 == look.sections[EditState.SectionKey.color])
         // A Look never touches skin, selecting one included.
         #expect(model.slider("smooth", in: EditState.SectionKey.skin) == 40)
@@ -250,7 +257,7 @@ struct PresetLibraryTests {
         #expect(model.canUndo)
     }
 
-    @Test("Leaving the preset panel keeps the preset, so Màu shows and fine-tunes its values")
+    @Test("Leaving the preset panel keeps the preset, and the Màu sliders work on top of it")
     func leavingThePanelKeepsThePreset() async throws {
         let temp = try TempProject()
         defer { temp.cleanUp() }
@@ -263,12 +270,13 @@ struct PresetLibraryTests {
         await model.endPresetApply()
 
         #expect(model.presetApply == nil)
-        #expect(model.slider(ColorSliders.Key.contrast, in: EditState.SectionKey.color) == contrast)
+        #expect(model.activeEditState.scaledLook.slider(ColorSliders.Key.contrast) == contrast)
+        #expect(model.activeEditState.lookName == look.name)
         // Fine-tuning on top of the preset in the Màu panel keeps the rest of it.
         model.setSlider(ColorSliders.Key.vibrance, in: EditState.SectionKey.color, to: 12)
         await model.commitEditState()
         let onDisk = try temp.store.loadEditState(for: model.activeShot!.id)
-        #expect(onDisk.slider(ColorSliders.Key.contrast, in: EditState.SectionKey.color) == contrast)
+        #expect(onDisk.scaledLook.slider(ColorSliders.Key.contrast) == contrast)
         #expect(onDisk.slider(ColorSliders.Key.vibrance, in: EditState.SectionKey.color) == 12)
     }
 
@@ -306,31 +314,39 @@ struct PresetLibraryTests {
         #expect(model.slider(ColorSliders.Key.vibrance, in: EditState.SectionKey.color) == 0)
     }
 
-    @Test("Intensity blends from the baseline toward the preset, and resets keys the preset does not set")
-    func intensityBlendsAndResetsUnsetKeys() async throws {
+    @Test("Strength scales the preset's colour and leaves the photo's own colour alone")
+    func intensityScalesTheLook() async throws {
         let temp = try TempProject()
         defer { temp.cleanUp() }
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
-        model.setSlider(ColorSliders.Key.contrast, in: EditState.SectionKey.color, to: -20)
-        model.setSlider(ColorSliders.Key.vibrance, in: EditState.SectionKey.color, to: 50)
+        model.setSlider(ColorSliders.Key.exposure, in: EditState.SectionKey.color, to: -20)
+        model.setSlider(ColorSliders.Key.wbTemperature, in: EditState.SectionKey.color, to: 30)
         await model.commitEditState()
-        // "Điện ảnh" sets contrast (18) but not vibrance at all.
-        let look = BuiltInPresets.looks[4]
-        let section = try #require(look.sections[EditState.SectionKey.color])
-        #expect(section.values[ColorSliders.Key.vibrance] == nil)
-        let targetContrast = section.slider(ColorSliders.Key.contrast)
-        #expect(targetContrast == 18)
+        let own = model.activeEditState[section: EditState.SectionKey.color]
 
-        await model.selectPresetForApply(look)
+        await model.selectPresetForApply(BuiltInPresets.looks[4])  // contrast 18
         model.setPresetApplyIntensity(50)
 
-        // Halfway from -20 toward the preset's own contrast (18): -1.
-        #expect(
-            model.slider(ColorSliders.Key.contrast, in: EditState.SectionKey.color)
-                == -20 + (targetContrast - -20) * 0.5)
-        // Vibrance: the preset does not set it, so it blends toward 0
-        // (neutral) — a Look replaces the whole section, not just its own keys.
-        #expect(model.slider(ColorSliders.Key.vibrance, in: EditState.SectionKey.color) == 25)
+        #expect(model.activeEditState.scaledLook.slider(ColorSliders.Key.contrast) == 9)
+        #expect(model.activeEditState[section: EditState.SectionKey.color] == own)
+    }
+
+    @Test("Saving a preset takes the look and the grading, not the photo's white balance")
+    func savingLeavesTheCorrectionOut() async throws {
+        let temp = try TemporaryLibraryRoot()
+        let library = makeLibrary(temp)
+        await library.reload()
+        var state = EditState()
+        state.setLook(BuiltInPresets.looks[4], amount: 50)
+        state.setSlider("wbTemperature", in: EditState.SectionKey.color, to: 40)
+        state.setSlider("vibrance", in: EditState.SectionKey.color, to: 10)
+
+        let saved = try #require(library.savePreset(named: "x", from: state))
+        let colour = try #require(saved.sections[EditState.SectionKey.color])
+        #expect(colour.slider("contrast") == 9)
+        #expect(colour.slider("vibrance") == 10)
+        #expect(colour.slider("wbTemperature") == -4, "the preset's own cool tint, not the photo's 40")
+        #expect(saved.sections[EditState.SectionKey.look] == nil)
     }
 
     @Test("Releasing the intensity slider writes the blend and keeps the session for another drag")
@@ -347,10 +363,9 @@ struct PresetLibraryTests {
         #expect(model.presetApply?.intensity == 40)
         let onDisk = try temp.store.loadEditState(for: model.activeShot!.id)
         #expect(
-            onDisk[section: EditState.SectionKey.color]
-                == model.activeEditState[section: EditState.SectionKey.color])
-        // "Điện ảnh" sets contrast to 18; 40% of the way from the 0 baseline.
-        #expect(onDisk.slider(ColorSliders.Key.contrast, in: EditState.SectionKey.color) == 18 * 0.4)
+            onDisk.sections == model.activeEditState.sections)
+        // "Điện ảnh" sets contrast to 18.
+        #expect(onDisk.scaledLook.slider(ColorSliders.Key.contrast) == 18 * 0.4)
     }
 
     @Test("Picking a second preset replaces the first instead of stacking on it")
@@ -367,7 +382,7 @@ struct PresetLibraryTests {
 
         #expect(model.presetApply?.presetID == BuiltInPresets.looks[1].id)
         #expect(
-            model.activeEditState[section: EditState.SectionKey.color]
+            model.activeEditState.scaledLook
                 == BuiltInPresets.looks[1].sections[EditState.SectionKey.color])
         // Two picks, two undo steps, back to the photo as it was.
         await model.undo()

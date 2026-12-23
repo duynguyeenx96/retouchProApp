@@ -82,6 +82,9 @@ struct SliderPanelView: View {
                         LightControls(model: model, chrome: chrome)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
+                        LookLayerRow(model: model)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
                     }
                     GroupSliderList(
                         model: model, section: section,

@@ -597,11 +597,11 @@ public final class EditorModel {
     }
 
     nonisolated private static func colourOnly(_ state: EditState) -> EditState? {
-        let section = state[section: EditState.SectionKey.color]
-        guard !section.isEmpty else { return nil }
         var colour = EditState()
-        colour[section: EditState.SectionKey.color] = section
-        return colour
+        for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
+            colour[section: name] = state[section: name]
+        }
+        return colour.isDefault ? nil : colour
     }
 
     /// A grid or filmstrip cell: the photo with its saved colour edits
