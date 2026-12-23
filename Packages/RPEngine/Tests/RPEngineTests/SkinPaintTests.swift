@@ -226,6 +226,56 @@ struct SkinPaintTests {
         }
     }
 
+    @Test("“Lông tơ” takes fine hairs off, light or dark, and leaves pores and shadow edges")
+    func fuzz() throws {
+        try Self.withFlags {
+            /// Hairs across the stroke, light then dark; a row of pores; an edge.
+            func offset(_ x: Int, _ y: Int) -> Float {
+                if (118...150).contains(x) {
+                    // Slanted lines 9 pixels apart, as wide as a lens draws a hair.
+                    let along = (Float(x) + Float(y) / 2).truncatingRemainder(dividingBy: 9) - 4.5
+                    let across = along * 0.894
+                    return (x < 135 ? 0.12 : -0.12) * exp(-across * across / (2 * 0.6 * 0.6))
+                }
+                if (160...180).contains(x), x % 6 < 2, y % 6 < 2 { return -0.08 }
+                return x >= 200 ? -0.15 : 0
+            }
+            var source: [Float] = []
+            for y in 0..<Self.height {
+                for x in 0..<Self.width {
+                    let c = Tone.skin + offset(x, y)
+                    source += [c.x, c.y, c.z, 1]
+                }
+            }
+            guard
+                let out = try Self.render(
+                    Array(repeating: Self.stroke(.fuzz, Self.across, flow: 0.6), count: 6),
+                    source: source)
+            else { return }
+            /// How far from plain skin, before and after.
+            func contrast(_ pixels: [Float], _ columns: ClosedRange<Int>, _ plain: Float = 0) -> Float {
+                var sum: Float = 0
+                for y in 104...115 {
+                    for x in columns {
+                        let d = Tone.colour(pixels, x, y).y - Tone.skin.y - plain
+                        sum += d * d
+                    }
+                }
+                return sum.squareRoot()
+            }
+            for hairs in [120...132, 137...148] {
+                let left = contrast(out, hairs) / contrast(source, hairs)
+                #expect(left < 0.4, "\(hairs): \(left)")
+            }
+            let pores = contrast(out, 160...180) / contrast(source, 160...180)
+            #expect(pores > 0.85, "\(pores)")
+            for x in 194...206 {
+                let moved = abs(Tone.colour(out, x, 110).y - Tone.colour(source, x, 110).y)
+                #expect(moved < 0.01, "\(x): \(moved)")
+            }
+        }
+    }
+
     @Test("“Hiện chỗ đã tô” shows that brush's strokes and only those")
     func tint() throws {
         try Self.withFlags {

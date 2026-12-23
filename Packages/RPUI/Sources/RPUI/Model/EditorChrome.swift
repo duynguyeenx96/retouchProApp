@@ -163,6 +163,9 @@ public final class EditorChrome {
     public var flagFilter: ShotFlag?
     public var isShowingExport = false
     public var export = ExportOptions()
+    /// Tab, as in Lightroom: the panels on both sides away, the photo on the
+    /// whole window (docs/ADR-0041).
+    var hidesSidePanels = false
     /// Which half of the preset library is on screen, or `nil` when it is not
     /// (docs/PLAN.md §Phase 3). Like every other property here it is pure
     /// chrome: the library writes through ``EditorModel``, and closing it

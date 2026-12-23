@@ -4,15 +4,15 @@ import SwiftUI
 
 /// **Screen 1b** — the wide (macOS / large-window) editor.
 ///
-/// `docs/design/RetouchPro.dc.html#1b`, left to right:
+/// Laid out as the user knows it from Lightroom (docs/ADR-0041), left to right:
 ///
-/// * a 46 pt toolbar — traffic-light inset, a divider, the four tool icons, the
-///   "Thư viện" / "Chỉnh sửa" switcher, the mono "on-device · Metal" caption and
-///   the mint "Xuất";
-/// * the centre column — the **Trước | Sau** dual-pane canvas with a 2 px gap
-///   and 16 pt padding, over the 104 pt filmstrip;
-/// * a 326 pt slider panel (``SliderPanelView``);
-/// * a 56 pt group rail (``GroupIconRail``).
+/// * the left panel (``MacLeftPanel``): Navigator, presets, copy and paste;
+/// * the centre column — the **Trước | Sau** canvas over the filmstrip;
+/// * the right panel: the histogram over the sliders (``SliderPanelView``);
+/// * the group rail (``GroupIconRail``).
+///
+/// Above them is the 46 pt toolbar. Tab puts both sides away; a strip at the
+/// left edge shuts the left panel alone.
 ///
 /// The toolbar is drawn in the content, not with `.toolbar`, because the mockup
 /// puts a tool group, a tab switcher and a caption in one 46 pt row — a shape
@@ -35,19 +35,52 @@ struct MacEditorView: View {
                 model: model, chrome: chrome, back: back,
                 importFromFiles: importFromFiles, importFromPhotos: importFromPhotos)
             HStack(spacing: 0) {
+                #if os(macOS)
+                    if windowWidth >= EditorLayout.leftPanelMinimumWidth {
+                        PanelHandle(isOpen: showsLeft) {
+                            wantsLeft = !showsLeft
+                            chrome.hidesSidePanels = false
+                        }
+                    }
+                    if showsLeft {
+                        MacLeftPanel(model: model, library: library, mirror: mirror, cache: cache)
+                            .frame(width: RPTheme.Metrics.macLeftPanelWidth)
+                    }
+                #endif
                 centreColumn
-                SliderPanelView(model: model, chrome: chrome, library: library)
+                if !chrome.hidesSidePanels {
+                    VStack(spacing: 0) {
+                        #if os(macOS)
+                            HistogramView(
+                                controller: mirror.histogram, shot: model.activeShot,
+                                isStale: model.beforeAfter.showsOriginalFullFrame)
+                            Rectangle().fill(RPTheme.hairline).frame(height: 1)
+                        #endif
+                        SliderPanelView(
+                            model: model, chrome: chrome, library: library,
+                            presetsAreDocked: showsLeft)
+                    }
                     .frame(width: RPTheme.Metrics.macPanelWidth)
-                GroupIconRail(chrome: chrome)
+                    GroupIconRail(chrome: chrome, showsPresets: !showsLeft)
+                }
             }
             .frame(maxHeight: .infinity)
         }
         .background(RPTheme.canvas)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        // The presets cannot be in both panels.
+        .onChange(of: showsLeft, initial: true) { _, shows in
+            if shows { chrome.presetLibrary = nil }
+        }
         .background { shortcuts }
         // Only the open photo: the rest of a selection is off to the side here.
         .onEditorKey(isEnabled: !chrome.isShowingExport) { key in
             if key == .crop {
                 chrome.macTool = chrome.macTool == .crop ? .pan : .crop
+                return true
+            }
+            if key == .panels {
+                chrome.hidesSidePanels.toggle()
                 return true
             }
             return model.handle(
@@ -65,6 +98,19 @@ struct MacEditorView: View {
     }
 
     @State private var hasSetComparison = false
+    @State private var mirror = CanvasMirror()
+    @State private var windowWidth: CGFloat = 0
+    /// The user's own choice; ``showsLeft`` is whether it can be had.
+    @AppStorage("macEditor.leftPanel") private var wantsLeft = true
+
+    private var showsLeft: Bool {
+        #if os(macOS)
+            wantsLeft && !chrome.hidesSidePanels
+                && windowWidth >= EditorLayout.leftPanelMinimumWidth
+        #else
+            false
+        #endif
+    }
 
     /// Keyboard-only controls, drawn nowhere: the mockup's toolbar has no
     /// compare control, and adding one would be inventing chrome the design does
@@ -128,18 +174,14 @@ struct MacEditorView: View {
                 showsPaneBadges: true,
                 paneCornerRadius: 4,
                 afterPaneOverlay: AnyView(FaceChipsView(model: model)),
-                // The live RGB histogram, top-right of the picture
-                // (docs/ADR-0024). Only 1b asks for it: the phone editor has no
-                // room for a corner accessory and the user asked for this "trên
-                // MacOS".
-                showsHistogram: true,
+                mirror: mirror,
                 chrome: chrome
             )
             .padding(RPTheme.Metrics.macCanvasPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             FilmstripView(
-                model: model, cache: cache, axis: .horizontal,
+                model: model, cache: cache, axis: .horizontal, showsClipboard: !showsLeft,
                 importFromFiles: importFromFiles, importFromPhotos: importFromPhotos
             )
             .frame(height: RPTheme.Metrics.macFilmstripHeight)

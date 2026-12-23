@@ -22,7 +22,7 @@
         func plotSpansTheFrame() {
             let bins = [Double](repeating: 1, count: 256)
             let size = CGSize(width: 164, height: 88)
-            let path = HistogramOverlayView.path(of: bins, in: size, scale: 1)
+            let path = HistogramView.path(of: bins, in: size, scale: 1)
             #expect(!path.isEmpty)
             let box = path.boundingRect
             #expect(box.minX == 0)
@@ -41,7 +41,7 @@
             var bins = [Double](repeating: 0, count: 256)
             bins[128] = 0.25
             let size = CGSize(width: 256, height: 100)
-            let path = HistogramOverlayView.path(of: bins, in: size, scale: 1)
+            let path = HistogramView.path(of: bins, in: size, scale: 1)
             // Highest point of the path = smallest y.
             let top = path.boundingRect.minY
             #expect(abs(top - 50) < 0.001, "0.25 of the peak should draw at half height, got \(top)")
@@ -49,11 +49,11 @@
 
         @Test("An empty histogram draws a flat baseline, not a crash")
         func emptyHistogramIsFlat() {
-            let path = HistogramOverlayView.path(
+            let path = HistogramView.path(
                 of: ImageHistogram.empty.normalised(.red),
                 in: CGSize(width: 164, height: 88), scale: 1)
             #expect(abs(path.boundingRect.height) < 0.001)
-            let none = HistogramOverlayView.path(
+            let none = HistogramView.path(
                 of: [], in: CGSize(width: 164, height: 88), scale: 1)
             #expect(none.isEmpty)
         }
@@ -65,7 +65,7 @@
             var bins = [Double](repeating: 0, count: 256)
             bins[10] = 3.0
             let size = CGSize(width: 100, height: 50)
-            let path = HistogramOverlayView.path(of: bins, in: size, scale: 1)
+            let path = HistogramView.path(of: bins, in: size, scale: 1)
             #expect(path.boundingRect.minY >= -0.001)
         }
 
@@ -73,16 +73,16 @@
 
         @Test("VoiceOver gets the clipping figure, in words")
         func accessibilityValueDescribesClipping() {
-            #expect(HistogramOverlayView.accessibilityValue(of: .empty) == "Chưa có dữ liệu")
+            #expect(HistogramView.accessibilityValue(of: .empty) == "Chưa có dữ liệu")
 
             var counts = [UInt32](repeating: 0, count: ImageHistogram.channelCount * 256)
             counts[0 * 256 + 128] = 100
             let clean = ImageHistogram(counts: counts, sampleCount: 100)
-            #expect(HistogramOverlayView.accessibilityValue(of: clean) == "Không có vùng cháy sáng")
+            #expect(HistogramView.accessibilityValue(of: clean) == "Không có vùng cháy sáng")
 
             counts[0 * 256 + 255] = 25
             let blown = ImageHistogram(counts: counts, sampleCount: 100)
-            #expect(HistogramOverlayView.accessibilityValue(of: blown) == "25% điểm ảnh cháy sáng")
+            #expect(HistogramView.accessibilityValue(of: blown) == "25% điểm ảnh cháy sáng")
         }
 
         // MARK: - The controller's throttling policy
@@ -170,10 +170,10 @@
 
         // MARK: - The view builds
 
-        @Test("The overlay and the Mac canvas construct")
+        @Test("The view constructs")
         func viewsConstruct() {
-            let view = HistogramOverlayView(histogram: .empty)
-            #expect(HistogramOverlayView.channels.count == 3)
+            let view = HistogramView(controller: HistogramController(), shot: nil)
+            #expect(HistogramView.channels.count == 3)
             _ = view.body
         }
     }

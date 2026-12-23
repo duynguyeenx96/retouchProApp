@@ -107,6 +107,21 @@ public final class PresetLibraryModel {
     public private(set) var favorites: Set<PresetID> = []
     public private(set) var lastErrorMessage: String?
 
+    // What the list on screen shows. Here so that a trip to the library tab
+    // finds it as it was.
+
+    /// Group titles the user has collapsed. Expanded is the default for a title
+    /// never seen before.
+    var collapsedGroups: Set<String> = []
+    /// "Lưu preset" is asking for a name.
+    var isNaming = false
+    var newName = ""
+
+    func beginNaming() {
+        newName = defaultPresetName()
+        isNaming = true
+    }
+
     public init(kind: PresetLibraryKind = .templates, store: PresetLibraryStore? = nil) {
         self.kind = kind
         if let store {

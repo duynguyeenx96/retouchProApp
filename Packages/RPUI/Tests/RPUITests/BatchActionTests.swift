@@ -282,6 +282,7 @@ struct BatchActionTests {
             #expect(EditorKey(characters: "p", modifiers: []) == .flag(.pick))
             #expect(EditorKey(characters: "X", modifiers: .capsLock) == .flag(.reject))
             #expect(EditorKey(characters: "x", modifiers: .command) == nil)
+            #expect(EditorKey(characters: "\t", modifiers: []) == .panels)
             #expect(EditorKey(characters: "z", modifiers: .command) == .undo)
             #expect(EditorKey(characters: "z", modifiers: [.command, .shift]) == .redo)
             #expect(EditorKey(characters: "z", modifiers: [.command, .option]) == .undoBatch)

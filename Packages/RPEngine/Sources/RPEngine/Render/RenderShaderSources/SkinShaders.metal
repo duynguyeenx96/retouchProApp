@@ -122,7 +122,8 @@ struct SkinCompositeParams {
     float darkCircle;     // 0…1
     float wrinkle;        // 0…1
     uint hasMask;         // 0: nothing was found, only "Cọ da" works
-    uint painted;         // bits: smooth, redness, evenTone, lighten, darken
+    uint painted;         // bits: smooth, redness, evenTone, lighten, darken, fuzz
+    float hairWidth;      // pixels, at least 1
 };
 
 // Rec.709 luma weights. Applied to gamma-encoded values, which is not
@@ -145,6 +146,54 @@ constant float kRPBrightenGamma = 0.86;
 /// Gamma of "Cọ da · Sáng lên" at full coverage; "Tối đi" is its inverse.
 constant float kRPPaintGamma = 0.7;
 
+/// Ridge height at which "Cọ da · Lông tơ" starts to see a hair, and is sure.
+constant float2 kRPHairRidge = float2(0.008, 0.02);
+/// Between these a hair goes from having its height taken off to being covered.
+constant float2 kRPHairStrong = float2(0.02, 0.06);
+
+/// The picture at `at` without the fine hair that crosses it (docs/ADR-0042).
+///
+/// A hair is a line lighter, or darker, than the skin on **both** sides of it.
+/// Twelve directions are tried: the mean along a short line against the means
+/// beside it. A pore or a mark is not longer than it is wide, so along the line
+/// it is averaged away and nothing is seen; the edge of a shadow has only one
+/// side that differs. What a faint line stands out by is taken off, and nothing
+/// else, so the skin's own grain stays; a strong one hides the skin under it and
+/// is covered with that of its two sides.
+static float3 rp_skin_without_hair(
+    texture2d<float, access::sample> source, float2 at, float2 size, float unit, float3 own)
+{
+    constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
+    float ridge = 0.0;
+    float3 lift = 0.0;
+    float3 beside = own;
+    for (int i = 0; i < 12; ++i) {
+        float angle = M_PI_F * float(i) / 12.0;
+        float2 along = float2(cos(angle), sin(angle)) * unit * 2.0;
+        float2 across = float2(-along.y, along.x) * 1.25;
+        float3 line = 0.0;
+        float3 left = 0.0;
+        float3 right = 0.0;
+        for (int k = -2; k <= 2; ++k) {
+            float2 p = at + along * float(k);
+            line += source.sample(bilinear, p / size).rgb;
+            left += source.sample(bilinear, (p + across) / size).rgb;
+            right += source.sample(bilinear, (p - across) / size).rgb;
+        }
+        float l = dot(line, kRPLuma);
+        float a = dot(left, kRPLuma);
+        float b = dot(right, kRPLuma);
+        float height = max(min(l - a, l - b), min(a - l, b - l)) / 5.0;
+        if (height > ridge) {
+            ridge = height;
+            beside = (left + right) / 10.0;
+            lift = beside - line / 5.0;
+        }
+    }
+    float3 skin = mix(own + lift, beside, smoothstep(kRPHairStrong.x, kRPHairStrong.y, ridge));
+    return mix(own, skin, smoothstep(kRPHairRidge.x, kRPHairRidge.y, ridge));
+}
+
 kernel void rp_skin_composite(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::read> base [[texture(1)]],
@@ -156,7 +205,8 @@ kernel void rp_skin_composite(
     texture2d<float, access::sample> even [[texture(7)]],
     texture2d<float, access::sample> evenCalm [[texture(8)]],
     texture2d<float, access::sample> band [[texture(9)]],
-    array<texture2d<float, access::sample>, 5> paint [[texture(10)]],
+    array<texture2d<float, access::sample>, 6> paint [[texture(10)]],
+    texture2d<float, access::sample> around [[texture(16)]],
     constant SkinCompositeParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
@@ -166,9 +216,9 @@ kernel void rp_skin_composite(
     constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
     float2 uv = (float2(gid) + 0.5) / float2(prm.size);
     // "Cọ da" (docs/ADR-0040): 0…1, each pass adding to the last.
-    float p[5];
+    float p[6];
     float painted = 0.0;
-    for (uint i = 0; i < 5; ++i) {
+    for (uint i = 0; i < 6; ++i) {
         p[i] = (prm.painted >> i & 1) != 0 ? saturate(paint[i].sample(bilinear, uv).r) : 0.0;
         painted += p[i];
     }
@@ -184,6 +234,11 @@ kernel void rp_skin_composite(
     }
 
     float3 I = src.rgb;
+    // 0. Cọ da: Lông tơ, before the rest, which then works on the skin under it.
+    if (p[5] > 0.0) {
+        I = mix(I, rp_skin_without_hair(around, float2(gid) + 0.5, float2(prm.size),
+                                        prm.hairWidth, I), p[5]);
+    }
     float3 S = base.read(gid).rgb;
     float3 L = low.read(gid).rgb;
     float3 detail = I - S;

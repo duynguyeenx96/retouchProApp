@@ -47,6 +47,9 @@ keep engine key order authoritative. Do not reorder or rename engine keys to mat
 - Locked groups: 38% opacity, tap does nothing (or shows "Phase 5" toast — no hard requirement, just must not crash/switch).
 
 ## Screen 1b — macOS editor (three-pane: canvas, right slider panel, far-right icon rail)
+> **Replaced on the Mac 2026-12-23 (docs/ADR-0041):** the editor is laid out like Lightroom, with a left panel
+> (Navigator, presets, copy / paste) and the histogram over the sliders. What follows still holds for colours,
+> the toolbar, the filmstrip and the rail.
 - Titlebar-height toolbar (46pt): traffic-light spacing reserved (macOS draws real ones — leave inset), vertical divider, 4 tool icons (Pan/hand, Heal/tẩy vết, Brush/cọ, Undo/hoàn tác) as a segmented icon group, spacer, "Thư viện"/"Chỉnh sửa" tab switcher (underline on active), spacer, "on-device · Metal" mono caption, mint "Xuất" button.
 - Center column: before/after side-by-side (two equal panes, 2px gap), "Trước"/"Sau" badges top-left of each (Sau badge is mint-filled), face chips bottom-left of the "Sau" pane only. Below: 104pt filmstrip strip — horizontal thumbnails (68×76, 2px border, mint when selected) + right-aligned status cluster (photo count · rating stars (interactive) · zoom%).
 - Right panel (326pt fixed): header = active group icon+title + "Đặt lại" (reset) button; scrollable slider list with same custom-track style as mobile but 14px thumb; footer row = disabled "Lưu preset · Phase 3" chip + "Đồng bộ" sync toggle button.

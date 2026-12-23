@@ -994,12 +994,17 @@ extension CalibrationAxis {
 
 /// The headings the "Màu" panel folds its sliders under.
 enum ColorPanelGroup: String, CaseIterable {
-    case light, colour, curve, hsl, grade, calibration, noise, effects
+    /// Its raw value is what "Ánh sáng" was stored as, so whoever had that open
+    /// finds this open.
+    case basic = "light"
+    /// Has no sliders: ``ColorMatchControls``.
+    case match
+    case curve, hsl, grade, noise, effects, calibration
 
     var title: String {
         switch self {
-        case .light: "Ánh sáng"
-        case .colour: "Màu sắc"
+        case .basic: "Cơ bản"
+        case .match: "Khớp màu theo ảnh mẫu"
         case .curve: "Đường cong"
         case .hsl: "HSL theo từng màu"
         case .grade: "Phối màu theo vùng"
@@ -1009,15 +1014,31 @@ enum ColorPanelGroup: String, CaseIterable {
         }
     }
 
+    /// "Cơ bản" in the order of Lightroom's Basic panel.
+    static let basicParts: [(title: String, keys: [String])] = [
+        ("Cân bằng trắng", [ColorSliders.Key.wbTemperature, ColorSliders.Key.wbTint]),
+        (
+            "Ánh sáng",
+            [
+                ColorSliders.Key.exposure, ColorSliders.Key.contrast, ColorSliders.Key.highlights,
+                ColorSliders.Key.shadows, ColorSliders.Key.whites, ColorSliders.Key.blacks,
+            ]
+        ),
+        (
+            "Độ nổi",
+            [
+                EffectSliders.Key.texture, EffectSliders.Key.clarity, EffectSliders.Key.dehaze,
+                ColorSliders.Key.vibrance, ColorSliders.Key.saturation,
+            ]
+        ),
+    ]
+
     /// The sliders under this heading. Every `ColorSliders.Key` is under one.
     var keys: [String] {
         typealias Key = ColorSliders.Key
         switch self {
-        case .light:
-            return [
-                Key.exposure, Key.contrast, Key.highlights, Key.shadows, Key.whites, Key.blacks,
-            ]
-        case .colour: return [Key.wbTemperature, Key.wbTint, Key.vibrance, Key.saturation]
+        case .basic: return Self.basicParts.flatMap(\.keys)
+        case .match: return []
         case .curve: return [Key.curves]
         case .hsl: return HueBand.allCases.flatMap { [$0.hueKey, $0.key, $0.luminanceKey] }
         case .grade:
@@ -1026,7 +1047,8 @@ enum ColorPanelGroup: String, CaseIterable {
         case .calibration: return CalibrationAxis.allCases.map(\.key)
         case .noise: return [EffectSliders.Key.noise, EffectSliders.Key.noiseColour]
         case .effects:
-            return EffectSliders.Key.all.filter { !Self.noise.keys.contains($0) }
+            let elsewhere = Self.noise.keys + Self.basic.keys
+            return EffectSliders.Key.all.filter { !elsewhere.contains($0) }
                 + [Key.autoDodgeBurn]
         }
     }

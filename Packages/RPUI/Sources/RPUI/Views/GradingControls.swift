@@ -14,9 +14,10 @@ struct ColorRowStyle {
 struct ColorGroupList<Row: View>: View {
     @Bindable var model: EditorModel
     let section: SliderSectionDescriptor
+    var chrome: EditorChrome?
     @ViewBuilder let row: (SliderParameter, ColorRowStyle) -> Row
 
-    @AppStorage("colorPanel.openGroups") private var openGroups = "light,colour"
+    @AppStorage("colorPanel.openGroups") private var openGroups = ColorPanelGroup.basic.rawValue
     @AppStorage("colorPanel.hslAxis") private var axis = HSLAxis.saturation
 
     enum HSLAxis: String, CaseIterable {
@@ -87,6 +88,22 @@ struct ColorGroupList<Row: View>: View {
     @ViewBuilder
     private func content(_ group: ColorPanelGroup) -> some View {
         switch group {
+        case .basic:
+            ForEach(ColorPanelGroup.basicParts, id: \.title) { part in
+                RPSectionLabel(title: part.title)
+                    .padding(.top, 8)
+                    .padding(.bottom, 4)
+                if part.keys.contains(ColorSliders.Key.wbTemperature) {
+                    WhiteBalanceButtons(model: model, chrome: chrome)
+                        .padding(.bottom, 4)
+                }
+                ForEach(part.keys, id: \.self) {
+                    draw($0, ColorRowStyle(colours: Self.whiteBalanceColours[$0]))
+                }
+            }
+            .padding(.bottom, 2)
+        case .match:
+            ColorMatchControls(model: model).padding(.bottom, 10)
         case .hsl:
             pills(HSLAxis.allCases, selected: axis, title: \.title) { axis = $0 }
             ForEach(HueBand.allCases, id: \.self) { band in
@@ -115,6 +132,18 @@ struct ColorGroupList<Row: View>: View {
         default:
             ForEach(group.keys, id: \.self) { draw($0, ColorRowStyle()) }
         }
+    }
+
+    private static var whiteBalanceColours: [String: [Color]] {
+        [
+            ColorSliders.Key.wbTemperature: [
+                Color(degrees: 215), Color(degrees: 215, saturation: 0), Color(degrees: 45),
+            ],
+            ColorSliders.Key.wbTint: [
+                Color(degrees: 120, brightness: 0.75), Color(degrees: 120, saturation: 0),
+                Color(degrees: 300),
+            ],
+        ]
     }
 
     @ViewBuilder

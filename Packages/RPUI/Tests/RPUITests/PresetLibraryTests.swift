@@ -448,6 +448,35 @@ struct PresetLibraryTests {
         #expect(model.activeEditState.lookAmount == 20)
     }
 
+    @Test("Trying a preset under the pointer changes nothing, and shows what picking it would")
+    func tryingAPreset() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        model.setSlider("exposure", in: EditState.SectionKey.color, to: 12)
+        model.setSlider("smooth", in: EditState.SectionKey.skin, to: 30)
+        let before = model.activeEditState
+        let look = try #require(
+            BuiltInPresets.all.first { $0.inferredKind == .looks && !$0.isEmpty })
+
+        let request = try #require(model.previewRequest(trying: look))
+        #expect(model.activeEditState == before)
+        #expect(request.maxPixelSize <= PassthroughPreviewRenderer.thumbnailPixelLimit)
+        await model.selectPresetForApply(look)
+        let picked = model.activeEditState
+        for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
+            #expect(request.editState[section: name] == picked[section: name])
+        }
+        // The next one is tried from the photo as it was before the first.
+        let next = try #require(
+            BuiltInPresets.all.last { $0.inferredKind == .looks && $0.id != look.id && !$0.isEmpty })
+        let second = try #require(model.previewRequest(trying: next))
+        await model.selectPresetForApply(next)
+        #expect(
+            second.editState[section: EditState.SectionKey.look]
+                == model.activeEditState[section: EditState.SectionKey.look])
+    }
+
     @Test("Ending a session with nothing picked does nothing")
     func endWithNoSelectionDoesNothing() async throws {
         let temp = try TempProject()

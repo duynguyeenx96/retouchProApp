@@ -60,6 +60,9 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     public let name = "skin"
     public let stage = RenderStage.skin
 
+    /// A fine hair's width as a share of the face's: 1.5 px on a 2000 px face.
+    static let hairWidth: CGFloat = 0.00075
+
     /// Guided-filter radius for the edge-preserving layer, as a fraction of face
     /// width. 0.030 × a 600 px face is 18 px, which is spike S3's measured
     /// operating point at a 2048 px preview (radius 16).
@@ -675,6 +678,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         for (index, target) in ManualMaskStroke.Target.retouching.enumerated() {
             encoder.setTexture(paint?.layers[target]?.texture ?? source, index: 10 + index)
         }
+        encoder.setTexture(source, index: 10 + ManualMaskStroke.Target.retouching.count)
         var params = SkinCompositeParams(
             size: SIMD2<UInt32>(UInt32(source.width), UInt32(source.height)),
             smoothAmount: Float(sliders.smooth / 100),
@@ -685,7 +689,8 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
             brighten: Float(sliders.brighten / 100),
             darkCircle: Float(sliders.darkCircle / 100),
             wrinkle: Float(sliders.wrinkle / 100),
-            hasMask: maskTexture == nil ? 0 : 1, painted: paint?.bits ?? 0)
+            hasMask: maskTexture == nil ? 0 : 1, painted: paint?.bits ?? 0,
+            hairWidth: Float(max(1, faceWidth * Self.hairWidth)))
         encoder.setBytes(&params, length: MemoryLayout<SkinCompositeParams>.stride, index: 0)
         let dispatch = MetalContext.threadgroups(
             forWidth: source.width, height: source.height, pipeline: compositePipeline)
@@ -979,4 +984,5 @@ struct SkinCompositeParams {
     var wrinkle: Float
     var hasMask: UInt32 = 1
     var painted: UInt32 = 0
+    var hairWidth: Float = 1
 }

@@ -21,7 +21,7 @@ struct SkinPaintControls: View {
                     }
                 }
                 HStack(spacing: 6) {
-                    ForEach([ManualMaskStroke.Target.lighten, .darken], id: \.self) {
+                    ForEach([ManualMaskStroke.Target.fuzz, .lighten, .darken], id: \.self) {
                         brushButton($0)
                     }
                 }
@@ -108,6 +108,7 @@ extension ManualMaskStroke.Target {
         case .evenTone: "Đều màu"
         case .lighten: "Sáng lên"
         case .darken: "Tối đi"
+        case .fuzz: "Lông tơ"
         case .limit, .skin: ""
         }
     }
@@ -119,6 +120,7 @@ extension ManualMaskStroke.Target {
         case .evenTone: "Kéo màu và độ sáng của da về giống vùng da ở quanh đó."
         case .lighten: "Làm sáng chỗ được tô, giống dodge."
         case .darken: "Làm tối chỗ được tô, giống burn."
+        case .fuzz: "Xoá lông tơ trên da mà vẫn giữ lỗ chân lông. Sợi tóc to thì dùng Tẩy vết."
         case .limit, .skin: ""
         }
     }

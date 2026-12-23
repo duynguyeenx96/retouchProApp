@@ -15,6 +15,8 @@ enum EditorKey: Hashable {
     case undo, redo, undoBatch
     /// R, the crop tool on and off. Only the edit tab has it.
     case crop
+    /// Tab, the side panels away and back. Only the edit tab has it.
+    case panels
 
     #if os(macOS)
         /// `characters` ignores modifiers, as `charactersIgnoringModifiers` gives it.
@@ -39,6 +41,8 @@ enum EditorKey: Hashable {
                         self = .flag(flag)
                     } else if key == "r" {
                         self = .crop
+                    } else if key == "\t" {
+                        self = .panels
                     } else {
                         return nil
                     }
@@ -120,7 +124,7 @@ extension EditorModel {
         targets: @escaping @MainActor () -> [ShotID], visible: @escaping @MainActor () -> [Shot]
     ) -> Bool {
         if case .moveRow = key, columns == nil { return false }
-        if key == .crop { return false }
+        if key == .crop || key == .panels { return false }
         let previous = keyTask
         keyTask = Task {
             await previous?.value
@@ -133,7 +137,7 @@ extension EditorModel {
             case .undo: await undo()
             case .redo: await redo()
             case .undoBatch: await undoLastBatch()
-            case .crop: break
+            case .crop, .panels: break
             }
         }
         return true

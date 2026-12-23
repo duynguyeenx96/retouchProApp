@@ -74,7 +74,7 @@ struct SkinRenderNodeTests {
     func parameterStructsMatchShaderLayout() {
         #expect(MemoryLayout<SkinMaskParams>.stride == 24)  // uint2, uint2, uint
         #expect(MemoryLayout<SkinMaskTransform>.stride == 32)  // float3, float3
-        #expect(MemoryLayout<SkinCompositeParams>.stride == 48)  // uint2, 8 floats, 2 uints
+        #expect(MemoryLayout<SkinCompositeParams>.stride == 56)  // uint2, 8 floats, 2 uints, float
         #expect(MemoryLayout<SkinToneParams>.stride == 32)  // uint2 x2, float2, float, uint
         #expect(MemoryLayout<SkinRegionParams>.stride == 16)  // uint2, uint
     }

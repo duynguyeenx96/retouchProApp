@@ -271,6 +271,48 @@ struct LivePreviewRendererTests {
         #expect(renderer.hasSource == false)
     }
 
+    @Test("The Navigator's small picture shows the crop, averaged and not picked at random")
+    func thumbnail() throws {
+        guard let context = SpikeS3Support.context else { return }
+        // The left half is stripes one pixel wide, the right half plain red.
+        let side = 256
+        var bytes: [UInt8] = []
+        for _ in 0..<side {
+            for x in 0..<side {
+                let stripe: UInt8 = x % 2 == 0 ? 255 : 0
+                bytes += x < side / 2 ? [stripe, stripe, stripe, 255] : [200, 0, 0, 255]
+            }
+        }
+        let bitmap = CGContext(
+            data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        let renderer = try LivePreviewRenderer(context: context)
+        try renderer.setSource(try #require(bitmap?.makeImage()))
+        _ = try renderer.render(
+            RenderRequest(editState: EditState(), faces: [], quality: .preview))
+        let destination = try SpikeTextureIO.makeTexture(
+            width: 40, height: 40, device: context.device, pixelFormat: .rgba16Float,
+            usage: [.shaderRead, .shaderWrite])
+        // The top half of the photo, in the top half of the box.
+        var placement = PreviewPlacement(
+            destinationSize: CGSize(width: 40, height: 40),
+            imageRect: CGRect(x: 0, y: 0, width: 40, height: 20),
+            background: SIMD4(0, 0, 0, 1))
+        var crop = PhotoCrop()
+        crop.centre = CGPoint(x: 0.5, y: 0.25)
+        crop.size = CGSize(width: 1, height: 0.5)
+        placement.crop = .cropped(crop, imageSize: CGSize(width: side, height: side))
+        let buffer = try renderer.makeThumbnailCommandBuffer(into: destination, placement: placement)
+        buffer.commit()
+        buffer.waitUntilCompleted()
+        let pixels = try SpikeTextureIO.floatPixels(of: destination, queue: context.commandQueue)
+        func green(_ x: Int, _ y: Int) -> Float { pixels[(y * 40 + x) * 4 + 1] }
+        for x in 2..<17 { #expect(abs(green(x, 10) - 0.5) < 0.06, "\(x): \(green(x, 10))") }
+        #expect(abs(pixels[(10 * 40 + 30) * 4] - 200.0 / 255) < 0.02 && green(30, 10) < 0.02)
+        #expect(pixels[(30 * 40 + 30) * 4] < 0.001)
+    }
+
     @Test("The present parameter struct has the layout PreviewShaders.metal declares")
     func presentParamsMatchShaderLayout() {
         // uint2(8) + float2(8) + float2(8) + pad(8) + float4(16) + uint(4) + pad(12)

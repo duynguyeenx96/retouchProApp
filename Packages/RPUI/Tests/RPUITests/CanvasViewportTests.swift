@@ -155,6 +155,29 @@ struct CanvasViewportTests {
     }
 
     /// Image-space coordinates of the point currently drawn at `anchor`.
+    @Test("The Navigator's frame is what the pane shows, and pressing there moves it there")
+    func navigator() {
+        let image = CGSize(width: 2000, height: 1000)
+        let pane = CGSize(width: 500, height: 500)
+        var viewport = CanvasViewport()
+        viewport.fit(imageSize: image, in: pane)
+        #expect(
+            viewport.visibleFraction(imageSize: image, viewSize: pane)
+                == CGRect(x: 0, y: 0, width: 1, height: 1))
+
+        viewport.actualSize()
+        viewport.centre(on: CGPoint(x: 0.6, y: 0.5), imageSize: image, viewSize: pane)
+        let seen = viewport.visibleFraction(imageSize: image, viewSize: pane)
+        #expect(abs(seen.midX - 0.6) < 1e-9 && abs(seen.midY - 0.5) < 1e-9)
+        #expect(abs(seen.width - 0.25) < 1e-9 && abs(seen.height - 0.5) < 1e-9)
+        #expect(!viewport.isFittingToWindow)
+
+        // A corner cannot be in the middle: the frame stops at the edge.
+        viewport.centre(on: CGPoint(x: 1, y: 0), imageSize: image, viewSize: pane)
+        let corner = viewport.visibleFraction(imageSize: image, viewSize: pane)
+        #expect(abs(corner.maxX - 1) < 1e-9 && abs(corner.minY) < 1e-9)
+    }
+
     private func imagePoint(under anchor: CGPoint, viewport: CanvasViewport) -> CGPoint {
         let centre = CGPoint(
             x: Self.view.width / 2 + viewport.offset.width,
@@ -181,5 +204,7 @@ struct EditorLayoutTests {
     func thresholdIsConsistentWithMetrics() {
         let sides = EditorMetrics.sidePanelsWidth
         #expect(EditorLayout.threePaneMinimumWidth - sides >= 320)
+        let left = RPTheme.Metrics.macLeftPanelWidth + RPTheme.Metrics.macPanelHandleWidth
+        #expect(EditorLayout.leftPanelMinimumWidth - sides - left >= 500)
     }
 }

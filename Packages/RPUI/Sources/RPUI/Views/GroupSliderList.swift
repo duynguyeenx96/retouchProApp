@@ -33,6 +33,8 @@ struct GroupSliderList: View {
     /// The uppercase caption above the list ("DA MẶT"). The Mac panel shows it;
     /// the phone sheet has no room.
     var showsCaption = false
+    /// For the white picker beside the white balance buttons.
+    var chrome: EditorChrome?
 
     /// Why this group cannot do anything right now, or `nil` when it can.
     ///
@@ -78,7 +80,8 @@ struct GroupSliderList: View {
                 .opacity(RPTheme.lockedOpacity)
             } else {
                 if section.key == EditState.SectionKey.color {
-                    ColorGroupList(model: model, section: section) { parameter, style in
+                    ColorGroupList(model: model, section: section, chrome: chrome) {
+                        parameter, style in
                         row(
                             parameter, label: style.label, colours: style.colours,
                             unit: style.unit)
@@ -361,12 +364,21 @@ struct RailChildStrip: View {
 /// than top because colour is the user's last step.
 struct GroupIconRail: View {
     @Bindable var chrome: EditorChrome
+    /// Off while the left panel has the presets.
+    var showsPresets = true
+
+    private var items: [RailItemDescriptor] {
+        RailLayout.items.filter { item in
+            if case .presetLibrary = item.presentation { return showsPresets }
+            return true
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollView(.vertical) {
                 VStack(spacing: 2) {
-                    ForEach(RailLayout.items) { railItem in
+                    ForEach(items) { railItem in
                         item(railItem)
                     }
                 }

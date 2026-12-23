@@ -2,7 +2,7 @@ import RPCore
 import RPEngine
 import SwiftUI
 
-/// **Screen 1b's right panel** — 326 pt, `#141518`: a header carrying the active
+/// **Screen 1b's right panel** — 340 pt, `#141518`: a header carrying the active
 /// group's icon, title and "Đặt lại"; the group's slider list; and a footer with
 /// the disabled "Lưu preset · Phase 3" chip and the "Đồng bộ" toggle.
 ///
@@ -18,6 +18,10 @@ struct SliderPanelView: View {
     /// library is not silently re-read from disk every time this panel swaps
     /// content in. Defaulted for the same reason `chrome` is.
     var library: PresetLibraryModel = PresetLibraryModel()
+
+    /// The left panel has the presets, so this one never swaps to them
+    /// (docs/ADR-0041).
+    var presetsAreDocked = false
 
     private var section: SliderSectionDescriptor { chrome.activeSection }
 
@@ -36,7 +40,7 @@ struct SliderPanelView: View {
             // "Mẫu"/"Looks" split the kind used to pick between).
             if chrome.macTool == .crop {
                 CropPanel(model: model, chrome: chrome)
-            } else if chrome.presetLibrary != nil {
+            } else if chrome.presetLibrary != nil, !presetsAreDocked {
                 PresetLibraryView(
                     model: model, library: library,
                     dismiss: { chrome.presetLibrary = nil })
@@ -81,7 +85,7 @@ struct SliderPanelView: View {
                         .padding(.bottom, 12)
                 } else {
                     if section.key == EditState.SectionKey.color {
-                        LightControls(model: model, chrome: chrome)
+                        LightStatus(model: model)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                         LookLayerRow(model: model)
@@ -98,7 +102,8 @@ struct SliderPanelView: View {
                     }
                     GroupSliderList(
                         model: model, section: section,
-                        thumbSize: RPTheme.Metrics.macSliderThumb, showsCaption: true
+                        thumbSize: RPTheme.Metrics.macSliderThumb,
+                        showsCaption: section.key != EditState.SectionKey.color, chrome: chrome
                     )
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
@@ -145,26 +150,29 @@ struct SliderPanelView: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            // Phase 3 landed, so the chip is a real button now: it opens the
-            // same preset library the rail's "Preset" item opens
-            // (``PresetLibraryView``), where saving the current look lives.
-            // Clears the brush the same way `EditorChrome.selectRailItem`
-            // does — this is a second door into the same panel slot, and the
-            // two must agree on "exactly one thing is ever open".
-            Button {
-                chrome.isBrushing = false
-                chrome.presetLibrary = .templates
-            } label: {
-                Text("Lưu preset")
-                    .font(RPTheme.text(12.5))
-                    .foregroundStyle(RPTheme.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
+            // The left panel has its own.
+            if !presetsAreDocked {
+                // Phase 3 landed, so the chip is a real button now: it opens the
+                // same preset library the rail's "Preset" item opens
+                // (``PresetLibraryView``), where saving the current look lives.
+                // Clears the brush the same way `EditorChrome.selectRailItem`
+                // does — this is a second door into the same panel slot, and the
+                // two must agree on "exactly one thing is ever open".
+                Button {
+                    chrome.isBrushing = false
+                    chrome.presetLibrary = .templates
+                } label: {
+                    Text("Lưu preset")
+                        .font(RPTheme.text(12.5))
+                        .foregroundStyle(RPTheme.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 8))
+                        .contentShape(RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .help("Mở thư viện preset để lưu hoặc áp một preset")
             }
-            .buttonStyle(.plain)
-            .help("Mở thư viện preset để lưu hoặc áp một preset")
 
             Button {
                 model.setSyncingAllFaces(!model.isSyncingAllFaces)

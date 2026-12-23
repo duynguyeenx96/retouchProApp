@@ -188,6 +188,17 @@ extension EditorModel {
         await commitEditState()
     }
 
+    /// The open photo as `preset` would leave it, small and in colour only: what
+    /// the Navigator shows while the pointer is over a preset.
+    func previewRequest(trying preset: Preset) -> PreviewRequest? {
+        guard let shot = activeShot else { return nil }
+        let baseline = presetBaseline ?? activeEditState
+        let state = Self.blend(PresetIntensityPreview(preset, baseline: baseline), onto: baseline)
+        return PreviewRequest(
+            originalURL: thumbnailURL(for: shot), editState: Self.colourOnly(state) ?? EditState(),
+            maxPixelSize: 512)
+    }
+
     /// Opens a blending session for `preset` at full strength on the canvas
     /// without writing — for the "Cường độ" slider when it is touched after
     /// the session was ended (e.g. by an undo); its release writes.

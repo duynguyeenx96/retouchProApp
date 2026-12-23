@@ -1,6 +1,7 @@
 # ADR-0024 — The live RGB histogram on the macOS canvas
 
-Status: accepted — 2026-09-21.
+Status: accepted — 2026-09-21. Since 2026-12-23 the plot is on top of the right panel
+and no longer on the canvas (ADR-0041); how it is measured is unchanged.
 Scope: a read-only overlay. **No render node, no change to any kernel that puts
 pixels in the picture.** One new Metal compute pass reads the graph's *output*
 texture; nothing it does can alter a render. Every golden number in ADR-0009 …

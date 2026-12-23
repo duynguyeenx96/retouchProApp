@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Metal
+import MetalPerformanceShaders
 import RPCore
 
 /// Where the edited picture goes inside the drawable, in **drawable pixels**.
@@ -394,6 +395,36 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         }
         try encodePresent(
             into: commandBuffer, source: picture, destination: destination, placement: placement)
+        return commandBuffer
+    }
+
+    /// ``makePresentCommandBuffer(into:placement:)`` for a picture drawn much
+    /// smaller than it is: averaged down first, because the present pass reads
+    /// four texels a pixel and would turn hair and grain into sparkle.
+    public func makeThumbnailCommandBuffer(
+        into destination: any MTLTexture, placement: PreviewPlacement
+    ) throws -> any MTLCommandBuffer {
+        lock.lock()
+        let picture = output ?? source
+        lock.unlock()
+        guard let picture else { throw Failure.noSource }
+        guard let commandBuffer = context.commandQueue.makeCommandBuffer() else {
+            throw MetalContext.Failure.noCommandQueue
+        }
+        let shownWidth = placement.crop?.size.width ?? CGFloat(picture.width)
+        let scale = shownWidth > 0 ? placement.imageRect.width / shownWidth : 1
+        var small = picture
+        if scale < 0.5 {
+            small = try SpikeTextureIO.makeTexture(
+                width: max(1, Int((CGFloat(picture.width) * scale).rounded(.up))),
+                height: max(1, Int((CGFloat(picture.height) * scale).rounded(.up))),
+                device: context.device, pixelFormat: .rgba16Float,
+                usage: [.shaderRead, .shaderWrite])
+            MPSImageLanczosScale(device: context.device).encode(
+                commandBuffer: commandBuffer, sourceTexture: picture, destinationTexture: small)
+        }
+        try encodePresent(
+            into: commandBuffer, source: small, destination: destination, placement: placement)
         return commandBuffer
     }
 

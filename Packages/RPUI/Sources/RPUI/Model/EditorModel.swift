@@ -654,7 +654,7 @@ public final class EditorModel {
         if colourEdits[id] != colour { colourEdits[id] = colour }
     }
 
-    nonisolated private static func colourOnly(_ state: EditState) -> EditState? {
+    nonisolated static func colourOnly(_ state: EditState) -> EditState? {
         var colour = EditState()
         for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
             colour[section: name] = state[section: name]

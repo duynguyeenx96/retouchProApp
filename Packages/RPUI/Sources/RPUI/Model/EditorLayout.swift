@@ -20,6 +20,10 @@ public enum EditorLayout: String, Hashable, Sendable {
         width >= threePaneMinimumWidth ? .threePane : .compact
     }
 
+    /// Under this the left panel would leave the photo too little; its presets
+    /// are then behind the rail's "Preset" button.
+    public static let leftPanelMinimumWidth: CGFloat = 1180
+
     public var showsSidePanels: Bool { self == .threePane }
 }
 

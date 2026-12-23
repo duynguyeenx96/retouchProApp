@@ -183,6 +183,30 @@ public struct CanvasViewport: Hashable, Sendable {
         )
     }
 
+    /// The part of the picture a pane shows, in 0…1 of the picture. The whole of
+    /// it is `(0, 0, 1, 1)`.
+    public func visibleFraction(imageSize: CGSize, viewSize: CGSize) -> CGRect {
+        let whole = CGRect(x: 0, y: 0, width: 1, height: 1)
+        let frame = imageFrame(imageSize: imageSize, viewSize: viewSize)
+        guard frame.width > 0, frame.height > 0 else { return whole }
+        let seen = CGRect(
+            x: -frame.minX / frame.width, y: -frame.minY / frame.height,
+            width: viewSize.width / frame.width, height: viewSize.height / frame.height
+        ).intersection(whole)
+        return seen.isNull ? whole : seen
+    }
+
+    /// Moves the picture so that `point` (0…1 of it) is in the middle of the
+    /// pane, or as near to it as the edges allow.
+    public mutating func centre(on point: CGPoint, imageSize: CGSize, viewSize: CGSize) {
+        guard point.x.isFinite, point.y.isFinite else { return }
+        offset = CGSize(
+            width: imageSize.width * zoom * (0.5 - point.x),
+            height: imageSize.height * zoom * (0.5 - point.y))
+        isFittingToWindow = false
+        clampOffset(imageSize: imageSize, viewSize: viewSize)
+    }
+
     /// "38 %" / "100 %" for the canvas status line.
     public var zoomPercentText: String {
         "\(Int((zoom * 100).rounded()))%"

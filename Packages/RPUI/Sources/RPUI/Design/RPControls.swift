@@ -83,7 +83,11 @@ struct RPToggleRow: View {
 
 // MARK: - Slider
 
-/// One slider row: label + mono value on top, custom track below.
+/// One slider row. On the phone: label + mono value on top, custom track below.
+/// On the Mac: label, track and value on **one** line, as in Lightroom, so that
+/// a whole group is in sight at once (docs/ADR-0041). There a double-click on
+/// the label also resets the row, and dragging sideways on the number moves it
+/// one unit every two points, for what a short track is too coarse for.
 ///
 /// ``range`` is `0...100` for every group except "Màu", whose sixteen
 /// bidirectional sliders are `-100...100` with the neutral 0 in the **middle**
@@ -118,6 +122,9 @@ struct RPSliderRow: View {
     var unit: SliderValueUnit = .amount
     /// Draws the track in the colours the value stands for.
     var trackColours: [Color]?
+    /// The label's column on the Mac; every row of a list shares it, so the
+    /// tracks line up.
+    var labelWidth: CGFloat = RPTheme.Metrics.macSliderLabel
     let onChange: (Double) -> Void
     var onCommit: () -> Void = {}
 
@@ -130,6 +137,8 @@ struct RPSliderRow: View {
     /// macOS only: the number gets a faint plate under the pointer, because
     /// "this text is clickable" is otherwise invisible.
     @State private var isHoveringValue = false
+    /// The value when a sideways drag on the number began.
+    @State private var scrubStart: Double?
 
     private var isBidirectional: Bool { range.lowerBound < 0 }
 
@@ -141,26 +150,38 @@ struct RPSliderRow: View {
     private var valueText: String { entry.displayText(for: value) }
 
     var body: some View {
-        // Phone rows (`thumbSize > 12`) get extra vertical padding beyond the
-        // Mac's — a mouse never competes with the sheet's own scroll gesture,
-        // but a short row on the phone leaves almost no label-only band to
-        // start a scroll from, so a scroll flick keeps landing on the track
-        // (`RPSliderTrack`'s minimumDistance/direction test only disambiguates
-        // *after* the finger lands there). Taller rows give the finger more
-        // room to land above the track instead.
-        VStack(alignment: .leading, spacing: thumbSize > 12 ? 11 : 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(label)
-                    .font(RPTheme.text(thumbSize > 12 ? 13 : 12.5))
-                    .foregroundStyle(RPTheme.textLabel)
-                Spacer(minLength: 8)
-                valueView
+        Group {
+            if isOneLine {
+                HStack(spacing: 8) {
+                    Text(label)
+                        .font(RPTheme.text(12))
+                        .foregroundStyle(RPTheme.textLabel)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: labelWidth, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { reset() }
+                    track
+                    valueView.frame(width: RPTheme.Metrics.macSliderValue, alignment: .trailing)
+                }
+                .padding(.vertical, 1)
+            } else {
+                // The vertical padding is for the sheet's own scrolling: a short
+                // row leaves almost no label-only band to start a scroll from, so
+                // a flick keeps landing on the track.
+                VStack(alignment: .leading, spacing: 11) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(label)
+                            .font(RPTheme.text(13))
+                            .foregroundStyle(RPTheme.textLabel)
+                        Spacer(minLength: 8)
+                        valueView
+                    }
+                    track
+                }
+                .padding(.vertical, 14)
             }
-            RPSliderTrack(
-                value: value, range: range, thumbSize: thumbSize, isEnabled: isEnabled,
-                colours: trackColours, onChange: onChange, onCommit: onCommit)
         }
-        .padding(.vertical, thumbSize > 12 ? 14 : 8)
         .opacity(isEnabled ? 1 : 0.4)
         // `.ignore` is what makes the row *one* VoiceOver element with one
         // label, value and adjustable action — the shape every group has shipped
@@ -192,13 +213,27 @@ struct RPSliderRow: View {
         #endif
     }
 
+    private var isOneLine: Bool { thumbSize <= RPTheme.Metrics.macSliderThumb }
+
+    private var track: some View {
+        RPSliderTrack(
+            value: value, range: range, thumbSize: thumbSize, isEnabled: isEnabled,
+            colours: trackColours, onChange: onChange, onCommit: onCommit)
+    }
+
+    private func reset() {
+        guard isEnabled else { return }
+        onChange(RPSliderTrack.neutral(in: range))
+        onCommit()
+    }
+
     private var hintText: String {
         isBidirectional || unit != .amount ? direction : "100 = \(direction)"
     }
 
     // MARK: - The number, and the field it becomes
 
-    private var valueFont: Font { RPTheme.mono(thumbSize > 12 ? 12 : 11.5) }
+    private var valueFont: Font { RPTheme.mono(isOneLine ? 11.5 : 12) }
 
     @ViewBuilder
     private var valueView: some View {
@@ -223,11 +258,30 @@ struct RPSliderRow: View {
                 .padding(.vertical, -3)
                 .onTapGesture { beginEditingValue() }
                 #if os(macOS)
+                    .gesture(scrub)
                     .onHover { hovering in isHoveringValue = hovering && isEnabled }
-                    .help(isEnabled ? "Bấm để nhập giá trị" : "")
+                    .help(isEnabled ? "Bấm để nhập giá trị, kéo ngang để chỉnh từng chút" : "")
                 #endif
         }
     }
+
+    #if os(macOS)
+        private var scrub: some Gesture {
+            DragGesture(minimumDistance: 3)
+                .onChanged { drag in
+                    guard isEnabled else { return }
+                    let start = scrubStart ?? value
+                    scrubStart = start
+                    let moved = (start + drag.translation.width / 2).rounded()
+                    onChange(min(range.upperBound, max(range.lowerBound, moved)))
+                }
+                .onEnded { _ in
+                    guard scrubStart != nil else { return }
+                    scrubStart = nil
+                    onCommit()
+                }
+        }
+    #endif
 
     private var valueField: some View {
         HStack(spacing: 1) {
@@ -237,7 +291,7 @@ struct RPSliderRow: View {
                 .monospacedDigit()
                 .foregroundStyle(RPTheme.textPrimary)
                 .multilineTextAlignment(.trailing)
-                .frame(width: unit == .amount ? 40 : 54)
+                .frame(width: isOneLine ? nil : unit == .amount ? 40 : 54)
                 .focused($isFieldFocused)
                 .submitLabel(.done)
                 .onSubmit { commitDraft() }
@@ -256,7 +310,7 @@ struct RPSliderRow: View {
                     .foregroundStyle(RPTheme.textTertiary)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, isOneLine ? 3 : 6)
         .padding(.vertical, 2)
         .background(RPTheme.fillNeutral, in: RoundedRectangle(cornerRadius: 5))
         .overlay(
@@ -439,7 +493,8 @@ struct RPSliderTrack: View {
                 )
             #endif
         }
-        .frame(height: thumbSize + 3)
+        // A pointer needs more to hit than the thumb is tall.
+        .frame(height: thumbSize + (thumbSize > RPTheme.Metrics.macSliderThumb ? 3 : 10))
     }
 
     /// Track position (0 = left edge, 1 = right edge) of one value.
@@ -447,6 +502,11 @@ struct RPSliderTrack: View {
         let span = range.upperBound - range.lowerBound
         guard span > 0 else { return 0 }
         return min(1, max(0, (value - range.lowerBound) / span))
+    }
+
+    /// What a reset writes: 0, or the nearest to it the range has.
+    static func neutral(in range: ClosedRange<Double>) -> Double {
+        min(range.upperBound, max(range.lowerBound, Slider.defaultValue))
     }
 
     /// The inverse: a hit position along the track back to a slider value,
@@ -469,7 +529,7 @@ struct RPSliderTrack: View {
     static func activationValue(
         atFraction fraction: Double, in range: ClosedRange<Double>, isDouble: Bool
     ) -> Double {
-        isDouble ? Slider.defaultValue : value(atFraction: fraction, in: range)
+        isDouble ? neutral(in: range) : value(atFraction: fraction, in: range)
     }
 
     /// The tail of both gestures: set the value (or reset it) and commit once.
@@ -525,6 +585,7 @@ struct RPSecondaryButton: View {
     var verticalPadding: CGFloat = 6
     var cornerRadius: CGFloat = 8
     var fontSize: CGFloat = 12.5
+    var fillsWidth = false
     var isEnabled: Bool = true
     let action: () -> Void
 
@@ -533,8 +594,11 @@ struct RPSecondaryButton: View {
             Text(title)
                 .font(RPTheme.text(fontSize))
                 .foregroundStyle(RPTheme.textPrimary)
+                .lineLimit(fillsWidth ? 1 : nil)
+                .minimumScaleFactor(fillsWidth ? 0.8 : 1)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
+                .frame(maxWidth: fillsWidth ? .infinity : nil)
                 .background(RPTheme.fillNeutral, in: RoundedRectangle(cornerRadius: cornerRadius))
         }
         .buttonStyle(.plain)

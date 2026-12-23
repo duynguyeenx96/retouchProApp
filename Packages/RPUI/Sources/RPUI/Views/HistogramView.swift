@@ -1,14 +1,11 @@
 #if os(macOS)
 
+    import RPCore
     import RPEngine
     import SwiftUI
 
-    /// The floating RGB histogram over the edited pane — docs/ADR-0024.
-    ///
-    /// **macOS only** (the user's own framing: "trong không gian hiển thị hình
-    /// trên MacOS"), which is why the whole file is inside `#if os(macOS)` rather
-    /// than the body alone: on iOS none of this compiles, so there is no dormant
-    /// phone layout to keep in step.
+    /// The RGB histogram at the top of the right panel, where Lightroom has it,
+    /// over the numbers the photo was shot with (docs/ADR-0024, 0041).
     ///
     /// ## What it draws
     ///
@@ -33,42 +30,72 @@
     /// Not interactive: no click-to-set-black-point, no channel toggles, no
     /// clipping badges. It reports. `ImageHistogram.clippedHighlightFraction`
     /// exists for the day a clipping indicator is asked for.
-    struct HistogramOverlayView: View {
-        let histogram: ImageHistogram
+    struct HistogramView: View {
+        let controller: HistogramController
+        let shot: Shot?
+        /// The canvas shows the untouched photo, which this is not a plot of.
+        var isStale = false
 
-        /// Corner-accessory sizing: wide enough that 256 bins are more than one
-        /// pixel each at the Mac's 2x scale, short enough to stay out of the
-        /// picture. Lightroom's own panel is a similar ratio.
-        static let plotSize = CGSize(width: 164, height: 88)
+        static let plotHeight: CGFloat = 92
 
         var body: some View {
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(spacing: 6) {
                 Canvas { context, size in
-                    draw(in: &context, size: size)
+                    if controller.hasReading {
+                        Self.draw(controller.histogram, in: &context, size: size)
+                    }
                 }
-                .frame(width: Self.plotSize.width, height: Self.plotSize.height)
+                .frame(height: Self.plotHeight)
+                .frame(maxWidth: .infinity)
                 .background(RPTheme.imageBackground.opacity(0.55))
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .stroke(RPTheme.hairlineStrong, lineWidth: 1)
                 }
+                .opacity(isStale ? 0.35 : 1)
+                .accessibilityElement()
+                .accessibilityLabel("Biểu đồ màu")
+                .accessibilityValue(Self.accessibilityValue(of: controller.histogram))
+
+                HStack {
+                    ForEach(Array(Self.exposure(of: shot).enumerated()), id: \.offset) { index, text in
+                        if index > 0 { Spacer(minLength: 4) }
+                        Text(text)
+                    }
+                }
+                .font(RPTheme.mono(10.5))
+                .foregroundStyle(RPTheme.textTertiary)
+                .frame(height: 13)
             }
-            .padding(8)
-            .background(RPTheme.overlayBadge, in: RoundedRectangle(cornerRadius: 8))
-            .overlay {
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(RPTheme.overlayPillBorder, lineWidth: 1)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(RPTheme.chrome)
+        }
+
+        /// ISO, focal length, aperture, shutter; nothing for what the file does
+        /// not say.
+        static func exposure(of shot: Shot?) -> [String] {
+            guard let shot else { return [] }
+            var texts: [String] = []
+            if shot.capture.iso != nil { texts.append("ISO " + ShotDisplay.iso(shot)) }
+            if let focal = shot.capture.focalLengthMillimetres, focal > 0 {
+                texts.append("\(Int(focal.rounded())) mm")
             }
-            .allowsHitTesting(false)
-            .accessibilityElement()
-            .accessibilityLabel("Biểu đồ màu")
-            .accessibilityValue(Self.accessibilityValue(of: histogram))
+            if shot.capture.aperture != nil { texts.append(ShotDisplay.aperture(shot)) }
+            if shot.capture.shutterSpeedSeconds != nil {
+                let shutter = ShotDisplay.shutter(shot)
+                texts.append(shutter.hasSuffix("s") ? shutter : shutter + " s")
+            }
+            return texts
         }
 
         // MARK: - Drawing
 
-        private func draw(in context: inout GraphicsContext, size: CGSize) {
+        private static func draw(
+            _ histogram: ImageHistogram, in context: inout GraphicsContext, size: CGSize
+        ) {
             // Luma first and faint: it sits *behind* the three colour curves, so
             // an eye looking for a channel is never reading the grey one by
             // mistake.
@@ -86,7 +113,7 @@
                 // photo application's histogram does: red over green shows
                 // yellow, all three show grey-white.
                 context.blendMode = .plusLighter
-                context.fill(path, with: .color(colour.opacity(0.52)))
+                context.fill(path, with: .color(colour.opacity(0.36)))
                 context.blendMode = .normal
                 context.stroke(path, with: .color(colour.opacity(0.85)), lineWidth: 0.75)
             }
@@ -101,7 +128,7 @@
         /// The filled area under one channel's curve, in view coordinates.
         ///
         /// `sqrt` on the height, for the reason in the type's doc comment. Pure
-        /// and `static` so `HistogramOverlayTests` can assert on the geometry
+        /// and `static` so `HistogramViewTests` can assert on the geometry
         /// without rendering anything.
         static func path(of bins: [Double], in size: CGSize, scale: Double) -> Path {
             var path = Path()

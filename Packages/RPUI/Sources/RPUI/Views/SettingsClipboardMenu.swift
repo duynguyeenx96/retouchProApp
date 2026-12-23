@@ -60,3 +60,42 @@ struct SettingsClipboardMenuItems: View {
             : "Dán thiết lập của \(source)"
     }
 }
+
+/// "Sao chép" / "Dán · N" — the **visible** half of copy-settings: at the
+/// bottom of the Mac's left panel, or in the filmstrip when that is shut.
+///
+/// The context menu alone would be a discoverability trap: a photographer who
+/// never right-clicks a thumbnail would never find the feature. The paste
+/// buttons come once something has been copied, and say how many photos they
+/// are about to write.
+struct SettingsClipboardButtons: View {
+    let model: EditorModel
+    var fillsWidth = false
+
+    var body: some View {
+        button("Sao chép") { await model.copySettingsFromActiveShot() }
+            .help("Sao chép thiết lập chỉnh sửa của ảnh đang mở")
+        if let copied = model.copiedSettings {
+            let targets = model.pasteTargetIDs
+            button("Dán · \(targets.count)", enabled: model.canPasteSettingsIntoSelection) {
+                await model.pasteSettingsIntoSelection()
+            }
+            .help(
+                "Dán thiết lập của \(copied.sourceFileName) cho \(targets.count) ảnh đang chọn (⌘-click / ⇧-click để chọn nhiều)"
+            )
+            button("Dán, giữ WB", enabled: model.canPasteSettingsIntoSelection) {
+                await model.pasteSettings(to: targets, keepingCorrection: true)
+            }
+            .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
+        }
+    }
+
+    private func button(
+        _ title: String, enabled: Bool = true, _ action: @escaping @MainActor () async -> Void
+    ) -> some View {
+        RPSecondaryButton(
+            title: title, horizontalPadding: fillsWidth ? 4 : 10, verticalPadding: fillsWidth ? 6 : 4,
+            fontSize: 11.5, fillsWidth: fillsWidth, isEnabled: enabled && model.activeShot != nil
+        ) { Task { await action() } }
+    }
+}

@@ -41,9 +41,13 @@ public struct ManualMaskStroke: Sendable, Hashable {
         case evenTone
         case lighten
         case darken
+        /// Fine hair on the skin (docs/ADR-0042).
+        case fuzz
 
-        /// The brushes that retouch, in the order of the panel.
-        public static let retouching: [Target] = [.smooth, .redness, .evenTone, .lighten, .darken]
+        /// The brushes that retouch. The skin shader's textures are in this order.
+        public static let retouching: [Target] = [
+            .smooth, .redness, .evenTone, .lighten, .darken, .fuzz,
+        ]
         public var retouches: Bool { Self.retouching.contains(self) }
     }
 

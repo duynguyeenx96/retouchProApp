@@ -23,6 +23,8 @@ struct FilmstripView: View {
     @Bindable var model: EditorModel
     let cache: PreviewImageCache
     var axis: Axis = .horizontal
+    /// Off while the left panel has these buttons.
+    var showsClipboard = true
     /// Raise the two pickers, which are `.fileImporter` / `.photosPicker`
     /// modifiers on ``EditorView``'s body. `nil` in previews and in the tests
     /// that build this view on its own; the empty state then shows the plain
@@ -173,46 +175,10 @@ struct FilmstripView: View {
         }
     }
 
-    /// "Sao chép" / "Dán · N" — the **visible** half of copy-settings.
-    ///
-    /// The context menu alone would be the Lightroom-faithful answer and a
-    /// discoverability trap: a photographer who never right-clicks a thumbnail
-    /// would never find the feature. So the buttons appear in the strip's own
-    /// status row as soon as the feature is usable — "Sao chép" whenever a photo
-    /// is open, "Dán" once something has been copied — and say how many photos
-    /// they are about to write.
     @ViewBuilder private var settingsClipboardCluster: some View {
-        if model.activeShot != nil {
+        if model.activeShot != nil, showsClipboard {
             divider
-            HStack(spacing: 6) {
-                RPSecondaryButton(
-                    title: "Sao chép", horizontalPadding: 10, verticalPadding: 4, fontSize: 11.5
-                ) {
-                    Task { await model.copySettingsFromActiveShot() }
-                }
-                .help("Sao chép thiết lập chỉnh sửa của ảnh đang mở")
-
-                if let copied = model.copiedSettings {
-                    RPSecondaryButton(
-                        title: "Dán · \(model.pasteTargetIDs.count)",
-                        horizontalPadding: 10, verticalPadding: 4, fontSize: 11.5,
-                        isEnabled: model.canPasteSettingsIntoSelection
-                    ) {
-                        Task { await model.pasteSettingsIntoSelection() }
-                    }
-                    .help(
-                        "Dán thiết lập của \(copied.sourceFileName) cho \(model.pasteTargetIDs.count) ảnh đang chọn (⌘-click / ⇧-click để chọn nhiều)"
-                    )
-                    RPSecondaryButton(
-                        title: "Dán, giữ WB", horizontalPadding: 10, verticalPadding: 4,
-                        fontSize: 11.5, isEnabled: model.canPasteSettingsIntoSelection
-                    ) {
-                        let targets = model.pasteTargetIDs
-                        Task { await model.pasteSettings(to: targets, keepingCorrection: true) }
-                    }
-                    .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
-                }
-            }
+            HStack(spacing: 6) { SettingsClipboardButtons(model: model) }
         }
     }
 

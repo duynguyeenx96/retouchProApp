@@ -40,18 +40,17 @@ import SwiftUI
 struct PresetLibraryView: View {
     @Bindable var model: EditorModel
     @Bindable var library: PresetLibraryModel
-    let dismiss: () -> Void
+    /// `nil` where the list is always on screen: the Mac's left panel, which
+    /// has no "Đóng" and shows the presets as tight rows.
+    let dismiss: (() -> Void)?
+    /// The preset under the pointer, for the Navigator.
+    var onHover: ((Preset?) -> Void)?
 
     @State private var selectedID: PresetID?
     @State private var status: String?
-    @State private var isNamingPreset = false
-    @State private var newPresetName = ""
-    /// Group titles the user has collapsed (2026-09-22, user request —
-    /// folder-imported groups need this most, but every group gets it for
-    /// the same reason "Hệ thống" does). Expanded is the default for a title
-    /// never seen before, which is why this holds the *collapsed* set rather
-    /// than the expanded one.
-    @State private var collapsedGroups: Set<String> = []
+    @State private var hoveredID: PresetID?
+    private var isDocked: Bool { dismiss == nil }
+    private var inset: CGFloat { isDocked ? 12 : 18 }
 
     private var selected: Preset? {
         guard let selectedID else { return nil }
@@ -73,11 +72,14 @@ struct PresetLibraryView: View {
         }
         // Leaving the panel (e.g. for Màu to fine-tune) keeps the preset: it
         // was applied when picked. Only the blending session ends.
-        .onDisappear { Task { await model.endPresetApply() } }
+        .onDisappear {
+            onHover?(nil)
+            Task { await model.endPresetApply() }
+        }
         .onChange(of: model.activeShot?.id) { _, _ in followPhoto() }
         .onChange(of: model.activeEditState.lookPresetID) { _, _ in followPhoto() }
-        .alert("Lưu preset", isPresented: $isNamingPreset) {
-            TextField("Tên preset", text: $newPresetName)
+        .alert("Lưu preset", isPresented: $library.isNaming) {
+            TextField("Tên preset", text: $library.newName)
             Button("Huỷ", role: .cancel) {}
             Button("Lưu") { save() }
         } message: {
@@ -92,7 +94,7 @@ struct PresetLibraryView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("Preset")
-                .font(RPTheme.text(16, weight: .bold))
+                .font(RPTheme.text(isDocked ? 12.5 : 16, weight: isDocked ? .semibold : .bold))
                 .foregroundStyle(RPTheme.textPrimary)
 
             Spacer(minLength: 8)
@@ -100,23 +102,25 @@ struct PresetLibraryView: View {
             // Text, not just the icon (2026-09-22, alongside the rail's own
             // rename): a bare "✕" was exactly the "toàn icon, không biết mục
             // đích" complaint, one screen over.
-            Button(action: dismiss) {
-                HStack(spacing: 5) {
-                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                    Text("Đóng").font(RPTheme.text(12))
+            if let dismiss {
+                Button(action: dismiss) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
+                        Text("Đóng").font(RPTheme.text(12))
+                    }
+                    .foregroundStyle(RPTheme.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(RPTheme.fillNeutralSoft, in: RoundedRectangle(cornerRadius: 7))
+                    .contentShape(RoundedRectangle(cornerRadius: 7))
                 }
-                .foregroundStyle(RPTheme.textSecondary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RPTheme.fillNeutralSoft, in: RoundedRectangle(cornerRadius: 7))
-                .contentShape(RoundedRectangle(cornerRadius: 7))
+                .buttonStyle(.plain)
+                .accessibilityLabel("Đóng thư viện preset")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Đóng thư viện preset")
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 16)
-        .padding(.bottom, 12)
+        .padding(.horizontal, inset)
+        .padding(.top, isDocked ? 8 : 16)
+        .padding(.bottom, isDocked ? 8 : 12)
     }
 
     // MARK: - List
@@ -146,7 +150,7 @@ struct PresetLibraryView: View {
     /// preset" button in the footer now, and this list is a pure browser.
     private var presetList: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
+            LazyVStack(alignment: .leading, spacing: isDocked ? 1 : 6) {
                 group(title: "Hệ thống", presets: library.allFeatured)
                 ForEach(library.mineGroupedByCollection) { mineGroup in
                     group(title: mineGroup.title, presets: mineGroup.presets)
@@ -159,14 +163,16 @@ struct PresetLibraryView: View {
                         .padding(.bottom, 6)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 14)
+            .padding(.horizontal, inset)
+            .padding(.vertical, isDocked ? 6 : 0)
+            .padding(.bottom, isDocked ? 0 : 14)
 
             // Always here — every preset in this list is browsable now,
             // "Nhập từ .xmp…" always writes a Look the same way regardless.
             XMPImportRow(model: model, library: library)
-                .padding(.horizontal, 18)
+                .padding(.horizontal, inset)
                 .padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollIndicators(.visible)
         .frame(minHeight: 120)
@@ -178,9 +184,20 @@ struct PresetLibraryView: View {
     private func group(title: String, presets: [Preset]) -> some View {
         if !presets.isEmpty {
             groupHeader(title: title, count: presets.count)
-            if !collapsedGroups.contains(title) {
+            if !library.collapsedGroups.contains(title) {
                 ForEach(presets) { preset in
-                    PresetRow(preset: preset, isSelected: preset.id == selectedID)
+                    PresetRow(
+                        preset: preset, isSelected: preset.id == selectedID, isDocked: isDocked
+                    ) { isInside in
+                        if isInside {
+                            hoveredID = preset.id
+                            onHover?(preset)
+                        } else if hoveredID == preset.id {
+                            // The next row may have said "in" before this one says "out".
+                            hoveredID = nil
+                            onHover?(nil)
+                        }
+                    }
                     .onTapGesture {
                         selectedID = preset.id
                         // Picking applies it (canvas + disk, one undo step).
@@ -192,15 +209,15 @@ struct PresetLibraryView: View {
     }
 
     /// The caption itself: a chevron, the (uppercased) title, a count, and
-    /// the whole row toggles ``collapsedGroups`` — expanded is the default
+    /// the whole row toggles ``PresetLibraryModel/collapsedGroups`` — expanded is the default
     /// for any title not in that set yet.
     private func groupHeader(title: String, count: Int) -> some View {
-        let isCollapsed = collapsedGroups.contains(title)
+        let isCollapsed = library.collapsedGroups.contains(title)
         return Button {
             if isCollapsed {
-                collapsedGroups.remove(title)
+                library.collapsedGroups.remove(title)
             } else {
-                collapsedGroups.insert(title)
+                library.collapsedGroups.insert(title)
             }
         } label: {
             HStack(spacing: 5) {
@@ -249,6 +266,7 @@ struct PresetLibraryView: View {
                     label: "Cường độ",
                     value: intensity(of: preset),
                     range: Slider.range,
+                    labelWidth: 58,
                     onChange: { value in
                         if model.presetApply?.presetID != preset.id {
                             model.beginPresetBlend(preset)
@@ -310,8 +328,8 @@ struct PresetLibraryView: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
+        .padding(.horizontal, inset)
+        .padding(.vertical, isDocked ? 10 : 14)
     }
 
     // MARK: - Actions
@@ -336,12 +354,11 @@ struct PresetLibraryView: View {
             status = "Chưa có ảnh nào đang mở để lưu."
             return
         }
-        newPresetName = library.defaultPresetName()
-        isNamingPreset = true
+        library.beginNaming()
     }
 
     private func save() {
-        guard let preset = library.savePreset(named: newPresetName, from: model.activeEditState)
+        guard let preset = library.savePreset(named: library.newName, from: model.activeEditState)
         else { return }
         selectedID = preset.id
         status =
@@ -361,31 +378,48 @@ struct PresetLibraryView: View {
 /// with the auto-apply feature itself (removed 2026-09-28).
 ///
 /// **No thumbnail image** — that would mean a full render-graph pass per row,
-/// real work with no budget (docs history). Hovering the row instead shows the
-/// real thing, live, on the canvas next to this panel (``PresetLibraryView/presetList``).
+/// real work with no budget (docs history). On the Mac the Navigator shows the
+/// preset under the pointer instead.
 private struct PresetRow: View {
     let preset: Preset
     let isSelected: Bool
+    var isDocked = false
+    var onHover: (Bool) -> Void = { _ in }
+    @State private var isInside = false
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: isDocked ? 4 : 8)
         HStack(spacing: 6) {
             Text(preset.name)
-                .font(RPTheme.text(13))
-                .foregroundStyle(RPTheme.textPrimary)
+                .font(RPTheme.text(isDocked ? 12 : 13))
+                .foregroundStyle(isSelected && isDocked ? RPTheme.accent : RPTheme.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        // Under the group's title, not under its chevron.
+        .padding(.leading, isDocked ? 14 : 12)
+        .padding(.trailing, isDocked ? 6 : 12)
+        .padding(.vertical, isDocked ? 4 : 9)
         .background(
-            isSelected ? RPTheme.accentPill : RPTheme.fillNeutralSoft,
-            in: RoundedRectangle(cornerRadius: 8)
+            isSelected
+                ? RPTheme.accentPill
+                : isDocked && !isInside ? .clear : RPTheme.fillNeutralSoft,
+            in: shape
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(isSelected ? RPTheme.accent : RPTheme.hairlineDialog, lineWidth: 1)
+            if !isDocked {
+                shape.strokeBorder(
+                    isSelected ? RPTheme.accent : RPTheme.hairlineDialog, lineWidth: 1)
+            }
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .contentShape(shape)
+        #if os(macOS)
+            .onHover { inside in
+                isInside = inside
+                onHover(inside)
+            }
+            .help(preset.name)
+        #endif
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(preset.name)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)

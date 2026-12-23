@@ -1485,6 +1485,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Màn hình Mac kiểu Lightroom (ADR-0041), cọ Lông tơ (ADR-0042)**
+
+- Màn hình chỉnh ảnh trên Mac: bên trái là Navigator, preset, sao chép / dán; bên phải là histogram trên cùng rồi tới thanh kéo; thanh kéo nằm gọn một dòng. Thay cho bố cục kiểu Evoto; iPhone giữ nguyên.
+- Rê chuột lên preset thì Navigator cho xem thử. Phím Tab ẩn hai bên.
+- Panel Màu xếp theo thứ tự của Lightroom, mở đầu là "Cơ bản".
+- "Cọ da" có thêm "Lông tơ": xoá lông tơ ở chỗ được tô, giữ lỗ chân lông.
+- Chưa làm: click thử trong app.
+
 **Cập nhật (2026-12-23) — Cọ da (ADR-0040)**
 
 - Panel Mịn da, Bóng dầu và Mụn có "Cọ da": Mịn da, Khử đỏ, Đều màu, Sáng lên, Tối đi. Tô tới đâu xử lý tới đó, tô lại thì mạnh thêm, có "Tẩy bớt" và "Hiện chỗ đã tô".

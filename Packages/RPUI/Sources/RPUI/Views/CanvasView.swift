@@ -38,10 +38,8 @@ struct CanvasView: View {
     var paneCornerRadius: CGFloat = 0
     /// Extra chrome for the *edited* pane, e.g. the Mac's face chips.
     var afterPaneOverlay: AnyView?
-    /// Float the live RGB histogram in the top-right of the picture
-    /// (docs/ADR-0024). macOS only — the Mac editor (1b) passes `true`, the
-    /// phone editor never does, and on iOS the overlay does not compile at all.
-    var showsHistogram = false
+    /// What the Mac editor's side panels read off this canvas. `nil` on the phone.
+    var mirror: CanvasMirror?
     /// The shell's chrome, for the one thing the canvas needs from it: whether
     /// "Cọ mask thủ công" is armed and what the brush is set to (docs/PLAN.md
     /// §6.1). Optional because the smoke tests and SwiftUI previews build the
@@ -73,13 +71,6 @@ struct CanvasView: View {
     /// Why the last white-picker click did nothing. The Màu panel says it too, but
     /// the tool is on the toolbar and that panel may be shut.
     @State private var whiteRefusal: String?
-    #if os(macOS)
-        /// The floating histogram's own state (docs/ADR-0024). Held here rather
-        /// than on ``LivePreviewController`` because it is chrome: the engine
-        /// hands out a texture, this view decides whether anyone reads it, and
-        /// the phone canvas simply never does.
-        @State private var histogram = HistogramController()
-    #endif
 
     var body: some View {
         GeometryReader { geometry in
@@ -161,7 +152,6 @@ struct CanvasView: View {
                         .padding(.bottom, 12)
                 }
             }
-            .overlay(alignment: .topTrailing) { histogramOverlay }
             // Clear of the face chips in the corner below.
             .overlay(alignment: .bottom) {
                 livePreviewWarning.padding(.bottom, afterPaneOverlay == nil ? 0 : 34)
@@ -169,6 +159,7 @@ struct CanvasView: View {
             .onAppear { adopt(size: content) }
             .onChange(of: content) { _, size in adopt(size: size) }
             .onChange(of: layout?.size) { _, _ in adopt(size: content) }
+            .onChange(of: layout, initial: true) { _, layout in mirror?.layout = layout }
             // The crop tool shows the whole photo, and what is left of it after.
             .onChange(of: isCropping) { _, _ in
                 if let layout { model.viewport.fit(imageSize: layout.size, in: content) }
@@ -298,7 +289,7 @@ struct CanvasView: View {
             // See `LivePreviewMetalView.version`.
             LivePreviewMetalView(
                 controller: live, version: live.version, imageFrame: frame, crop: layout,
-                onDidRender: histogramHook
+                onDidRender: mirror.map { mirror in { mirror.didRender($0) } }
             )
             .frame(width: size.width, height: size.height)
             .clipped()
@@ -330,46 +321,6 @@ struct CanvasView: View {
             .position(x: frame.midX, y: frame.midY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
-    }
-
-    // MARK: - The histogram (docs/ADR-0024)
-
-    /// Top-**trailing**, and 12 pt in from the corner.
-    ///
-    /// Two reasons, in order. Lightroom, Capture One and Camera Raw all put the
-    /// histogram top-right, so a working photographer's eye already goes there
-    /// — and `docs/design/RetouchPro.dc.html#1b` says nothing about a histogram,
-    /// so there is no house convention to follow instead. Second, in the Mac's
-    /// dual-pane comparison the right half of the canvas *is* the edited ("Sau")
-    /// pane, so the top-right corner is over the picture the plot describes
-    /// rather than over the untouched original — the same reasoning that puts
-    /// ``afterPaneOverlay`` at the bottom-left of the edited pane.
-    ///
-    /// Hidden while the canvas is showing the untouched original full-frame: the
-    /// plot is of the *edited* texture, and leaving it up over the "Trước" image
-    /// would be a caption describing a different picture.
-    @ViewBuilder private var histogramOverlay: some View {
-        #if os(macOS)
-            if showsHistogram, histogram.hasReading, model.activeShot != nil,
-                !model.beforeAfter.showsOriginalFullFrame
-            {
-                HistogramOverlayView(histogram: histogram.histogram)
-                    .padding(12)
-                    .transition(.opacity)
-            }
-        #endif
-    }
-
-    /// What the `MTKView` calls after each graph run. `nil` on iOS and on any
-    /// canvas that did not ask for a histogram, so the sample is never even
-    /// encoded there.
-    private var histogramHook: ((any MTLTexture) -> Void)? {
-        #if os(macOS)
-            guard showsHistogram else { return nil }
-            return { texture in histogram.sample(texture) }
-        #else
-            return nil
-        #endif
     }
 
     // MARK: - The mask brush (docs/PLAN.md §6.1, docs/ADR-0019)
@@ -500,7 +451,7 @@ struct CanvasView: View {
             switch strokeTarget {
             case .skin: live.extendSkinStroke(to: point)
             case .limit: live.extendManualMaskStroke(to: point)
-            case .smooth, .redness, .evenTone, .lighten, .darken: live.extendSkinPaint(to: point)
+            case .smooth, .redness, .evenTone, .lighten, .darken, .fuzz: live.extendSkinPaint(to: point)
             }
             liveStroke?.points.append(BrushPoint(location: point))
         case .ended:
@@ -904,7 +855,7 @@ struct CanvasView: View {
             // The previous shot's reading describes the previous shot. Dropped
             // before the new one is decoded, so the overlay disappears rather
             // than briefly plotting the wrong picture.
-            if showsHistogram {
+            if let histogram = mirror?.histogram {
                 histogram.reset()
                 if let context = model.live?.renderer.context {
                     histogram.prepare(context: context)
@@ -934,6 +885,7 @@ struct CanvasView: View {
     }
 
     private func adopt(size: CGSize) {
+        mirror?.paneSize = size
         guard let layout else { return }
         model.viewport.refitIfFollowingWindow(imageSize: layout.size, in: size)
         model.viewport.clampOffset(imageSize: layout.size, viewSize: size)
