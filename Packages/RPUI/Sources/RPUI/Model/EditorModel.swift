@@ -106,9 +106,23 @@ public final class EditorModel {
     public internal(set) var blemishMessage: String?
     /// Red rings over what "Mụn" healed, while its panel is open. Screen only.
     public var showsBlemishMarks = true
-    /// Result of the last copy or paste, for the filmstrip's status line.
-    /// Cleared by ``dismissSettingsMessage()``.
-    public internal(set) var lastSettingsMessage: String?
+    /// Result of the last copy, paste or sync, for the filmstrip's status line. It
+    /// goes by itself after ``settingsMessageLifetime``; one that reports a failure
+    /// stays until the next.
+    public internal(set) var lastSettingsMessage: String? {
+        didSet {
+            settingsMessageTimer?.cancel()
+            guard let message = lastSettingsMessage, !message.hasPrefix("Không ") else { return }
+            let lifetime = settingsMessageLifetime
+            settingsMessageTimer = Task { [weak self] in
+                try? await Task.sleep(for: lifetime)
+                guard !Task.isCancelled else { return }
+                self?.lastSettingsMessage = nil
+            }
+        }
+    }
+    @ObservationIgnored var settingsMessageLifetime: Duration = .seconds(6)
+    @ObservationIgnored private var settingsMessageTimer: Task<Void, Never>?
 
     /// True while an import is running, for a progress indicator and to keep the
     /// import controls from being tapped twice.

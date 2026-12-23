@@ -260,6 +260,23 @@ struct CopySettingsTests {
         #expect(model.activeEditState == edits)
     }
 
+    @Test("The status line goes by itself, unless it reports a failure")
+    func messageExpires() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        model.settingsMessageLifetime = .milliseconds(20)
+        model.lastSettingsMessage = "Đã đồng bộ 4 ảnh."
+        for _ in 0..<100 where model.lastSettingsMessage != nil {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.lastSettingsMessage == nil)
+
+        model.lastSettingsMessage = "Không ghi được 1 ảnh: A.ARW."
+        try await Task.sleep(for: .milliseconds(120))
+        #expect(model.lastSettingsMessage != nil)
+    }
+
     @Test("A photo whose edits cannot be read is reported and left untouched")
     func unreadableTargetIsReported() async throws {
         let temp = try TempProject()
