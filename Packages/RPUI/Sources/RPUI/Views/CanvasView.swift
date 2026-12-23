@@ -783,12 +783,16 @@ struct CanvasView: View {
             // `request.original` — the "before" side and the geometry source is
             // always the untouched file.
             let decoded = try await cache.image(for: request.original)
+            let raw = await model.live?.rawDeveloper(
+                for: request.originalURL, image: decoded, editState: model.activeEditState)
+            guard !Task.isCancelled else { return }
             original = decoded
             await model.live?.open(
                 decoded,
                 contentHash: shot.contentHash ?? shot.id.rawValue,
                 editState: model.activeEditState,
-                manualMaskStrokes: model.activeStrokes)
+                manualMaskStrokes: model.activeStrokes,
+                rawURL: request.originalURL, raw: raw)
         } catch {
             guard !Task.isCancelled else { return }
             original = nil

@@ -1,0 +1,271 @@
+import CoreGraphics
+import CoreImage
+import Foundation
+import Metal
+import RPCore
+
+/// The photo's own exposure and white balance as `CIRAWFilter` takes them
+/// (docs/ADR-0033).
+public struct RAWDevelopment: Hashable, Sendable {
+    /// −1…1, the "Phơi sáng" slider.
+    public var exposure: Double
+    /// −1…1, the "Nhiệt độ" slider.
+    public var temperature: Double
+    /// −1…1, the "Sắc độ" slider.
+    public var tint: Double
+
+    public init(exposure: Double = 0, temperature: Double = 0, tint: Double = 0) {
+        self.exposure = exposure
+        self.temperature = temperature
+        self.tint = tint
+    }
+
+    /// What `state` asks of the RAW file at `url`, or `nil` when the photo is not
+    /// RAW, has no correction, or was corrected before RAW development existed.
+    public init?(_ state: EditState, url: URL) {
+        guard RPEngineFeatureFlags.rawDevelopment, state.correctsInRAW, state.hasCorrection,
+            ExportRenderer.isRawExtension(url.pathExtension)
+        else { return nil }
+        let color = state[section: EditState.SectionKey.color]
+        self.init(
+            exposure: color.slider(ColorSliders.Key.exposure) / 100,
+            temperature: color.slider(ColorSliders.Key.wbTemperature) / 100,
+            tint: color.slider(ColorSliders.Key.wbTint) / 100)
+    }
+
+    /// `state` without what the development already did.
+    public static func remainder(of state: EditState) -> EditState {
+        var color = state[section: EditState.SectionKey.color]
+        for key in EditState.correctionParameters { color.setSlider(key, to: 0) }
+        var state = state
+        state[section: EditState.SectionKey.color] = color
+        return state
+    }
+}
+
+/// Develops one RAW file again and again with different ``RAWDevelopment``s.
+///
+/// The first development reads the mosaic (~0.2–0.3 s for 24 MP on an M1 Pro);
+/// later ones only change parameters (~2–9 ms), which is why the canvas keeps
+/// one alive. Thread-safe; one development at a time.
+public final class RAWDeveloper: @unchecked Sendable {
+    public enum Failure: Error { case cannotOpen(String), renderFailed }
+
+    /// How far a slider moves `neutralTemperature` (of the mired step it takes on
+    /// a JPEG) and `neutralTint`, fitted on five a6300 photos so that a grey ends
+    /// up within 12 % of where the same slider puts it on a JPEG.
+    static let temperatureScale = 0.8
+    static let tintUnits = 18.0
+
+    private let lock = NSLock()
+    private let context: MetalContext
+    private let ciContext: CIContext
+    private let filter: CIRAWFilter
+    private let asShotKelvin: Double
+    private let asShotTint: Double
+    public let url: URL
+    public let width: Int
+    public let height: Int
+
+    /// - Parameters:
+    ///   - size: the pixels ImageIO decodes the same file to, so faces, masks and
+    ///     spots measured on that picture fit this one.
+    ///   - keepsIntermediates: `true` when the same photo is developed repeatedly.
+    public init(
+        url: URL, size: CGSize, context: MetalContext, keepsIntermediates: Bool = false
+    ) throws {
+        guard let filter = CIRAWFilter(imageURL: url), size.width >= 1, size.height >= 1,
+            filter.nativeSize.width > 0
+        else { throw Failure.cannotOpen(url.lastPathComponent) }
+        self.context = context
+        self.filter = filter
+        self.url = url
+        width = Int(size.width)
+        height = Int(size.height)
+        asShotKelvin = Double(filter.neutralTemperature)
+        asShotTint = Double(filter.neutralTint)
+        ciContext = CIContext(
+            mtlCommandQueue: context.commandQueue,
+            options: [
+                .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
+                .workingFormat: CIFormat.RGBAh, .cacheIntermediates: keepsIntermediates,
+            ])
+        // The filter's own scaling is softer or harsher than ImageIO's, so it
+        // only takes whole halvings and the last step is a proper downsample.
+        let native = filter.nativeSize
+        let wanted = max(size.width, size.height) / max(native.width, native.height)
+        var scale = 1.0
+        while scale / 2 >= wanted { scale /= 2 }
+        filter.scaleFactor = Float(scale)
+    }
+
+    /// A developer that has already read the mosaic, so its next development
+    /// takes milliseconds. `nil` when the file cannot be developed.
+    public static func warmed(
+        url: URL, size: CGSize, context: MetalContext
+    ) async -> RAWDeveloper? {
+        await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard
+                    let made = try? RAWDeveloper(
+                        url: url, size: size, context: context, keepsIntermediates: true),
+                    (try? made.developed(RAWDevelopment())) != nil
+                else { return nil }
+                return made
+            }
+        }.value
+    }
+
+    /// An `rgba16Float` texture of sRGB code values, like the decoded picture's.
+    public func developed(_ settings: RAWDevelopment) throws -> any MTLTexture {
+        let texture = try SpikeTextureIO.makeTexture(
+            width: width, height: height, device: context.device, pixelFormat: .rgba16Float,
+            usage: [.shaderRead, .shaderWrite, .renderTarget])
+        try develop(settings, into: texture)
+        return texture
+    }
+
+    public func develop(_ settings: RAWDevelopment, into texture: any MTLTexture) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        filter.exposure = Float(settings.exposure * ColorMatch.exposureStops)
+        filter.neutralTemperature = Float(
+            Self.kelvin(slider: settings.temperature, asShot: asShotKelvin))
+        filter.neutralTint = Float(asShotTint + settings.tint * Self.tintUnits)
+        guard let output = filter.outputImage, output.extent.width > 0, output.extent.height > 0,
+            let commands = context.commandQueue.makeCommandBuffer()
+        else { throw Failure.renderFailed }
+
+        let extent = output.extent
+        // The picture ImageIO decodes stops at white too; the graph expects it.
+        var picture =
+            output
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .applyingFilter("CIColorClamp").clampedToExtent()
+        let across = CGFloat(width) / extent.width
+        let down = CGFloat(height) / extent.height
+        if min(across, down) < 0.99 {
+            picture = picture.transformed(
+                by: CGAffineTransform(scaleX: across, y: down), highQualityDownsample: true)
+        }
+        let destination = CIRenderDestination(mtlTexture: texture, commandBuffer: commands)
+        // Row 0 of the texture is the top of the photo.
+        destination.isFlipped = true
+        destination.colorSpace = SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace
+        destination.alphaMode = .none
+        _ = try ciContext.startTask(
+            toRender: picture, from: CGRect(x: 0, y: 0, width: width, height: height),
+            to: destination, at: .zero)
+        commands.commit()
+        commands.waitUntilCompleted()
+        if let error = commands.error { throw error }
+    }
+
+    /// The same step along the mired scale as the JPEG slider takes from its
+    /// 6500 K, taken from the camera's own reading.
+    static func kelvin(slider amount: Double, asShot: Double) -> Double {
+        let neutral = WhiteBalance.defaultNeutralKelvin
+        let declared = WhiteBalance.declaredKelvin(amount: amount, neutralKelvin: neutral)
+        let step = (WhiteBalance.mired(declared) - WhiteBalance.mired(neutral)) * temperatureScale
+        return 1_000_000 / min(500, max(20, WhiteBalance.mired(asShot) + step))
+    }
+}
+
+/// How one RAW photo's colours answer to the sliders. ``ColorMatch`` solves with
+/// the arithmetic used on a JPEG; a development also bends the colour through the
+/// camera's profile and tone curve, so on RAW that answer is only a first guess.
+public final class RAWColorResponse {
+    private let developer: RAWDeveloper
+    private let queue: any MTLCommandQueue
+    private let asShot: [SIMD3<Double>]
+
+    public init(url: URL, imageSize: CGSize, context: MetalContext) throws {
+        let factor = min(1, 512 / max(imageSize.width, imageSize.height, 1))
+        developer = try RAWDeveloper(
+            url: url,
+            size: CGSize(
+                width: (imageSize.width * factor).rounded(),
+                height: (imageSize.height * factor).rounded()),
+            context: context, keepsIntermediates: true)
+        queue = context.commandQueue
+        asShot = try Self.linear(developer.developed(RAWDevelopment()), queue: queue)
+    }
+
+    /// What `color` of the untouched photo becomes, judged by the pixels that
+    /// have about that colour. `nil` when the photo has too few of them.
+    ///
+    /// - Parameter anyBrightness: `color` only means a hue and saturation (the
+    ///   neutral a ``ColorMeasurement`` finds): the midtones of that hue answer.
+    public func color(
+        _ color: SIMD3<Double>, under settings: RAWDevelopment, anyBrightness: Bool
+    ) throws -> SIMD3<Double>? {
+        let result = try Self.linear(developer.developed(settings), queue: queue)
+        for width in [0.06, 0.15, 0.35] {
+            var gain = SIMD3<Double>()
+            var weight = 0.0
+            var used = 0
+            for index in asShot.indices {
+                let before = asShot[index]
+                let after = result[index]
+                guard before.min() > 0.002, before.max() < 0.95, after.min() > 0.0005,
+                    after.max() < 0.98
+                else { continue }
+                var off = SIMD3(
+                    log(before.x / color.x), log(before.y / color.y), log(before.z / color.z))
+                if anyBrightness {
+                    guard before.y > 0.05, before.y < 0.5 else { continue }
+                    off -= off.sum() / 3
+                }
+                let distance = (off * off).sum() / (width * width)
+                guard distance < 4 else { continue }
+                let w = exp(-distance / 2)
+                gain += after / before * w
+                weight += w
+                used += 1
+            }
+            if used >= 40 { return color * gain / weight }
+        }
+        return nil
+    }
+
+    /// `guess` corrected until the development really carries `source` to
+    /// `target`. Returns `guess` when the photo cannot tell.
+    public func refined(
+        _ guess: LightCorrection, from source: SIMD3<Double>, to target: SIMD3<Double>,
+        matchesBrightness: Bool
+    ) throws -> LightCorrection {
+        var answer = guess
+        for _ in 0..<5 {
+            let settings = RAWDevelopment(
+                exposure: (answer.exposure ?? 0) / 100, temperature: answer.temperature / 100,
+                tint: answer.tint / 100)
+            guard let reached = try color(
+                source, under: settings, anyBrightness: !matchesBrightness)
+            else { break }
+            let predicted = ColorMatch.apply(
+                temperature: answer.temperature, tint: answer.tint, exposure: answer.exposure ?? 0,
+                to: source)
+            guard
+                let next = ColorMatch.correction(
+                    from: source * reached / predicted, to: target,
+                    matchesBrightness: matchesBrightness)
+            else { break }
+            if next == answer { break }
+            answer = next
+        }
+        return answer
+    }
+
+    private static func linear(
+        _ texture: any MTLTexture, queue: any MTLCommandQueue
+    ) throws -> [SIMD3<Double>] {
+        let pixels = try SpikeTextureIO.floatPixels(of: texture, queue: queue)
+        func decode(_ value: Float) -> Double {
+            let v = Double(value)
+            return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+        }
+        return stride(from: 0, to: pixels.count, by: 4).map {
+            SIMD3(decode(pixels[$0]), decode(pixels[$0 + 1]), decode(pixels[$0 + 2]))
+        }
+    }
+}

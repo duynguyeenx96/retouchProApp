@@ -28,6 +28,13 @@ public enum ColorAnchor: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// A colour of the untouched photo and what it should become.
+private struct LightGoal: Sendable {
+    var from: SIMD3<Double>
+    var to: SIMD3<Double>
+    var matchesBrightness = false
+}
+
 public struct LightProgress: Hashable, Sendable {
     public var done = 0
     public var total: Int
@@ -83,7 +90,7 @@ extension EditorModel {
         await applyLight(
             to: lightTargetIDs, label: "Cân bằng trắng", verb: "Đã cân bằng trắng", usesSkin: false
         ) { measured in
-            measured.neutral.flatMap(ColorMatch.neutralising)
+            measured.neutral.map { LightGoal(from: $0, to: SIMD3(1, 1, 1)) }
         }
     }
 
@@ -122,16 +129,14 @@ extension EditorModel {
                 : "Ảnh mẫu không có vùng nào để đo màu."
             return
         }
-        let sliders = ColorSliders(state)
-        let goal = ColorMatch.apply(
-            temperature: sliders.wbTemperature, tint: sliders.wbTint,
-            exposure: anchor == .skin ? sliders.exposure : 0, to: raw)
+        let goal = await shownColor(
+            raw, of: reference, state: state, withExposure: anchor == .skin)
 
         await applyLight(
             to: targets, label: "Khớp màu", verb: "Đã khớp màu", usesSkin: anchor == .skin
         ) { measured in
-            (anchor == .skin ? measured.skin : measured.neutral).flatMap {
-                ColorMatch.correction(from: $0, to: goal, matchesBrightness: anchor == .skin)
+            (anchor == .skin ? measured.skin : measured.neutral).map {
+                LightGoal(from: $0, to: goal, matchesBrightness: anchor == .skin)
             }
         }
     }
@@ -140,14 +145,21 @@ extension EditorModel {
     /// original) becomes neutral. Returns `false` when the spot is no use.
     @discardableResult
     public func pickWhite(at point: CGPoint, in image: CGImage) async -> Bool {
-        guard activeShot != nil, !isPastingSettings else { return false }
+        guard let shot = activeShot, !isPastingSettings else { return false }
+        isPastingSettings = true
+        defer { isPastingSettings = false }
         guard let color = ColorMeasurement.spot(in: image, at: point),
-            let correction = ColorMatch.neutralising(color)
+            let correction = await correction(
+                for: LightGoal(from: color, to: SIMD3(1, 1, 1)), on: shot)
         else {
             lightMessage = "Chỗ này cháy sáng hoặc quá tối nên không đo được, hãy chọn chỗ khác."
             return false
         }
+        // Another photo may have been opened while the RAW was read.
+        guard activeShot?.id == shot.id else { return false }
         replaceActiveEditState(correction.applied(to: activeEditState))
+        markRAWCorrection(replacing: true)
+        live?.update(editState: activeEditState)
         await commitEditState()
         lightMessage =
             correction.isLimited
@@ -162,7 +174,7 @@ extension EditorModel {
     /// leaves the project exactly as it was.
     private func applyLight(
         to targets: [ShotID], label: String, verb: String, usesSkin: Bool,
-        _ solve: @escaping @Sendable (ColorMeasurement) -> LightCorrection?
+        _ goal: @escaping @Sendable (ColorMeasurement) -> LightGoal?
     ) async {
         guard !targets.isEmpty, !isPastingSettings else { return }
         isPastingSettings = true
@@ -182,7 +194,9 @@ extension EditorModel {
                 return
             }
             if let shot = project.shot(id: id) {
-                if let measured = await measureLight(of: shot), let answer = solve(measured) {
+                if let measured = await measureLight(of: shot), let wanted = goal(measured),
+                    let answer = await correction(for: wanted, on: shot)
+                {
                     corrections[id] = answer
                     if answer.isLimited || (!usesSkin && measured.neutralTrust < 0.5) { unsure += 1 }
                 } else {
@@ -215,6 +229,53 @@ extension EditorModel {
         let done =
             result.written == 0 ? "Không có ảnh nào thay đổi." : "\(verb) \(result.written) ảnh."
         return [result.failureMessage, done].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// The slider values that reach `goal` on this photo: worked out for a JPEG,
+    /// checked against the development itself for a RAW.
+    private func correction(for goal: LightGoal, on shot: Shot) async -> LightCorrection? {
+        guard
+            let guess = ColorMatch.correction(
+                from: goal.from, to: goal.to, matchesBrightness: goal.matchesBrightness)
+        else { return nil }
+        guard isRAWDeveloped(shot.id), let context = MetalContext.shared else { return guess }
+        let url = originalURL(for: shot)
+        return await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard let size = ImageDecoder.pixelSize(ofImageAt: url),
+                    let response = try? RAWColorResponse(url: url, imageSize: size, context: context)
+                else { return guess }
+                return
+                    (try? response.refined(
+                        guess, from: goal.from, to: goal.to,
+                        matchesBrightness: goal.matchesBrightness)) ?? guess
+            }
+        }.value
+    }
+
+    /// What `color` of the untouched reference looks like with the reference's
+    /// own three sliders.
+    private func shownColor(
+        _ color: SIMD3<Double>, of shot: Shot, state: EditState, withExposure: Bool
+    ) async -> SIMD3<Double> {
+        let sliders = ColorSliders(state)
+        let predicted = ColorMatch.apply(
+            temperature: sliders.wbTemperature, tint: sliders.wbTint,
+            exposure: withExposure ? sliders.exposure : 0, to: color)
+        let url = originalURL(for: shot)
+        guard var settings = RAWDevelopment(state, url: url), let context = MetalContext.shared
+        else { return predicted }
+        if !withExposure { settings.exposure = 0 }
+        let wanted = settings
+        return await Task.detached(priority: .userInitiated) {
+            autoreleasepool {
+                guard let size = ImageDecoder.pixelSize(ofImageAt: url),
+                    let response = try? RAWColorResponse(url: url, imageSize: size, context: context)
+                else { return predicted }
+                return (try? response.color(color, under: wanted, anyBrightness: !withExposure))
+                    ?? predicted
+            }
+        }.value
     }
 
     /// Decodes and analyses at the canvas's own size, so a photo already looked

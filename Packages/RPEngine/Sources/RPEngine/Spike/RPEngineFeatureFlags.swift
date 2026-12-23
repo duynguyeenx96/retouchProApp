@@ -121,6 +121,14 @@ public enum RPEngineFeatureFlags {
         set { setValue("manualMask", newValue) }
     }
 
+    /// A RAW photo's own exposure and white balance go into its development
+    /// (``RAWDeveloper``, docs/ADR-0033) instead of onto the developed picture.
+    /// Measured on macOS only (`Research/spikes/S4-ciraw`), so iOS leaves it off.
+    public static var rawDevelopment: Bool {
+        get { value("rawDevelopment") }
+        set { setValue("rawDevelopment", newValue) }
+    }
+
     /// Phase 5 M1: "Tẩy vết" spot healing (``BlemishHealRenderNode``,
     /// docs/ADR-0028).
     ///

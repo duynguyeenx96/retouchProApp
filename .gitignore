@@ -65,6 +65,8 @@ __pycache__/
 # RAW camera source photos (a6300) — large, regenerable from the shoot, not
 # needed to build or test the app.
 Research/data/*.ARW
+# Portraits for the blemish detector: other people's faces.
+Research/data/acne/
 
 # Converted CoreML models — not pushed to the public repo. This includes the
 # three .mlpackages ADR-0015 wires as Sources build inputs for the app itself

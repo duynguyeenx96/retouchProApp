@@ -113,6 +113,10 @@ public final class LivePreviewRenderer: @unchecked Sendable {
     private let lock = NSLock()
     private var source: (any MTLTexture)?
     private var output: (any MTLTexture)?
+    private var raw: RAWDeveloper?
+    /// The open RAW photo developed with ``developedWith``.
+    private var developed: (any MTLTexture)?
+    private var developedWith: RAWDevelopment?
     /// Last report, so a HUD or a test can read what actually ran.
     private var lastReport = RenderReport()
     /// Bumped whenever ``render(_:)`` produces new pixels in ``output``.
@@ -184,6 +188,7 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         source = texture
+        setRAWLocked(nil)
         output = nil
         lastReport = RenderReport()
         outputGeneration = 0
@@ -194,6 +199,7 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         source = nil
+        setRAWLocked(nil)
         output = nil
         graph.releaseIntermediates()
     }
@@ -207,6 +213,21 @@ public final class LivePreviewRenderer: @unchecked Sendable {
     }
 
     public var hasSource: Bool { sourceSize != nil }
+
+    /// The open photo's RAW file, for its own exposure and white balance
+    /// (docs/ADR-0033). Without it those are multiplied onto the source. Set it
+    /// after ``setSource(_:)``, which drops the previous photo's.
+    public func setRAW(_ developer: RAWDeveloper?) {
+        lock.lock()
+        defer { lock.unlock() }
+        setRAWLocked(developer)
+    }
+
+    private func setRAWLocked(_ developer: RAWDeveloper?) {
+        raw = developer
+        developed = nil
+        developedWith = nil
+    }
 
     /// What the last ``render(_:)`` did.
     public var report: RenderReport {
@@ -239,11 +260,30 @@ public final class LivePreviewRenderer: @unchecked Sendable {
                 usage: [.shaderRead, .shaderWrite, .renderTarget])
             output = destination
         }
+        let raw = self.raw
+        var texture = developed
+        var texturedWith = developedWith
         lock.unlock()
 
-        let report = try graph.render(source: source, destination: destination, request: request)
+        var request = request
+        var input = source
+        if let raw, let settings = RAWDevelopment(request.editState, url: raw.url) {
+            if let texture, texturedWith != settings {
+                try raw.develop(settings, into: texture)
+            } else if texture == nil {
+                texture = try raw.developed(settings)
+            }
+            texturedWith = settings
+            input = texture ?? source
+            request.editState = RAWDevelopment.remainder(of: request.editState)
+        }
+        let report = try graph.render(source: input, destination: destination, request: request)
 
         lock.lock()
+        if self.raw === raw {
+            developed = texture
+            developedWith = texturedWith
+        }
         lastReport = report
         outputGeneration &+= 1
         lock.unlock()

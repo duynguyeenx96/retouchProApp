@@ -56,6 +56,10 @@ enum AppEngineSetup {
         if !disabled.contains("color") {
             RPEngineFeatureFlags.enableColorRenderGraph()
             enabled.append("color")
+            // Only the Mac has been measured (Research/spikes/S4-ciraw).
+            #if os(macOS)
+                RPEngineFeatureFlags.rawDevelopment = true
+            #endif
         }
         if !disabled.contains("skin") {
             RPEngineFeatureFlags.enableSkinRenderGraph()

@@ -17,6 +17,9 @@ public struct CopiedSettings: Hashable, Sendable {
     /// out of the enabled condition, and to name the source in the UI.
     public let sourceShotID: ShotID
     public let sourceFileName: String
+    /// ``RPCore/EditState/correctsInRAW`` of a RAW source; `nil` for a JPEG or
+    /// one without a correction.
+    public var correctsInRAW: Bool?
 
     /// True when the source photo had no edits at all. Pasting it is still a
     /// real action: it **resets** the targets, exactly as applying an empty
@@ -128,10 +131,11 @@ extension EditorModel {
             state = await Task.detached { (try? store.loadEditState(for: shotID)) ?? EditState() }
                 .value
         }
-        let copied = CopiedSettings(
+        var copied = CopiedSettings(
             preset: Preset(name: shot.originalFileName, from: state),
             sourceShotID: shotID,
             sourceFileName: shot.originalFileName)
+        if isRAWDeveloped(shotID), state.hasCorrection { copied.correctsInRAW = state.correctsInRAW }
         copiedSettings = copied
         lastSettingsMessage =
             copied.isEmpty
@@ -235,7 +239,10 @@ extension EditorModel {
         defer { isPastingSettings = false }
 
         let preset = clipboard.preset
-        return await changeEdits(of: targets, label: "Dán thiết lập") { _, state in
+        let rawSource = keepingCorrection ? nil : clipboard.correctsInRAW
+        return await changeEdits(
+            of: targets, label: "Dán thiết lập", rawSource: rawSource
+        ) { _, state in
             let pasted = state.applying(preset, mode: .replace)
             return keepingCorrection ? pasted.withCorrection(of: state) : pasted
         }

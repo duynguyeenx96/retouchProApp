@@ -58,10 +58,21 @@ extension EditorModel {
     /// through memory so the canvas repaints, the rest through their files.
     /// Changing more than one photo makes one ``BatchEditRecord`` named `label`;
     /// `also` is a change already written that belongs to the same action.
+    /// `rawSource` is how the RAW photo the values were copied from applies them:
+    /// a copy has to look like it (docs/ADR-0033).
     func changeEdits(
         of targets: [ShotID], label: String, also: [ShotID: EditChange] = [:],
-        _ change: @escaping @Sendable (ShotID, EditState) -> EditState
+        rawSource: Bool? = nil,
+        _ edit: @escaping @Sendable (ShotID, EditState) -> EditState
     ) async -> BatchEditResult {
+        let rawIDs = Set(targets.filter(isRAWDeveloped))
+        let change: @Sendable (ShotID, EditState) -> EditState = { id, state in
+            let edited = edit(id, state)
+            guard rawIDs.contains(id) else { return edited }
+            var marked = edited.markingRAWCorrection(after: state, replacing: true)
+            if let rawSource, marked.hasCorrection { marked.correctsInRAW = rawSource }
+            return marked
+        }
         // The open photo may carry an uncommitted drag; write it before anything
         // reads `edits/` underneath us.
         await commitEditState()

@@ -249,6 +249,10 @@ struct LivePreviewRendererTests {
     @Test("Switching shots replaces the source and its output")
     func switchingShotsReplacesTheSource() throws {
         guard let context = SpikeS3Support.context else { return }
+        // The graph takes the groups that are on when it is built, and refuses to
+        // run one that another suite has switched off since.
+        let flags = RPEngineTestFlags.enter {}
+        defer { flags.leave {} }
         let renderer = try LivePreviewRenderer(context: context)
         try renderer.setSource(Self.sourceImage())
         #expect(renderer.sourceSize == CGSize(width: Self.width, height: Self.height))

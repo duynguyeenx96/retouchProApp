@@ -257,9 +257,14 @@ public final class LivePreviewController {
     /// - Parameter manualMaskStrokes: the shot's stored brush strokes
     ///   (`EditorModel.activeStrokes`), replayed onto the new session at the
     ///   preview's size — reopening a shot shows exactly the mask it was left with.
+    ///
+    /// - Parameter rawURL: the photo's file when it is RAW.
+    /// - Parameter raw: that file already warmed up (``rawDeveloper(for:image:editState:)``).
+    ///   Without it one is prepared in the background.
     public func open(
         _ image: PreviewImage, contentHash: String, editState: EditState,
-        manualMaskStrokes: [ManualMaskStroke] = []
+        manualMaskStrokes: [ManualMaskStroke] = [],
+        rawURL: URL? = nil, raw: RAWDeveloper? = nil
     ) async {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
         self.editState = editState.withoutCrop
@@ -287,6 +292,7 @@ public final class LivePreviewController {
             try renderer.setSource(image.cgImage)
             sourceSize = image.pixelSize
             openContentHash = contentHash
+            renderer.setRAW(raw)
         } catch {
             failureMessage = String(describing: error)
             openContentHash = nil
@@ -298,6 +304,9 @@ public final class LivePreviewController {
         // than after a 36 ms Core ML pass the brush does not depend on.
         prepareManualMask(for: image)
         invalidate()
+        if raw == nil, let rawURL {
+            Task { await prepareRAW(rawURL, size: image.pixelSize, contentHash: contentHash) }
+        }
 
         let kinds = RenderMaskRequirements.forEnabledGroups()
         do {
@@ -323,6 +332,34 @@ public final class LivePreviewController {
         }
 
         await prepareShotMasks(for: image, contentHash: contentHash)
+    }
+
+    /// The developer a photo needs **before** it is shown: its exposure or white
+    /// balance is made in the RAW, and showing it without would flash other
+    /// colours. `nil` for every other photo.
+    public func rawDeveloper(
+        for url: URL, image: PreviewImage, editState: EditState
+    ) async -> RAWDeveloper? {
+        guard RAWDevelopment(editState, url: url) != nil else { return nil }
+        return await RAWDeveloper.warmed(
+            url: url, size: image.pixelSize, context: renderer.context)
+    }
+
+    /// Reads the open RAW photo ahead of the first exposure or white balance
+    /// drag. Waits a moment first, so leafing through photos reads none.
+    private func prepareRAW(_ url: URL, size: CGSize, contentHash: String) async {
+        guard RPEngineFeatureFlags.rawDevelopment, ExportRenderer.isRawExtension(url.pathExtension)
+        else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        guard openContentHash == contentHash, sourceSize == size else { return }
+        let made = await RAWDeveloper.warmed(url: url, size: size, context: renderer.context)
+        guard openContentHash == contentHash, sourceSize == size else { return }
+        guard let made else {
+            Self.log.error("RAW development unavailable for \(contentHash, privacy: .public)")
+            return
+        }
+        renderer.setRAW(made)
+        if RAWDevelopment(editState, url: url) != nil { invalidate() }
     }
 
     /// Drops the shot's textures. Call when the editor closes.

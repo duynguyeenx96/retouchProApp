@@ -300,7 +300,24 @@ public final class EditorModel {
     /// mid-drag loses the drag, which is the same guarantee every editor gives.
     public func setSlider(_ name: String, in section: String, to value: Double) {
         activeEditState.setSlider(name, in: section, to: value)
+        if section == EditState.SectionKey.color, EditState.correctionParameters.contains(name) {
+            markRAWCorrection()
+        }
         live?.update(editState: activeEditState)
+    }
+
+    /// The photo's exposure and white balance can go into its RAW development.
+    func isRAWDeveloped(_ id: ShotID) -> Bool {
+        guard RPEngineFeatureFlags.rawDevelopment, let shot = project.shot(id: id) else { return false }
+        return ExportRenderer.isRawExtension(originalURL(for: shot).pathExtension)
+    }
+
+    /// Decides how the open photo's correction is applied, against what it held
+    /// when the edit began (docs/ADR-0033).
+    func markRAWCorrection(replacing: Bool = false) {
+        guard let id = activeShot?.id, isRAWDeveloped(id) else { return }
+        activeEditState = activeEditState.markingRAWCorrection(
+            after: lastSavedEditState ?? EditState(), replacing: replacing)
     }
 
     /// The open photo's own curve; the straight line when it has none.
@@ -341,6 +358,7 @@ public final class EditorModel {
     /// Sets every slider of one **namespace** back to 0 (i.e. removes them).
     public func resetSection(_ section: String) {
         activeEditState[section: section] = EditSection()
+        markRAWCorrection()
         live?.update(editState: activeEditState)
         Task { await commitEditState() }
     }
@@ -368,6 +386,7 @@ public final class EditorModel {
             for channel in section.curves { values.setToneCurve(nil, channel) }
             activeEditState[section: section.storageKey] = values
         }
+        markRAWCorrection()
         live?.update(editState: activeEditState)
         Task { await commitEditState() }
     }
@@ -377,6 +396,7 @@ public final class EditorModel {
     /// silently retarget the sliders onto a different face.
     public func resetAllSliders() {
         activeEditState.sections = [:]
+        markRAWCorrection()
         live?.update(editState: activeEditState)
         Task { await commitEditState() }
     }
@@ -614,6 +634,7 @@ public final class EditorModel {
             colour[section: name] = state[section: name]
         }
         colour.crop = state.crop
+        colour.correctsInRAW = state.correctsInRAW
         return colour.isDefault ? nil : colour
     }
 

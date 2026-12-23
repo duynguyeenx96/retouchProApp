@@ -273,9 +273,21 @@ public final class ExportRenderer: @unchecked Sendable {
 
         // ---- upload ----
         let uploadStart = DispatchTime.now().uptimeNanoseconds
-        let source = try ExportImageBuilder.makeTexture(
-            from: decoded.cgImage, space: RenderQuality.export.pixelSpace,
-            device: context.device, queue: context.commandQueue)
+        var editState = job.editState
+        let source: any MTLTexture
+        if let settings = RAWDevelopment(editState, url: job.sourceURL) {
+            // No fallback on failure: the file would come out in other colours
+            // than the canvas showed.
+            source = try RAWDeveloper(
+                url: job.sourceURL, size: decoded.pixelSize, context: context
+            ).developed(settings)
+            editState = RAWDevelopment.remainder(of: editState)
+            notes.append("exposure and white balance developed from the RAW (docs/ADR-0033)")
+        } else {
+            source = try ExportImageBuilder.makeTexture(
+                from: decoded.cgImage, space: RenderQuality.export.pixelSpace,
+                device: context.device, queue: context.commandQueue)
+        }
         timings.upload = Self.milliseconds(since: uploadStart)
         stages.append(.upload)
 
@@ -287,7 +299,7 @@ public final class ExportRenderer: @unchecked Sendable {
             ? renderedSize.width / job.faceReferenceSize.width : 1
         let faces = job.faces.map { $0.scaled(by: scale) }
         var request = RenderRequest(
-            editState: job.editState, allFaces: faces, quality: .export)
+            editState: editState, allFaces: faces, quality: .export)
         // The canvas's whole-frame masks, mapped from the preview they were
         // built on onto this render, then gated by the same flag/document
         // checks `LivePreviewController.renderRequest` applies.
@@ -546,7 +558,7 @@ public final class ExportRenderer: @unchecked Sendable {
         "arw", "dng", "cr2", "cr3", "nef", "raf", "orf", "rw2", "srw", "pef",
     ]
 
-    static func isRawExtension(_ pathExtension: String) -> Bool {
+    public static func isRawExtension(_ pathExtension: String) -> Bool {
         rawExtensions.contains(pathExtension.lowercased())
     }
 

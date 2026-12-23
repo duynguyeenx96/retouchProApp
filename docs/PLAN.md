@@ -1017,6 +1017,12 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Nhập `.xmp` đọc được các mục trên. Nhiệt độ màu tuyệt đối trong preset không nhập nữa. Preset nhập từ trước cần nhập lại.
 - Chưa có: chỉnh méo ống kính, khử noise, vignette, grain, đường cong tham số, camera calibration.
 
+**Cập nhật (2026-12-23) — tráng RAW (ADR-0033)**
+
+- Trên Mac, Phơi sáng / Nhiệt độ / Sắc độ của ảnh RAW chạy thẳng trong lúc tráng RAW; canvas, thumbnail và file xuất dùng chung.
+- Ảnh RAW đã chỉnh từ trước giữ nguyên màu. Tự động, Khớp màu và chấm điểm trắng được dò lại trên ảnh tráng thật.
+- Chưa có: iPhone (chưa đo), hiện số Kelvin thật.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới
