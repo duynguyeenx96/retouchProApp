@@ -12,6 +12,8 @@ import RPCore
 public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     /// "Khử noise" (docs/ADR-0037), before anything can amplify it.
     case noise = 50
+    /// Coloured edges and dark corners (docs/ADR-0043).
+    case lens = 60
     case color = 100
     /// The preset layer, graded on top of the corrected photo (docs/ADR-0030).
     case look = 110
@@ -141,6 +143,9 @@ public struct RenderRequest: Sendable {
     /// What the photo is cropped to, for the vignette. The document's own crop
     /// unless the caller strips that from the document (the canvas does).
     public var crop: PhotoCrop
+    /// What the photo's file says about its lens. Used only when the document
+    /// asks for it (``RPCore/LensSettings/usesProfile``).
+    public var lensProfile: LensProfile?
     /// Changes whenever the source's pixels do. `nil`: unknown, keep nothing
     /// worked out from them.
     var sourceVersion: Int?
@@ -339,6 +344,7 @@ public final class RenderGraph: @unchecked Sendable {
         var nodes: [any RenderNode] = []
         if RPEngineFeatureFlags.colorSliders {
             nodes.append(try NoiseRenderNode(context: context))
+            nodes.append(try LensRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context, layer: .look))
             nodes.append(try DetailRenderNode(context: context))

@@ -53,7 +53,10 @@ struct GroupSliderList: View {
     /// ``GroupAvailability/togglesEnabled(section:)`` so they can be tested
     /// without building a view, the same as ``blockedReason``.
     private var togglesEnabled: Bool {
-        GroupAvailability.togglesEnabled(section: section)
+        guard GroupAvailability.togglesEnabled(section: section) else { return false }
+        // One switched on by a paste can be switched off without a profile.
+        return section.key != EditState.SectionKey.lens || model.live?.lensProfile != nil
+            || model.isToggleOn(LensSettings.Key.profile, in: section.storageKey)
     }
 
     var body: some View {
@@ -78,17 +81,11 @@ struct GroupSliderList: View {
                         onChange: { _ in })
                 }
                 .opacity(RPTheme.lockedOpacity)
+            } else if section.isTool {
+                ColorMatchControls(model: model).padding(.top, 8)
+                LightStatus(model: model).padding(.top, 12)
             } else {
-                if section.key == EditState.SectionKey.color {
-                    ColorGroupList(model: model, section: section, chrome: chrome) {
-                        parameter, style in
-                        row(
-                            parameter, label: style.label, colours: style.colours,
-                            unit: style.unit)
-                    }
-                } else {
-                    ForEach(section.parameters) { row($0) }
-                }
+                // Before the sliders: a switch does the bulk of the work.
                 ForEach(section.toggles) { toggle in
                     RPToggleRow(
                         label: toggle.label,
@@ -102,6 +99,19 @@ struct GroupSliderList: View {
                             // One tap, one write — see `EditorModel.setToggle`.
                             model.setToggle(toggle.key, in: section.storageKey, to: isOn)
                         })
+                }
+                if section.key == EditState.SectionKey.lens {
+                    LensProfileStatus(model: model)
+                }
+                if section.key == EditState.SectionKey.color {
+                    ColorGroupList(model: model, section: section, chrome: chrome) {
+                        parameter, style in
+                        row(
+                            parameter, label: style.label, colours: style.colours,
+                            unit: style.unit)
+                    }
+                } else {
+                    ForEach(section.parameters) { row($0) }
                 }
             }
         }
@@ -154,7 +164,7 @@ struct GroupSliderList: View {
     }
 }
 
-/// The **top level** of ``RailLayout`` — eight tool buttons plus the pinned Màu
+/// The **top level** of ``RailLayout`` — ten tool buttons plus the pinned Màu
 /// chip — drawn as the phone's bottom row (screen 3a) or the Mac's far-right
 /// rail (screen 3f). The sub-features of a parent ("Mặt", "Cơ thể") are not
 /// here: they are one level in, in ``RailChildStrip``.
@@ -174,7 +184,7 @@ struct GroupSliderList: View {
 /// * **A parent's tap opens its first working child** and the panel then shows
 ///   the strip, so the second level is never a dead end.
 ///
-/// Nine items still do not fit a phone's width comfortably, so the row keeps its
+/// Eleven items still do not fit a phone's width comfortably, so the row keeps its
 /// horizontal scroll and fixed item width.
 ///
 /// **Màu is pinned outside that scroll view**, at the leading edge behind a
@@ -182,7 +192,7 @@ struct GroupSliderList: View {
 /// six-group tab row with it orphaned the eighteen working Color sliders. SPEC
 /// (§"macOS panel (3f) structural note") asks for it back as an always-visible
 /// top-level tab alongside the rail, which is what `RailLayout.colorItem` is —
-/// same icon, label and selected treatment as the eight, just not scrollable.
+/// same icon, label and selected treatment as the others, just not scrollable.
 /// Leading because colour is the user's first step.
 struct GroupTabRow: View {
     @Bindable var chrome: EditorChrome

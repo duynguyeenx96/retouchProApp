@@ -109,6 +109,7 @@ extension EditState {
                 range: Slider.range(for: key, in: SectionKey.color))
         }
         result.removeLook()
+        result[section: SectionKey.lens] = EditSection()
         result[section: SectionKey.color] = colour
         return result
     }

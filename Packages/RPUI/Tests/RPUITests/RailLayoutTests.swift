@@ -44,11 +44,11 @@ import RPEngine
 @Suite("Tool rail structure")
 struct RailLayoutTests {
 
-    /// The eight scrolling top-level entries. Màu is not here — it is pinned
+    /// The ten scrolling top-level entries. Màu is not here — it is pinned
     /// outside the scroll view, at the leading end (see
     /// ``colorItemIsPinnedAndSeparate``).
     private static let expectedTopLevel = [
-        "Mặt", "Da", "Preset", "Trang điểm", "Cơ thể", "Tóc", "Khoá nền",
+        "Khớp màu", "Ống kính", "Mặt", "Da", "Preset", "Trang điểm", "Cơ thể", "Tóc", "Khoá nền",
         "Cọ mask",
     ]
 
@@ -89,7 +89,7 @@ struct RailLayoutTests {
     /// `RPEngineFeatureFlags.headSliders` off.
     private static let activeLabels: Set<String> = [
         "Hình dáng mặt", "Mịn da", "Kiềm dầu", "Mắt", "Răng", "Đầu", "Tạo khối",
-        "Sửa da", "Mụn",
+        "Sửa da", "Mụn", "Khớp màu", "Ống kính",
     ]
 
     /// The one item that opens a **screen** instead of a slider group: "Mẫu"
@@ -123,11 +123,11 @@ struct RailLayoutTests {
         }
     }
 
-    @Test("Eight top-level entries, Mặt first and Cọ mask last")
+    @Test("Ten top-level entries: the whole photo, then the person, Cọ mask last")
     func topLevelOrder() {
-        #expect(RailLayout.items.count == 8)
+        #expect(RailLayout.items.count == 10)
         #expect(RailLayout.items.map(\.label) == Self.expectedTopLevel)
-        #expect(RailLayout.items.first?.label == "Mặt")
+        #expect(RailLayout.items.first?.label == "Khớp màu")
         #expect(RailLayout.items.last?.label == "Cọ mask")
     }
 
@@ -148,7 +148,7 @@ struct RailLayoutTests {
             // …and exactly one level deep.
             #expect(parent.children?.allSatisfy { !$0.isParent } == true)
         }
-        #expect(RailLayout.items.filter { !$0.isParent }.count == 5)
+        #expect(RailLayout.items.filter { !$0.isParent }.count == 7)
         #expect(!RailLayout.colorItem.isParent)
 
         // The correction itself, stated as a claim: the skin panels hang off
@@ -183,18 +183,20 @@ struct RailLayoutTests {
     /// "Mẫu" now called "Preset" (2026-09-22, a user could not tell an
     /// icon-only rail apart), and labels the canvas never had — the "Da" group
     /// header, "Khoá nền" and "Cọ mask".
-    @Test("The tree is the canvas's membership, minus two, plus three, with two renamed")
+    @Test("The tree is the canvas's membership, minus two, plus five, with two renamed")
     func membershipAgainstTheCanvas() {
         #expect(
             Set(Self.everyLabel)
                 == Set(Self.canvasLabels)
                 .subtracting(["Xoá vật thể", "Bọng mắt", "Mẫu", "Tự động"])
-                .union(["Hình dáng mặt", "Da", "Khoá nền", "Cọ mask", "Preset"]))
+                .union([
+                    "Hình dáng mặt", "Da", "Khoá nền", "Cọ mask", "Preset", "Khớp màu", "Ống kính",
+                ]))
         #expect(
             Set(RailLayout.leafItems.map(\.id)) == [
                 "face", "smooth", "shine", "eyes", "teeth", "head", "contour", "plump",
                 "acne", "templates", "makeup", "slim", "firm", "skinFix", "hair",
-                "backgroundLock", "manualMask", "color",
+                "backgroundLock", "manualMask", "color", "match", "lens",
             ])
         #expect(
             Set(RailLayout.items.map(\.id)).isSuperset(of: ["faceGroup", "skinGroup", "body"]))
@@ -209,9 +211,9 @@ struct RailLayoutTests {
             #expect(!item.label.isEmpty)
             #expect(!item.systemImage.isEmpty, "\(item.id)")
         }
-        // 18 tappable leaves: 5 top-level ones, 7 under Mặt, 3 under Da, 2 under
+        // 20 tappable leaves: 7 top-level ones, 7 under Mặt, 3 under Da, 2 under
         // Cơ thể, and the pinned Màu chip.
-        #expect(RailLayout.leafItems.count == 18)
+        #expect(RailLayout.leafItems.count == 20)
         #expect(RailLayout.leafItems.first?.id == "color")
     }
 
@@ -219,12 +221,12 @@ struct RailLayoutTests {
     /// panel layout can resolve, or tapping it would silently do nothing — and
     /// whatever panel it lands on has to write a namespace RPCore declares.
     ///
-    /// `SectionKey.all` is the slider namespaces; `mask` is declared beside them
-    /// and deliberately kept out of that list (it holds switches, not sliders),
-    /// so "Sửa da" is allowed to land there and nowhere else is.
+    /// `SectionKey.all` is what a preset may carry; `mask` and `lens` are declared
+    /// beside it and deliberately kept out.
     @Test("Every non-nil sectionKey resolves to a real slider panel")
     func sectionKeysResolve() {
-        let namespaces = EditState.SectionKey.all + [EditState.SectionKey.mask]
+        let namespaces =
+            EditState.SectionKey.all + [EditState.SectionKey.mask, EditState.SectionKey.lens]
         for item in RailLayout.leafItems {
             guard let key = item.sectionKey else { continue }
             let section = SliderPanelLayout.section(forKey: key)
@@ -876,7 +878,7 @@ struct RailLayoutTests {
     @Test("Every unlocked slider panel is reachable from the rail")
     func noWorkingSectionIsOrphaned() {
         let working = Set(SliderPanelLayout.sections.filter { !$0.isLocked }.map(\.key))
-        #expect(working.count == 10)
+        #expect(working.count == 12)
         #expect(RailLayout.reachableSectionKeys == working)
     }
 
@@ -885,6 +887,27 @@ struct RailLayoutTests {
     /// splits introduced new ones (`mouth` for Răng, `humidity` for Kiềm dầu,
     /// `face.dashed` for the "Mặt" parent). This runs on both the macOS and the
     /// iOS Simulator destinations, so it checks the iOS 18 catalogue too.
+    @MainActor
+    @Test("Khớp màu is its own panel: one light on the rail, nothing to reset")
+    func matchIsItsOwnPanel() throws {
+        let chrome = EditorChrome()
+        #expect(chrome.activeGroupKey == EditState.SectionKey.color)
+        for id in ["match", "lens"] {
+            let item = try #require(RailLayout.items.first { $0.id == id })
+            chrome.selectRailItem(item)
+            #expect(RailLayout.allItems.filter(chrome.isRailItemActive).map(\.id) == [id])
+            #expect(chrome.activeSection.key == item.sectionKey && chrome.activeRailParent == nil)
+            #expect(chrome.activeSection.title == item.label)
+        }
+        // It writes the colour sliders, which stay "Màu"'s to count and reset.
+        var state = EditState()
+        state.setSlider("exposure", in: EditState.SectionKey.color, to: 20)
+        let match = try #require(SliderPanelLayout.section(forKey: SliderPanelLayout.PanelKey.match))
+        #expect(match.isTool && !match.isLocked && match.isNeutral(in: state))
+        #expect(SliderPanelLayout.sections(touchedBy: state.sections).map(\.title) == ["Màu"])
+        #expect(!ColorPanelGroup.allCases.map(\.rawValue).contains("match"))
+    }
+
     @Test("Every rail and panel SF Symbol resolves on this platform")
     func everySymbolExists() {
         var names = Set(RailLayout.leafItems.map(\.systemImage))

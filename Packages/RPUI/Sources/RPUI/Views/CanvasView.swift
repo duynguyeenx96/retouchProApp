@@ -204,9 +204,12 @@ struct CanvasView: View {
     /// the photo goes through ``CropFrame/imagePoint(_:)`` or its inverse.
     private var layout: CropFrame? {
         guard let original else { return nil }
+        let size = original.pixelSize
+        let lens = LensSettings(model.activeEditState).warp(
+            profile: model.live?.lensProfile, imageSize: size)
         return isCropping
-            ? .whole(model.crop, imageSize: original.pixelSize)
-            : .cropped(model.crop, imageSize: original.pixelSize)
+            ? .whole(model.crop, imageSize: size, lens: lens)
+            : .cropped(model.crop, imageSize: size, lens: lens)
     }
 
     /// Where ``layout`` sits in a pane.
@@ -519,16 +522,17 @@ struct CanvasView: View {
     }
 
     /// The photo pixel under a click on either pane, or `nil` off the picture.
-    /// On the edited one a reshaped face has moved, so the click is traced back.
+    /// On the edited one the lens correction and a reshaped face have moved it,
+    /// so the click is traced back.
     private func photoPixel(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) -> CGPoint? {
         guard let layout else { return nil }
+        let isEdited = viewPoint.x >= paneOriginX(in: size)
         let point = BlemishBrush.imagePoint(
             viewPoint: viewPoint, paneWidth: paneSize.width,
             afterPaneOriginX: paneOriginX(in: size), imageSize: layout.size,
             frame: layoutFrame(layout, in: paneSize)
-        ).map(layout.imagePoint)
-        guard let point, viewPoint.x >= paneOriginX(in: size), let warp = model.live?.warpMap
-        else { return point }
+        ).map((isEdited ? layout : layout.withoutLens).imagePoint)
+        guard let point, isEdited, let warp = model.live?.warpMap else { return point }
         return warp.original(point)
     }
 
@@ -551,9 +555,11 @@ struct CanvasView: View {
                     ZStack(alignment: .topLeading) {
                         ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
                             let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
-                            let shown = index == origins.count - 1 ? warp?.edited(point) : nil
+                            let isEdited = index == origins.count - 1
+                            let shown = isEdited ? warp?.edited(point) : nil
                             let centre = ManualMaskBrushGeometry.viewPoint(
-                                maskPoint: layout.outputPoint(ofImage: shown ?? point),
+                                maskPoint: (isEdited ? layout : layout.withoutLens)
+                                    .outputPoint(ofImage: shown ?? point),
                                 imageSize: imageSize, frame: frame)
                             let r = ManualMaskBrushGeometry.viewLength(
                                 maskLength: spot.radius * Double(longSide), imageSize: imageSize,
@@ -615,7 +621,8 @@ struct CanvasView: View {
                             let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
                             let shown = isEdited ? warp?.edited(point) : nil
                             let centre = ManualMaskBrushGeometry.viewPoint(
-                                maskPoint: layout.outputPoint(ofImage: shown ?? point),
+                                maskPoint: (isEdited ? layout : layout.withoutLens)
+                                    .outputPoint(ofImage: shown ?? point),
                                 imageSize: layout.size, frame: frame)
                             let r = max(
                                 5,

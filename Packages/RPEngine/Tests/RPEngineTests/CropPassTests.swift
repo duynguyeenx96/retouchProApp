@@ -38,14 +38,17 @@ struct CropPassTests {
     }
 
     @Test("Every output pixel is the photo's value where the crop says it comes from",
-        arguments: [0, 1, 2, 3], [0.0, 3.7, -20])
-    func values(turns: Int, angle: Double) throws {
+        arguments: [(0, 0.0), (1, 0), (2, 0), (3, 0), (0, 3.7), (1, 3.7), (3, -20)],
+        [nil, -1, 0.6] as [Double?])
+    func values(placed: (turns: Int, angle: Double), distortion: Double?) throws {
         let context = try #require(SpikeS3Support.context)
         let size = CGSize(width: 240, height: 160)
-        let crop = crop(turns: turns, angle: angle)
+        let crop = crop(turns: placed.turns, angle: placed.angle)
+        let lens = distortion.flatMap { LensWarp(profile: [], manual: $0, imageSize: size) }
+        #expect((lens == nil) == (distortion == nil))
         let out = try CropPass.render(
-            try smoothTexture(size, context), crop: crop, context: context)
-        let frame = CropFrame.cropped(crop, imageSize: size)
+            try smoothTexture(size, context), crop: crop, lens: lens, context: context)
+        let frame = CropFrame.cropped(crop, imageSize: size, lens: lens)
         #expect(CGSize(width: out.width, height: out.height) == frame.size)
         let pixels = try SpikeTextureIO.floatPixels(of: out, queue: context.commandQueue)
         var worst: Float = 0
@@ -80,15 +83,19 @@ struct CropPassTests {
         }
     }
 
-    @Test("The canvas shows what the file will hold", arguments: [(0, 0.0), (1, 0), (3, 6.5)])
-    func canvasMatchesFile(turns: Int, angle: Double) throws {
+    @Test("The canvas shows what the file will hold",
+        arguments: [(0, 0.0), (1, 0), (3, 6.5)], [nil, -1, 1] as [Double?])
+    func canvasMatchesFile(placed: (turns: Int, angle: Double), distortion: Double?) throws {
         let context = try #require(SpikeS3Support.context)
         let size = CGSize(width: 240, height: 160)
-        let crop = crop(turns: turns, angle: angle)
+        let crop = crop(turns: placed.turns, angle: placed.angle)
+        let lens = distortion.flatMap { LensWarp(profile: [], manual: $0, imageSize: size) }
         let source = try smoothTexture(size, context)
-        let file = try CropPass.render(source, crop: crop, context: context)
-        let frame = CropFrame.cropped(crop, imageSize: size)
+        let file = try CropPass.render(source, crop: crop, lens: lens, context: context)
+        let frame = CropFrame.cropped(crop, imageSize: size, lens: lens)
 
+        let flags = RPEngineTestFlags.enter {}  // LivePreviewRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try LivePreviewRenderer(context: context)
         let canvas = try SpikeTextureIO.makeTexture(
             width: file.width + 20, height: file.height + 10, device: context.device,
@@ -146,6 +153,13 @@ struct CropPassTests {
         let small = try export(ExportSettings(format: .jpeg, resize: .longestEdge(72)))
         #expect(small.pixelSize == CGSize(width: 40, height: 72))
         #expect(try ExportRendererTests.decodeSize(small.url) == small.pixelSize)
+
+        // A lens correction alone runs the pass too, and keeps the size.
+        state = EditState()
+        state.setSlider(LensSettings.Key.distortion, in: EditState.SectionKey.lens, to: 40)
+        let straight = try export(ExportSettings(format: .tiff))
+        #expect(straight.stages.contains(.crop))
+        #expect(straight.pixelSize == CGSize(width: 240, height: 160))
     }
 
     @Test("A thumbnail shows the crop, even with no colour edit")

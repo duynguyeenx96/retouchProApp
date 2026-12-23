@@ -47,12 +47,13 @@ struct LivePreviewWiringTests {
             SliderPanelLayout.PanelKey.contour: ContourSliders.Key.all,
             SliderPanelLayout.PanelKey.head: HeadSliders.Key.all,
             EditState.SectionKey.color: ColorSliders.Key.section,
+            EditState.SectionKey.lens: LensSettings.Key.sliders,
         ]
         for (key, keys) in expected {
             let section = try #require(SliderPanelLayout.section(forKey: key))
             #expect(section.parameters.map(\.key) == keys, "\(key)")
         }
-        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 61 + 1)
+        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 61 + 1 + 5)
     }
 
     @Test("Every working slider has a label and a stated direction")

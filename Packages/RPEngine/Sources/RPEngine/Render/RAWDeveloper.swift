@@ -13,6 +13,8 @@ public struct RAWDevelopment: Hashable, Sendable {
     public var temperature: Double
     /// −1…1, the "Sắc độ" slider.
     public var tint: Double
+    /// ``RPCore/LensProfile/falloff`` to make up for (docs/ADR-0043), or empty.
+    public var falloff: [Double] = []
 
     public init(exposure: Double = 0, temperature: Double = 0, tint: Double = 0) {
         self.exposure = exposure
@@ -21,20 +23,29 @@ public struct RAWDevelopment: Hashable, Sendable {
     }
 
     /// What `state` asks of the RAW file at `url`, or `nil` when the photo is not
-    /// RAW, has no correction, or was corrected before RAW development existed.
+    /// RAW, or has nothing that is done in the RAW: no correction made there
+    /// (older photos have theirs multiplied on) and no lens profile in use.
     public init?(_ state: EditState, url: URL) {
-        guard RPEngineFeatureFlags.rawDevelopment, state.correctsInRAW, state.hasCorrection,
+        guard RPEngineFeatureFlags.rawDevelopment,
             ExportRenderer.isRawExtension(url.pathExtension), !UnreadableDNG.contains(url)
         else { return nil }
+        let falloff =
+            LensSettings(state).usesProfile
+            ? LensProfileReader.profile(of: url)?.falloff ?? [] : []
+        let corrects = state.correctsInRAW && state.hasCorrection
+        guard corrects || !falloff.isEmpty else { return nil }
+        self.init()
+        self.falloff = falloff
+        guard corrects else { return }
         let color = state[section: EditState.SectionKey.color]
-        self.init(
-            exposure: color.slider(ColorSliders.Key.exposure) / 100,
-            temperature: color.slider(ColorSliders.Key.wbTemperature) / 100,
-            tint: color.slider(ColorSliders.Key.wbTint) / 100)
+        exposure = color.slider(ColorSliders.Key.exposure) / 100
+        temperature = color.slider(ColorSliders.Key.wbTemperature) / 100
+        tint = color.slider(ColorSliders.Key.wbTint) / 100
     }
 
     /// `state` without what the development already did.
     public static func remainder(of state: EditState) -> EditState {
+        guard state.correctsInRAW else { return state }
         var color = state[section: EditState.SectionKey.color]
         for key in EditState.correctionParameters { color.setSlider(key, to: 0) }
         var state = state
@@ -151,6 +162,8 @@ public final class RAWDeveloper: @unchecked Sendable {
         filter.neutralTemperature = Float(
             Self.kelvin(slider: settings.temperature, asShot: asShotKelvin))
         filter.neutralTint = Float(asShotTint + settings.tint * Self.tintUnits)
+        filter.linearSpaceFilter =
+            settings.falloff.isEmpty ? nil : FalloffFilter(settings.falloff)
         guard let output = filter.outputImage, output.extent.width > 0, output.extent.height > 0,
             let commands = context.commandQueue.makeCommandBuffer()
         else { throw Failure.renderFailed }
@@ -275,5 +288,57 @@ public final class RAWColorResponse {
         return stride(from: 0, to: pixels.count, by: 4).map {
             SIMD3(decode(pixels[$0]), decode(pixels[$0 + 1]), decode(pixels[$0 + 2]))
         }
+    }
+}
+
+/// Gives the corners back the light the lens kept from them. It runs inside the
+/// RAW development, where the numbers are still amounts of light: the camera's
+/// tone curve, which comes after, would turn the same gain into another one.
+private final class FalloffFilter: CIFilter {
+    /// Pixels of the gain picture along the long side; it is smooth.
+    private static let side = 192.0
+
+    @objc dynamic var inputImage: CIImage?
+    private let falloff: [Double]
+
+    init(_ falloff: [Double]) {
+        self.falloff = falloff
+        super.init()
+        name = "RPFalloff"
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var outputImage: CIImage? {
+        guard let inputImage else { return nil }
+        let extent = inputImage.extent
+        guard extent.width >= 1, extent.height >= 1, !extent.isInfinite else { return inputImage }
+        let shrink = min(1, Self.side / max(extent.width, extent.height))
+        let width = max(2, Int((extent.width * shrink).rounded()))
+        let height = max(2, Int((extent.height * shrink).rounded()))
+        var gains = [Float](repeating: 1, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let across = ((Double(x) + 0.5) / Double(width) * 2 - 1) * extent.width
+                let down = ((Double(y) + 0.5) / Double(height) * 2 - 1) * extent.height
+                let radius = hypot(across, down) / hypot(extent.width, extent.height)
+                let gain = Float(1 / LensProfile.value(falloff, at: radius))
+                for channel in 0..<3 { gains[(y * width + x) * 4 + channel] = gain }
+            }
+        }
+        let picture = CIImage(
+            bitmapData: gains.withUnsafeBytes { Data($0) }, bytesPerRow: width * 16,
+            size: CGSize(width: width, height: height), format: .RGBAf, colorSpace: nil)
+        return
+            picture
+            .clampedToExtent().samplingLinear()
+            .transformed(
+                by: CGAffineTransform(
+                    scaleX: extent.width / Double(width), y: extent.height / Double(height))
+            )
+            .transformed(by: CGAffineTransform(translationX: extent.minX, y: extent.minY))
+            .cropped(to: extent)
+            .applyingFilter(
+                "CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: inputImage])
     }
 }

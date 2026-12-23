@@ -4,13 +4,13 @@ import Metal
 import OSLog
 import RPCore
 
-/// Thumbnails that show the photo's **colour** edits and its crop; every other request is
+/// Thumbnails that show the photo's **colour** edits, its lens correction and its crop; every other request is
 /// passed to `original` untouched.
 ///
 /// Colour only, on purpose: after a preset or a paste over 300 photos, colour is
 /// what a 256 px cell can show. The face groups need a face analysis per photo
 /// (hundreds of ms) and move a pixel or two at this size. Callers therefore put
-/// only the colour and look sections and the crop in the request, so a skin
+/// only the colour, look and lens sections and the crop in the request, so a skin
 /// slider does not redraw the grid.
 public final class EditedThumbnailRenderer: PreviewRendering {
     public var appliesEditState: Bool { true }
@@ -77,6 +77,7 @@ public final class EditedThumbnailRenderer: PreviewRendering {
             let made = RenderGraph(
                 context: context,
                 nodes: [
+                    try LensRenderNode(context: context),
                     try ColorRenderNode(context: context),
                     try ColorRenderNode(context: context, layer: .look),
                     try DetailRenderNode(context: context),
@@ -108,13 +109,17 @@ public final class EditedThumbnailRenderer: PreviewRendering {
                 let destination = try SpikeTextureIO.makeTexture(
                     width: source.width, height: source.height, device: context.device,
                     pixelFormat: .rgba16Float, usage: [.shaderRead, .shaderWrite, .renderTarget])
-                _ = try graph.render(
-                    source: source, destination: destination,
-                    request: RenderRequest(editState: editState, faces: [], quality: .preview))
+                var request = RenderRequest(editState: editState, faces: [], quality: .preview)
+                request.lensProfile = LensProfileReader.profile(of: url)
+                _ = try graph.render(source: source, destination: destination, request: request)
+                let lens = LensSettings(editState).warp(
+                    profile: request.lensProfile,
+                    imageSize: CGSize(width: source.width, height: source.height))
                 let picture =
-                    editState.crop.isIdentity
-                    ? destination
-                    : try CropPass.render(destination, crop: editState.crop, context: context)
+                    CropPass.isNeeded(crop: editState.crop, lens: lens)
+                    ? try CropPass.render(
+                        destination, crop: editState.crop, lens: lens, context: context)
+                    : destination
                 return try ExportImageBuilder.makeCGImage(
                     from: picture, queue: context.commandQueue, bitsPerComponent: 8,
                     colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)

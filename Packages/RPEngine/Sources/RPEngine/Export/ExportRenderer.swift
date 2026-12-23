@@ -310,6 +310,7 @@ public final class ExportRenderer: @unchecked Sendable {
         request.gateMasks += resolvedMasks.gateMasks
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint
+        request.lensProfile = LensProfileReader.profile(of: job.sourceURL)
         if let brushMs = resolvedMasks.brushRasterMilliseconds {
             notes.append(
                 "brush: \(job.masks.brushStrokes.count) stroke(s) rasterised at "
@@ -324,11 +325,14 @@ public final class ExportRenderer: @unchecked Sendable {
         timings.graph = Self.milliseconds(since: graphStart)
         stages.append(.graph)
 
-        // ---- crop + straighten: after the graph, so faces, masks and spots
+        // ---- crop, straighten, lens distortion: after the graph, so faces, masks and spots
         // all worked on the whole photo ----
         var picture = destination
-        if !job.editState.crop.isIdentity {
-            picture = try CropPass.render(destination, crop: job.editState.crop, context: context)
+        let lens = LensSettings(job.editState).warp(
+            profile: request.lensProfile, imageSize: renderedSize)
+        if CropPass.isNeeded(crop: job.editState.crop, lens: lens) {
+            picture = try CropPass.render(
+                destination, crop: job.editState.crop, lens: lens, context: context)
             stages.append(.crop)
         }
         let croppedSize = CGSize(width: picture.width, height: picture.height)

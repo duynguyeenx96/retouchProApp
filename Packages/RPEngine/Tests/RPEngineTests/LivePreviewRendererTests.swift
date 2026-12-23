@@ -65,7 +65,7 @@ struct LivePreviewRendererTests {
         defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
 
         let graph = try RenderGraph.standard(context: context)
-        #expect(graph.nodes.map(\.name) == ["noise", "color", "look", "detail", "finish"])
+        #expect(graph.nodes.map(\.name) == ["noise", "lens", "color", "look", "detail", "finish"])
         let request = RenderRequest(editState: Self.colourEdit, faces: [], quality: .preview)
 
         // Control: the path every golden number in ADR-0009…0012 was measured on.
@@ -142,6 +142,8 @@ struct LivePreviewRendererTests {
     @Test("Presenting at 1:1 into a same-size drawable is exact")
     func presentIsExactAtOneToOne() throws {
         guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enter {}  // the renderer reads the flags
+        defer { flags.leave {} }
         let renderer = try LivePreviewRenderer(context: context)
         try renderer.prewarm()
         try renderer.setSource(Self.sourceImage())

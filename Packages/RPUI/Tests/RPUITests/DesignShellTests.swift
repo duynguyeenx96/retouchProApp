@@ -42,7 +42,7 @@ struct DesignShellTests {
             SliderPanelLayout.sections.map(\.title) == [
                 "Mịn da", "Kiềm dầu", "Sửa da", "Mặt", "Đầu", "Tạo khối", "Mụn", "Mắt",
                 "Răng",
-                "Màu", "Trang điểm", "Tóc",
+                "Khớp màu", "Màu", "Trang điểm", "Tóc", "Ống kính",
             ])
         #expect(!SliderPanelLayout.sections.map(\.title).contains("Mắt & Răng"))
         #expect(!SliderPanelLayout.sections.map(\.title).contains("Da"))

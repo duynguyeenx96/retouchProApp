@@ -106,11 +106,12 @@ extension EditState {
         }
     }
 
-    /// Everything the render graph reads: the crop only decides what part of the
-    /// rendered picture is shown and written.
+    /// Everything the render graph reads: the crop and the lens distortion only
+    /// decide where the rendered picture is shown and written.
     public var withoutCrop: EditState {
         var state = self
         state.perImage[Self.cropKey] = nil
+        state.setSlider(LensSettings.Key.distortion, in: SectionKey.lens, to: 0)
         return state
     }
 }
@@ -126,13 +127,18 @@ public struct CropFrame: Hashable, Sendable {
     public let centre: CGPoint
     /// Size of the picture that comes out, in pixels at the photo's own scale.
     public let size: CGSize
+    /// Between the photo as stored and the straight picture everything above is
+    /// measured on (docs/ADR-0043).
+    public var lens: LensWarp?
 
     /// `true` when output pixels sit exactly on photo pixels, so nothing has to
     /// be interpolated.
-    public var isPixelExact: Bool { angle == 0 }
+    public var isPixelExact: Bool { angle == 0 && lens == nil }
 
     /// What `crop` leaves of the photo.
-    public static func cropped(_ crop: PhotoCrop, imageSize: CGSize) -> CropFrame {
+    public static func cropped(
+        _ crop: PhotoCrop, imageSize: CGSize, lens: LensWarp? = nil
+    ) -> CropFrame {
         let whole = crop.orientedSize(of: imageSize)
         var centre = CGPoint(x: crop.centre.x * whole.width, y: crop.centre.y * whole.height)
         var size = CGSize(width: crop.size.width * whole.width, height: crop.size.height * whole.height)
@@ -156,18 +162,20 @@ public struct CropFrame: Hashable, Sendable {
         }
         return CropFrame(
             imageSize: imageSize, quarterTurns: crop.quarterTurns, angle: crop.angle,
-            centre: centre, size: size)
+            centre: centre, size: size, lens: lens)
     }
 
     /// The whole photo at `crop`'s turn and tilt, corners included: what the
     /// crop tool shows.
-    public static func whole(_ crop: PhotoCrop, imageSize: CGSize) -> CropFrame {
+    public static func whole(
+        _ crop: PhotoCrop, imageSize: CGSize, lens: LensWarp? = nil
+    ) -> CropFrame {
         let whole = crop.orientedSize(of: imageSize)
         let reach = Self.reach(of: whole, angle: crop.angle)
         return CropFrame(
             imageSize: imageSize, quarterTurns: crop.quarterTurns, angle: crop.angle,
             centre: CGPoint(x: whole.width / 2, y: whole.height / 2),
-            size: CGSize(width: reach.width * 2, height: reach.height * 2))
+            size: CGSize(width: reach.width * 2, height: reach.height * 2), lens: lens)
     }
 
     /// Half the upright box around a `size` rectangle tilted by `angle`.
@@ -184,7 +192,7 @@ public struct CropFrame: Hashable, Sendable {
             ? imageSize : CGSize(width: imageSize.height, height: imageSize.width)
     }
 
-    /// Output pixels → pixels of the photo as stored.
+    /// Output pixels → pixels of the photo, before ``lens``.
     public var toImage: CGAffineTransform {
         toTurned.concatenating(turnBack)
     }
@@ -205,18 +213,44 @@ public struct CropFrame: Hashable, Sendable {
         }
     }
 
-    public func imagePoint(_ point: CGPoint) -> CGPoint { point.applying(toImage) }
+    /// Output pixels → pixels of the photo as stored.
+    public func imagePoint(_ point: CGPoint) -> CGPoint {
+        let straight = point.applying(toImage)
+        return lens?.toPhoto(straight, imageSize: imageSize) ?? straight
+    }
 
     public func outputPoint(ofImage point: CGPoint) -> CGPoint {
-        point.applying(toImage.inverted())
+        (lens?.fromPhoto(point, imageSize: imageSize) ?? point).applying(toImage.inverted())
     }
 
     /// The upright box around an image rectangle, in output pixels.
     public func outputRect(ofImage rect: CGRect) -> CGRect {
-        rect.applying(toImage.inverted())
+        guard lens != nil else { return rect.applying(toImage.inverted()) }
+        // A bent edge reaches furthest somewhere along it.
+        let points = (0...8).flatMap { step -> [CGPoint] in
+            let t = CGFloat(step) / 8
+            let x = rect.minX + rect.width * t
+            let y = rect.minY + rect.height * t
+            return [
+                CGPoint(x: x, y: rect.minY), CGPoint(x: x, y: rect.maxY),
+                CGPoint(x: rect.minX, y: y), CGPoint(x: rect.maxX, y: y),
+            ]
+        }.map(outputPoint(ofImage:))
+        let xs = points.map(\.x)
+        let ys = points.map(\.y)
+        guard let left = xs.min(), let right = xs.max(), let top = ys.min(), let bottom = ys.max()
+        else { return .null }
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
     }
 
-    /// The same mapping with both sides in 0…1, which is what a shader samples.
+    /// This frame over the photo as the lens drew it.
+    public var withoutLens: CropFrame {
+        var frame = self
+        frame.lens = nil
+        return frame
+    }
+
+    /// ``toImage`` with both sides in 0…1, which is what a shader samples.
     public var unitTransform: CGAffineTransform {
         CGAffineTransform(scaleX: size.width, y: size.height)
             .concatenating(toImage)

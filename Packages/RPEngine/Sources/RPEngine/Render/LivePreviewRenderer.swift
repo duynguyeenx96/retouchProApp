@@ -373,7 +373,11 @@ public final class LivePreviewRenderer: @unchecked Sendable {
             params.uvMatrix = SIMD4(Float(t.a), Float(t.b), Float(t.c), Float(t.d))
             params.uvOffset = SIMD2(Float(t.tx), Float(t.ty))
         }
+        if let frame = placement.crop, frame.lens != nil {
+            params.lensSize = SIMD2(Float(frame.imageSize.width), Float(frame.imageSize.height))
+        }
         encoder.setBytes(&params, length: MemoryLayout<PresentParams>.stride, index: 0)
+        encoder.setLensTable(placement.crop?.lens, index: 1)
         let dispatch = MetalContext.threadgroups(
             forWidth: destination.width, height: destination.height, pipeline: pipeline)
         encoder.dispatchThreadgroups(
@@ -437,5 +441,6 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         var linearFilter: UInt32
         var uvMatrix = SIMD4<Float>(1, 0, 0, 1)
         var uvOffset = SIMD2<Float>(0, 0)
+        var lensSize = SIMD2<Float>(0, 0)
     }
 }

@@ -98,6 +98,8 @@ public final class EditorModel {
     public internal(set) var lightProgress: LightProgress?
     /// What the last white balance / match action did.
     public internal(set) var lightMessage: String?
+    /// How the last "Bật hồ sơ cho N ảnh" went.
+    public internal(set) var lensMessage: String?
     /// "Mụn" (`EditorModel+AutoBlemish`): photos searched so far.
     public internal(set) var blemishProgress: LightProgress?
     /// What the last search found.
@@ -644,7 +646,7 @@ public final class EditorModel {
     /// whenever the active shot's edits are written, which is every place it can
     /// change from inside the app.
     public private(set) var editedShotIDs: Set<ShotID> = []
-    /// The colour sections and crop of each shot that has any, as last written:
+    /// The colour and lens sections and crop of each shot that has any, as last written:
     /// what the thumbnails draw.
     private var colourEdits: [ShotID: EditState] = [:]
 
@@ -656,7 +658,9 @@ public final class EditorModel {
 
     nonisolated static func colourOnly(_ state: EditState) -> EditState? {
         var colour = EditState()
-        for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
+        for name in [
+            EditState.SectionKey.color, EditState.SectionKey.look, EditState.SectionKey.lens,
+        ] {
             colour[section: name] = state[section: name]
         }
         colour.crop = state.crop

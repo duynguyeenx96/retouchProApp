@@ -298,6 +298,7 @@ public final class LivePreviewController {
             return
         }
         manualMaskDocument = manualMaskStrokes
+        lensProfile = rawURL.flatMap(LensProfileReader.profile(of:))
         isPreparing = true
         failureMessage = nil
         faces = []
@@ -628,6 +629,9 @@ public final class LivePreviewController {
         invalidate()
     }
 
+    /// What the open photo's file says about its lens, or `nil` (docs/ADR-0043).
+    public private(set) var lensProfile: LensProfile?
+
     /// The one thing in the graph that depends on the crop. Whole when there is no
     /// vignette, so that dragging the crop does not run the graph for nothing.
     @ObservationIgnored private var vignetteCrop = PhotoCrop()
@@ -679,6 +683,7 @@ public final class LivePreviewController {
         var request = RenderRequest(
             editState: editState, allFaces: faces, quality: renderer.quality)
         request.crop = vignetteCrop
+        request.lensProfile = lensProfile
         request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
         request.gateMasks += BackgroundLock.gateMasks(
             for: editState, subjectGate: backgroundLockGate)

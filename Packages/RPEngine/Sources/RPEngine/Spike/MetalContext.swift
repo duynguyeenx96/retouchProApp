@@ -116,6 +116,8 @@ public final class MetalContext: @unchecked Sendable {
         ("RenderShaderSources", "NoiseShaders"),
         // docs/ADR-0039. SkinShaders calls its `rp_tone_apply`.
         ("RenderShaderSources", "SkinToneShaders"),
+        // docs/ADR-0043. Reads ColorShaders' and PreviewShaders' helpers.
+        ("RenderShaderSources", "LensShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

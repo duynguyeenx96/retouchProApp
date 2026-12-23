@@ -1015,7 +1015,7 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 
 - Thêm Điểm trắng / Điểm đen, HSL ba trục, phối màu theo vùng và đường cong vẽ tay; panel Màu chia thành sáu nhóm gập được.
 - Nhập `.xmp` đọc được các mục trên. Nhiệt độ màu tuyệt đối trong preset không nhập nữa. Preset nhập từ trước cần nhập lại.
-- Chưa có: chỉnh méo ống kính.
+- Chỉnh méo ống kính: xong ở ADR-0043.
 
 **Cập nhật (2026-12-23) — Calibration, đường cong tham số, click trên mặt đã bóp (ADR-0035)**
 
@@ -1484,6 +1484,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - `NSExtensionActivationSupportsImageWithMaxCount`: Apple Developer Documentation
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
+
+**Cập nhật (2026-12-23) — Ống kính, và Khớp màu thành panel riêng (ADR-0043)**
+
+- Rail: Màu · Khớp màu · Ống kính · Mặt · Da · … Khớp màu không còn nằm trong panel Màu.
+- Ống kính: công tắc theo hồ sơ (méo, tối góc, viền màu) đọc từ chính file ARW của Sony, mặc định tắt, bật được
+  cho cả loạt ảnh đang chọn; thanh kéo tay cho méo hình, tối góc, viền tím, viền xanh lá. Sao chép và dán mang
+  theo, preset thì không.
+- Chưa có: hồ sơ cho hãng khác, nắn phối cảnh (Transform). Chưa bấm thử trên app thật.
 
 **Cập nhật (2026-12-23) — Màn hình Mac kiểu Lightroom (ADR-0041), cọ Lông tơ (ADR-0042)**
 

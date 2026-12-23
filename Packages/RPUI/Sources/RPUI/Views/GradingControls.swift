@@ -102,8 +102,6 @@ struct ColorGroupList<Row: View>: View {
                 }
             }
             .padding(.bottom, 2)
-        case .match:
-            ColorMatchControls(model: model).padding(.bottom, 10)
         case .hsl:
             pills(HSLAxis.allCases, selected: axis, title: \.title) { axis = $0 }
             ForEach(HueBand.allCases, id: \.self) { band in

@@ -27,6 +27,26 @@
 #include <metal_stdlib>
 using namespace metal;
 
+/// Entries of a lens table: `LensWarp.steps`.
+constant int kRPLensSteps = 65;
+
+/// A table that runs from the middle of the photo (0) to its corner (1).
+static inline float rp_lens_factor(constant float *table, float radius)
+{
+    float at = min(radius, 1.0f) * float(kRPLensSteps - 1);
+    int index = min(int(at), kRPLensSteps - 2);
+    return mix(table[index], table[index + 1], at - float(index));
+}
+
+/// A point of the straight picture to the photo as the lens drew it, in pixels
+/// (docs/ADR-0043).
+static inline float2 rp_lens_bend(constant float *table, float2 point, float2 size)
+{
+    float2 middle = size * 0.5f;
+    float2 out = point - middle;
+    return middle + out * rp_lens_factor(table, length(out) / length(middle));
+}
+
 struct RPPreviewPresentParams {
     uint2 destinationSize;
     // Where the image goes inside the destination, in destination pixels.
@@ -42,12 +62,15 @@ struct RPPreviewPresentParams {
     // 0...1 of the photo, as the two columns (x, y) then the offset.
     float4 uvMatrix;
     float2 uvOffset;
+    // Size of the photo when its lens is corrected, else 0.
+    float2 lensSize;
 };
 
 kernel void rp_preview_present(
     texture2d<float, access::sample> source [[texture(0)]],
     texture2d<float, access::write> destination [[texture(1)]],
     constant RPPreviewPresentParams &prm [[buffer(0)]],
+    constant float *lens [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.destinationSize.x || gid.y >= prm.destinationSize.y) { return; }
@@ -59,7 +82,11 @@ kernel void rp_preview_present(
     float4 out = prm.background;
     bool shown = uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f;
     uv = prm.uvMatrix.xy * uv.x + prm.uvMatrix.zw * uv.y + prm.uvOffset;
-    if (shown && uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) {
+    shown = shown && uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f;
+    if (shown) {
+        if (prm.lensSize.x > 0.0f) {
+            uv = rp_lens_bend(lens, uv * prm.lensSize, prm.lensSize) / prm.lensSize;
+        }
         constexpr sampler linearSampler(
             coord::normalized, filter::linear, mip_filter::none, address::clamp_to_edge);
         constexpr sampler nearestSampler(
@@ -80,6 +107,7 @@ struct RPCropParams {
     float2 offset;
     // 1 = every output pixel is a photo pixel: copy, never interpolate.
     uint exact;
+    uint bends;
 };
 
 static inline float4 rpCatmullRom(float t)
@@ -97,12 +125,17 @@ kernel void rp_crop(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::write> destination [[texture(1)]],
     constant RPCropParams &prm [[buffer(0)]],
+    constant float *lens [[buffer(1)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= destination.get_width() || gid.y >= destination.get_height()) { return; }
     float2 centre = float2(gid) + 0.5f;
     // Photo position with texel centres on whole numbers.
-    float2 at = prm.matrix.xy * centre.x + prm.matrix.zw * centre.y + prm.offset - 0.5f;
+    float2 at = prm.matrix.xy * centre.x + prm.matrix.zw * centre.y + prm.offset;
+    if (prm.bends != 0u) {
+        at = rp_lens_bend(lens, at, float2(source.get_width(), source.get_height()));
+    }
+    at -= 0.5f;
     int2 last = int2(source.get_width(), source.get_height()) - 1;
 
     if (prm.exact != 0u) {

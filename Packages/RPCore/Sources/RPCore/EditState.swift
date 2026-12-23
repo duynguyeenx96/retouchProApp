@@ -31,11 +31,12 @@ public enum Slider {
 
     /// Sections whose sliders are bidirectional by default.
     ///
-    /// Exactly one, and adding a second is a plan-level decision, not a tidy-up:
+    /// Colour (also as a preset's layer) and the lens. Adding one is a plan-level
+    /// decision, not a tidy-up:
     /// a signed value has to *mean* something in the node that reads it
     /// (docs/ADR-0016).
     public static let bidirectionalSections: Set<String> = [
-        EditState.SectionKey.color, EditState.SectionKey.look,
+        EditState.SectionKey.color, EditState.SectionKey.look, EditState.SectionKey.lens,
     ]
 
     /// Parameters that stay `0...100` even inside a bidirectional section,
@@ -54,6 +55,9 @@ public enum Slider {
     public static let oneDirectionalParameters: [String: Set<String>] = [
         EditState.SectionKey.color: oneDirectionalColour,
         EditState.SectionKey.look: oneDirectionalColour,
+        EditState.SectionKey.lens: [
+            LensSettings.Key.defringePurple, LensSettings.Key.defringeGreen,
+        ],
     ]
 
     private static let oneDirectionalColour = Set(

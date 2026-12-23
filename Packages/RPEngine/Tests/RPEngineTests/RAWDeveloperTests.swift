@@ -58,6 +58,23 @@ struct RAWDeveloperTests {
         state.setSlider("contrast", in: color, to: 15)
         let rest = RAWDevelopment.remainder(of: state)
         #expect(!rest.hasCorrection && rest.slider("contrast", in: color) == 15)
+        // One that is developed for its lens only keeps what is multiplied on.
+        let old = edited(exposure: 20, inRAW: false)
+        #expect(RAWDevelopment.remainder(of: old) == old)
+    }
+
+    @Test("A lens profile is a reason to develop, by itself or with a correction",
+        .enabled(if: hasPhoto))
+    func forTheLens() {
+        withFlags {
+            var state = edited(exposure: 20, inRAW: false)
+            state[section: EditState.SectionKey.lens]["profile"] = .bool(true)
+            let old = RAWDevelopment(state, url: Self.photo)
+            #expect(old?.exposure == 0 && old?.falloff.isEmpty == false)
+            state.correctsInRAW = true
+            #expect(RAWDevelopment(state, url: Self.photo)?.exposure == 0.2)
+            #expect(RAWDevelopment(state, url: URL(fileURLWithPath: "/x/a.dng"))?.falloff == [])
+        }
     }
 
     @Test("Untouched, the development is the picture ImageIO decodes", .enabled(if: hasPhoto))

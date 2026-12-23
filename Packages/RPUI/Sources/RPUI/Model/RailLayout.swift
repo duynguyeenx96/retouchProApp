@@ -268,7 +268,8 @@ public enum RailPresentation: Hashable, Sendable {
 /// **The order is not the canvas's either.** The canvas order buried the tools
 /// the user actually opens first behind locked placeholders; the user's real
 /// sequence is **Màu first** (``colorItem``, pinned at the leading end; their
-/// correction of 2026-12-23), then **Mặt → Da**, and everything else after them in
+/// correction of 2026-12-23) with "Khớp màu" and "Ống kính", which like it work
+/// on the whole photo, then **Mặt → Da**, and everything else after them in
 /// the canvas's relative order.
 /// Inside each parent the children run in workflow order — reshape, eyes, teeth,
 /// then the rest in the canvas's own order ("Đầu" and "Tạo khối" keep the slots
@@ -385,6 +386,14 @@ public enum RailLayout {
     ]
 
     public static let items: [RailItemDescriptor] = [
+        // Right after "Màu", with which they are the first step: the whole photo
+        // before the person in it (2026-12-23, docs/ADR-0043).
+        RailItemDescriptor(
+            id: "match", label: "Khớp màu", systemImage: "swatchpalette",
+            sectionKey: SliderPanelLayout.PanelKey.match),
+        RailItemDescriptor(
+            id: "lens", label: "Ống kính", systemImage: "camera.aperture",
+            sectionKey: EditState.SectionKey.lens),
         // The parent the user opens first. `face.dashed` rather than
         // `face.smiling`: the child "Hình dáng mặt" borrows `face.smiling` from
         // its panel (``iconsMatchTheirSection``), and a parent drawn with its own

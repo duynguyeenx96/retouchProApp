@@ -25,12 +25,16 @@ struct SliderPanelLayoutTests {
     @Test("The panels cover exactly EditState.SectionKey.all, in that order")
     func coversEverySection() {
         let mask = EditState.SectionKey.mask
-        #expect(SliderPanelLayout.storageKeys.filter { $0 != mask } == EditState.SectionKey.all)
-        #expect(SliderPanelLayout.storageKeys.contains(mask))
-        #expect(!EditState.SectionKey.all.contains(mask))
+        // Neither goes into a preset (docs/ADR-0021, docs/ADR-0043).
+        let apart = [mask, EditState.SectionKey.lens]
+        #expect(
+            SliderPanelLayout.storageKeys.filter { !apart.contains($0) } == EditState.SectionKey.all)
+        #expect(apart.allSatisfy(SliderPanelLayout.storageKeys.contains))
+        #expect(!apart.contains(where: EditState.SectionKey.all.contains))
         for section in SliderPanelLayout.sections where !section.isPerImage {
             #expect(
-                EditState.SectionKey.all.contains(section.storageKey) || section.storageKey == mask,
+                EditState.SectionKey.all.contains(section.storageKey)
+                    || apart.contains(section.storageKey),
                 "\(section.key)")
         }
         // …and the one panel over `mask` is the one with no slider in it.
@@ -309,7 +313,7 @@ struct SliderPanelLayoutTests {
             #expect(!section.title.isEmpty)
             #expect(!section.systemImage.isEmpty)
             #expect(section.phase.hasPrefix("Phase "))
-            #expect(!section.plannedParameters.isEmpty)
+            #expect(section.isTool == section.plannedParameters.isEmpty)
         }
         #expect(SliderPanelLayout.plannedParameterCount > 40)
     }
@@ -336,7 +340,7 @@ struct SliderPanelLayoutTests {
     /// docs/ADR-0016. The panel does not decide the range — it reads it from
     /// `RPCore.Slider` — so this checks the reading, and that only the "Màu"
     /// group got the wider one.
-    @Test("Only the Màu group's sliders span −100…100")
+    @Test("Only the Màu and Ống kính sliders span −100…100")
     func onlyTheColorGroupIsBidirectional() throws {
         var bidirectional = 0
         for section in SliderPanelLayout.sections {
@@ -345,7 +349,9 @@ struct SliderPanelLayoutTests {
                 #expect(parameter.range == expected, "\(section.key).\(parameter.key)")
                 if parameter.isBidirectional {
                     bidirectional += 1
-                    #expect(section.key == EditState.SectionKey.color, "\(parameter.key)")
+                    #expect(
+                        [EditState.SectionKey.color, EditState.SectionKey.lens]
+                            .contains(section.key), "\(parameter.key)")
                     #expect(parameter.range == -100...100)
                 } else {
                     let isHue = GradeZone.allCases.map(\.hueKey).contains(parameter.key)
@@ -355,7 +361,7 @@ struct SliderPanelLayoutTests {
                 }
             }
         }
-        #expect(bidirectional == 48)
+        #expect(bidirectional == 48 + 3)
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
         let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)

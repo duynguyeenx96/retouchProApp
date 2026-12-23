@@ -224,7 +224,11 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// "Has no control of **either** kind", not "has no slider": "Sửa da" is one
     /// toggle and no sliders, and calling it locked would tell the user its
     /// control does not exist when it does (docs/ADR-0021 §UI).
-    public var isLocked: Bool { parameters.isEmpty && toggles.isEmpty }
+    public var isLocked: Bool { parameters.isEmpty && toggles.isEmpty && !isTool }
+
+    /// "Khớp màu" is buttons that write another panel's sliders: it has none of
+    /// its own, so nothing to count or reset.
+    public var isTool: Bool { key == SliderPanelLayout.PanelKey.match }
 
     /// "Mụn" keeps its setting next to the marks found on that one photo
     /// (``RPEngine/AutoBlemishes``), not in a section a preset could carry.
@@ -436,6 +440,8 @@ public enum SliderPanelLayout {
         /// "Mụn" — marks found automatically (docs/ADR-0034). Not a namespace of
         /// `EditState.sections`: see `SliderSectionDescriptor.isPerImage`.
         public static let acne = "acne"
+        /// "Khớp màu" — ``ColorMatchControls``. Writes the colour sliders.
+        public static let match = "match"
     }
 
     /// Which of `EyesTeethSliders.Key.all` belong to the "Răng" panel. Everything
@@ -741,6 +747,17 @@ public enum SliderPanelLayout {
                 ]),
             needsFace: true
         ),
+        // What works on the whole photo and its colour, next to "Màu"
+        // (2026-12-23, docs/ADR-0043).
+        SliderSectionDescriptor(
+            key: PanelKey.match,
+            storageKey: EditState.SectionKey.color,
+            title: "Khớp màu",
+            panelTitle: "Khớp màu theo ảnh mẫu",
+            sectionCaption: "Ảnh mẫu",
+            systemImage: "swatchpalette",
+            phase: "Phase 2"
+        ),
         SliderSectionDescriptor(
             key: EditState.SectionKey.color,
             title: "Màu",
@@ -851,6 +868,36 @@ public enum SliderPanelLayout {
             phase: "Phase 5",
             plannedParameters: ["Bóng tóc", "Tối / sáng", "Màu tóc", "Tóc con bay"],
             needsFace: true
+        ),
+        // Not one of `EditState.SectionKey.all`: no preset carries it.
+        SliderSectionDescriptor(
+            key: EditState.SectionKey.lens,
+            title: "Ống kính",
+            panelTitle: "Sửa lỗi ống kính",
+            sectionCaption: "Lens Corrections",
+            systemImage: "camera.aperture",
+            phase: "Phase 2",
+            parameters: Self.parameters(
+                in: EditState.SectionKey.lens,
+                keys: LensSettings.Key.sliders,
+                labels: [
+                    LensSettings.Key.distortion: (
+                        "Méo hình", "+ nắn ảnh bị phình (ống rộng) · − nắn ảnh bị lõm (ống tele)"
+                    ),
+                    LensSettings.Key.vignette: ("Tối góc", "+ sáng bốn góc · − tối bốn góc"),
+                    LensSettings.Key.midpoint: (
+                        "Tối góc · Phạm vi", "+ chỉ sát góc · − lan vào giữa"
+                    ),
+                    LensSettings.Key.defringePurple: ("Viền tím", "bớt viền tím ở mép sáng tối"),
+                    LensSettings.Key.defringeGreen: (
+                        "Viền xanh lá", "bớt viền xanh lá ở mép sáng tối"
+                    ),
+                ]),
+            toggles: [
+                PanelToggleDescriptor(
+                    key: LensSettings.Key.profile, label: "Theo hồ sơ ống kính",
+                    detail: "Sửa méo, tối góc và viền màu theo số liệu máy ảnh ghi trong file RAW.")
+            ]
         ),
     ]
 
@@ -993,14 +1040,11 @@ enum ColorPanelGroup: String, CaseIterable {
     /// Its raw value is what "Ánh sáng" was stored as, so whoever had that open
     /// finds this open.
     case basic = "light"
-    /// Has no sliders: ``ColorMatchControls``.
-    case match
     case curve, hsl, grade, noise, effects, calibration
 
     var title: String {
         switch self {
         case .basic: "Cơ bản"
-        case .match: "Khớp màu theo ảnh mẫu"
         case .curve: "Đường cong"
         case .hsl: "HSL theo từng màu"
         case .grade: "Phối màu theo vùng"
@@ -1034,7 +1078,6 @@ enum ColorPanelGroup: String, CaseIterable {
         typealias Key = ColorSliders.Key
         switch self {
         case .basic: return Self.basicParts.flatMap(\.keys)
-        case .match: return []
         case .curve: return [Key.curves]
         case .hsl: return HueBand.allCases.flatMap { [$0.hueKey, $0.key, $0.luminanceKey] }
         case .grade:
