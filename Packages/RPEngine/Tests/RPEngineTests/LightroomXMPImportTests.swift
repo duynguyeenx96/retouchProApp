@@ -209,4 +209,25 @@ struct LightroomXMPImportTests {
         let expected = curve.value(at: 60) * 200 / 255
         #expect(abs(try #require(both.toneCurve(.rgb)).value(at: 60) - expected) < 1)
     }
+
+    @Test("Texture, Clarity, Dehaze, grain and either vignette arrive")
+    func readsEffects() throws {
+        func section(_ attributes: String) throws -> EditSection {
+            let text = #"<rdf:RDF xmlns:rdf="r"><rdf:Description xmlns:crs="c" "# + attributes
+                + "/></rdf:RDF>"
+            return try LightroomXMPSettings.parse(Data(text.utf8)).colorSection()
+        }
+        #expect(
+            try section(
+                #"crs:Texture="-22" crs:Clarity2012="+7" crs:Dehaze="-2" crs:GrainAmount="34" crs:GrainSize="25" crs:VignetteAmount="-53" crs:VignetteMidpoint="22""#
+            )
+                == EditSection(values: [
+                    "texture": -22, "clarity": 7, "dehaze": -2, "grain": 34, "grainSize": -50,
+                    "vignette": -53, "vignetteReach": -56,
+                ]))
+        #expect(
+            try section(
+                #"crs:Texture="5" crs:GrainAmount="0" crs:GrainSize="25" crs:VignetteAmount="0" crs:PostCropVignetteAmount="-6" crs:PostCropVignetteMidpoint="50""#
+            ) == EditSection(values: ["texture": 5, "vignette": -6]))
+    }
 }

@@ -1015,12 +1015,17 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 
 - Thêm Điểm trắng / Điểm đen, HSL ba trục, phối màu theo vùng và đường cong vẽ tay; panel Màu chia thành sáu nhóm gập được.
 - Nhập `.xmp` đọc được các mục trên. Nhiệt độ màu tuyệt đối trong preset không nhập nữa. Preset nhập từ trước cần nhập lại.
-- Chưa có: chỉnh méo ống kính, khử noise, vignette, grain, Clarity / Texture / Dehaze.
+- Chưa có: chỉnh méo ống kính, khử noise.
 
 **Cập nhật (2026-12-23) — Calibration, đường cong tham số, click trên mặt đã bóp (ADR-0035)**
 
 - Panel Màu có thêm nhóm "Màu gốc (Calibration)"; nhập `.xmp` đọc cả nhóm này lẫn đường cong tham số. Preset nhập từ trước cần nhập lại.
 - "Tẩy vết" và chấm điểm trắng trúng đúng chỗ khi Mặt / Đầu đang có chỉnh. Chưa bấm thử trên app thật.
+
+**Cập nhật (2026-12-23) — Kết cấu, Độ trong, Khử mù, Viền góc, Hạt phim (ADR-0036)**
+
+- Nhóm "Hiệu ứng" trong panel Màu; nhập `.xmp` đọc cả năm. Viền góc bám theo khung cắt. Preset nhập từ trước cần nhập lại.
+- Cọ mask cũng trúng đúng chỗ trên mặt đã bóp. Chưa bấm thử trên app thật.
 
 **Cập nhật (2026-12-23) — tráng RAW (ADR-0033)**
 

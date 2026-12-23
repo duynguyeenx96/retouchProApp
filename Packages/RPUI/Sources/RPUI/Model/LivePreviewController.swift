@@ -268,6 +268,7 @@ public final class LivePreviewController {
     ) async {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
         self.editState = editState.withoutCrop
+        vignetteCrop = Self.vignetteCrop(of: editState)
         manualMaskDocument = manualMaskStrokes
         guard openContentHash != contentHash || sourceSize != image.pixelSize else {
             // Same shot, new edits: keep the texture and the faces — and bring
@@ -590,10 +591,20 @@ public final class LivePreviewController {
     /// The new document to render. Cheap — it only bumps ``version``; the graph
     /// runs on the next draw.
     public func update(editState: EditState) {
+        let vignetteCrop = Self.vignetteCrop(of: editState)
         let editState = editState.withoutCrop
-        guard editState != self.editState else { return }
+        guard editState != self.editState || vignetteCrop != self.vignetteCrop else { return }
         self.editState = editState
+        self.vignetteCrop = vignetteCrop
         invalidate()
+    }
+
+    /// The one thing in the graph that depends on the crop. Whole when there is no
+    /// vignette, so that dragging the crop does not run the graph for nothing.
+    @ObservationIgnored private var vignetteCrop = PhotoCrop()
+
+    private static func vignetteCrop(of state: EditState) -> PhotoCrop {
+        EffectSliders(state).vignette == 0 ? PhotoCrop() : state.crop
     }
 
     /// Forces a redraw without an edit (a window resize does not need one, a
@@ -638,6 +649,7 @@ public final class LivePreviewController {
     public var renderRequest: RenderRequest {
         var request = RenderRequest(
             editState: editState, allFaces: faces, quality: renderer.quality)
+        request.crop = vignetteCrop
         request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
         request.gateMasks += BackgroundLock.gateMasks(
             for: editState, subjectGate: backgroundLockGate)
@@ -651,7 +663,8 @@ public final class LivePreviewController {
     /// ``sourceSize`` pixels; `nil` when they move nothing. Solved once per edit.
     public var warpMap: WarpPointMap? {
         let key = SolvedWarp.Key(
-            version: version, contentHash: openContentHash, faces: faces.count, size: sourceSize)
+            face: editState[section: EditState.SectionKey.face], selection: faceSelection,
+            contentHash: openContentHash, faces: faces.count, size: sourceSize)
         if let solvedWarp, solvedWarp.key == key { return solvedWarp.map }
         let map = WarpRenderNode.pointMap(for: renderRequest, imageSize: sourceSize)
         solvedWarp = SolvedWarp(key: key, map: map)
@@ -660,7 +673,8 @@ public final class LivePreviewController {
 
     private struct SolvedWarp {
         struct Key: Equatable {
-            var version: Int
+            var face: EditSection
+            var selection: FaceSelection
             var contentHash: String?
             var faces: Int
             var size: CGSize

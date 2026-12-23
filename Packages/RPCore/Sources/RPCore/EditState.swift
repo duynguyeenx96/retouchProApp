@@ -57,7 +57,7 @@ public enum Slider {
     ]
 
     private static let oneDirectionalColour = Set(
-        ["curves", "autoDodgeBurn"] + GradeZone.allCases.map(\.saturationKey))
+        ["curves", "autoDodgeBurn", "grain"] + GradeZone.allCases.map(\.saturationKey))
 
     /// A hue, in degrees. 0 is still the default; it is only read next to a
     /// saturation, which is what makes it neutral (docs/ADR-0032).

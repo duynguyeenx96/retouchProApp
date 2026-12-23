@@ -79,6 +79,8 @@ public final class EditedThumbnailRenderer: PreviewRendering {
                 nodes: [
                     try ColorRenderNode(context: context),
                     try ColorRenderNode(context: context, layer: .look),
+                    try DetailRenderNode(context: context),
+                    try FinishRenderNode(context: context),
                 ])
             graph = made
             return made

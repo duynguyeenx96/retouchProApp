@@ -84,7 +84,8 @@ extension EditState {
     public var flattenedForPreset: EditState {
         var result = self
         let own = self[section: SectionKey.color]
-        var colour = scaledLook
+        let look = scaledLook
+        var colour = look
         for channel in ToneCurve.Channel.allCases {
             guard let curve = own.toneCurve(channel) else { continue }
             colour.setToneCurve(
@@ -95,6 +96,14 @@ extension EditState {
         for (key, value) in own.values
         where !Self.correctionParameters.contains(key) && !tints.contains(key) {
             guard let number = value.numberValue else { continue }
+            // A place or a size is not added up: the preset's stays if it has one.
+            if let amount = GradeZone.effectPlacement.first(where: { $0.key == key })?.amount {
+                if look.slider(amount) == 0 {
+                    colour.setSlider(
+                        key, to: number, range: Slider.range(for: key, in: SectionKey.color))
+                }
+                continue
+            }
             colour.setSlider(
                 key, to: colour.slider(key) + number,
                 range: Slider.range(for: key, in: SectionKey.color))

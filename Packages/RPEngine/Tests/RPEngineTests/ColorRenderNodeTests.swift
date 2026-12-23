@@ -902,7 +902,9 @@ struct ColorRenderNodeTests {
     func rangesAreScopedToTheColorGroup() {
         let color = EditState.SectionKey.color
         let oneDirectional = Set(
-            [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn]
+            [
+                ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn, EffectSliders.Key.grain,
+            ]
                 + GradeZone.allCases.map(\.saturationKey))
         let hues = Set(GradeZone.allCases.map(\.hueKey))
         #expect(Slider.oneDirectionalParameters[color] == oneDirectional)

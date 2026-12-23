@@ -298,7 +298,7 @@ extension EditorModel {
     /// handful of keys still resets the rest of its section to neutral rather
     /// than leaving them at whatever the photo already had.
     nonisolated private static func allSliderKeys(inSection sectionName: String) -> Set<String> {
-        guard sectionName != EditState.SectionKey.color else { return Set(ColorSliders.Key.all) }
+        guard sectionName != EditState.SectionKey.color else { return Set(ColorSliders.Key.section) }
         return Set(
             SliderPanelLayout.sections
                 .filter { $0.storageKey == sectionName }

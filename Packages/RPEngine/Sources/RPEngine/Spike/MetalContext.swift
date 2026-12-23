@@ -110,6 +110,8 @@ public final class MetalContext: @unchecked Sendable {
         // no constant from the files above — and appended **last** so no
         // earlier file's line numbers move.
         ("RenderShaderSources", "BlemishShaders"),
+        // docs/ADR-0036. Reads `kRPLuma`; last for the same reason.
+        ("RenderShaderSources", "EffectShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

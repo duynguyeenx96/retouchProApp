@@ -28,8 +28,7 @@ again.
 Colour change the two add, largest channel out of 255, over five test colours:
 skin 2–13, red 1–32, green 1–30, sky 1–12.
 
-Still not read: Clarity, Texture, Dehaze, grain, vignette, noise reduction,
-sharpening, lens correction.
+Clarity, Texture, Dehaze, grain and vignette: ADR-0036.
 
 ## Clicks on a reshaped face
 
@@ -40,6 +39,4 @@ traces the click back; the spot circles on the edited side move with the face.
 Against a dot drawn by the GPU it is within 0.1 px. The untouched side needs
 nothing.
 
-Not covered: the mask brush. Its one mask narrows the skin node, which runs
-before the reshape, and the eyes and teeth node, which runs after it, so tracing
-the stroke back would fix one and break the other. It needs a mask per side.
+The mask brush follows in ADR-0036.

@@ -197,5 +197,12 @@ public enum GradeZone: String, CaseIterable, Sendable {
 
     /// Values that say *where* and not *how much*: a preset at half strength
     /// keeps them whole.
-    public static let placementKeys = Set(allCases.map(\.hueKey) + [balanceKey])
+    public static let placementKeys = Set(
+        allCases.map(\.hueKey) + [balanceKey] + effectPlacement.map(\.key))
+
+    /// The same for a vignette and grain (docs/ADR-0036), each with the amount it
+    /// belongs to.
+    static let effectPlacement = [
+        (key: "vignetteReach", amount: "vignette"), (key: "grainSize", amount: "grain"),
+    ]
 }

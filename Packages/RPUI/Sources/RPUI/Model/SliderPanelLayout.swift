@@ -752,7 +752,7 @@ public enum SliderPanelLayout {
             // drift apart.
             parameters: Self.parameters(
                 in: EditState.SectionKey.color,
-                keys: ColorSliders.Key.all,
+                keys: ColorSliders.Key.section,
                 labels: [
                     ColorSliders.Key.exposure: ("Phơi sáng", "+ sáng hơn (+5 EV) · − tối hơn (−5 EV)"),
                     ColorSliders.Key.contrast: ("Tương phản", "+ tương phản mạnh · − phẳng lại"),
@@ -772,6 +772,15 @@ public enum SliderPanelLayout {
                     GradeZone.balanceKey: (
                         "Cân bằng hai vùng", "+ nghiêng về màu vùng sáng · − nghiêng về màu vùng tối"
                     ),
+                    EffectSliders.Key.texture: ("Kết cấu", "+ rõ chi tiết nhỏ · − mịn lại"),
+                    EffectSliders.Key.clarity: ("Độ trong", "+ nổi khối · − mềm lại"),
+                    EffectSliders.Key.dehaze: ("Khử mù", "+ bớt mù · − thêm mù"),
+                    EffectSliders.Key.vignette: ("Viền góc", "+ sáng bốn góc · − tối bốn góc"),
+                    EffectSliders.Key.vignetteReach: (
+                        "Viền góc · Khoảng cách", "+ dồn ra góc · − lan vào giữa"
+                    ),
+                    EffectSliders.Key.grain: ("Hạt phim", "nhiều hạt hơn (chỉ một chiều)"),
+                    EffectSliders.Key.grainSize: ("Hạt phim · Cỡ hạt", "+ hạt to · − hạt nhỏ"),
                     ColorSliders.Key.autoDodgeBurn: (
                         "Dodge & Burn tự động", "đều sáng tối hơn (chỉ một chiều)"
                     ),
@@ -1004,7 +1013,7 @@ enum ColorPanelGroup: String, CaseIterable {
             return GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] }
                 + [GradeZone.balanceKey]
         case .calibration: return CalibrationAxis.allCases.map(\.key)
-        case .effects: return [Key.autoDodgeBurn]
+        case .effects: return EffectSliders.Key.all + [Key.autoDodgeBurn]
         }
     }
 

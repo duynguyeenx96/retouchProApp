@@ -39,6 +39,8 @@ struct ManualMaskOverlay: View {
     /// What part of the picture the mask was painted on `frame` shows
     /// (docs/ADR-0031).
     let layout: CropFrame
+    /// Moves the strokes along with a reshaped face.
+    var warp: WarpPointMap?
     /// Where that picture is drawn, in the edited pane's coordinates.
     let frame: CGRect
     /// x of the edited pane inside the canvas — non-zero only in the Mac's
@@ -72,7 +74,8 @@ struct ManualMaskOverlay: View {
         var path = Path()
         let points = stroke.points.map {
             let view = ManualMaskBrushGeometry.viewPoint(
-                maskPoint: layout.outputPoint(ofImage: $0.location), imageSize: layout.size,
+                maskPoint: layout.outputPoint(
+                    ofImage: warp?.edited($0.location) ?? $0.location), imageSize: layout.size,
                 frame: frame)
             return CGPoint(x: view.x + paneOriginX, y: view.y)
         }

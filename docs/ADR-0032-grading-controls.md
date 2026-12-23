@@ -41,8 +41,8 @@ Every new value is neutral at 0, and a document without them renders as before.
   raw file was shot in, so it is a correction and not a look. Incremental values
   still come over.
 - Read since ADR-0035: parametric curve, camera calibration.
-- Not read: Clarity / Texture / Dehaze,
-  grain, vignette, noise reduction, lens correction.
+- Texture, Clarity, Dehaze, grain and vignette: ADR-0036.
+- Not read: noise reduction, lens correction.
 
 The formulas are this app's own. Adobe does not publish theirs, so an imported
 preset is close to Lightroom's result and not equal to it; the difference has

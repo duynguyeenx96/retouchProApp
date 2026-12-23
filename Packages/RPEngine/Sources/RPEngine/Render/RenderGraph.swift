@@ -13,6 +13,8 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case color = 100
     /// The preset layer, graded on top of the corrected photo (docs/ADR-0030).
     case look = 110
+    /// Texture, Clarity, Dehaze (docs/ADR-0036).
+    case detail = 120
     /// "Tẩy vết" (``BlemishHealRenderNode``): after Color so the donor patch is
     /// chosen on the graded picture, before Skin so smoothing runs on skin that
     /// is already clean, before Warp so spot coordinates are original-image
@@ -22,6 +24,8 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case warp = 300
     case eyesTeeth = 400
     case makeup = 500
+    /// Vignette and grain, over everything else.
+    case finish = 600
 
     public static func < (lhs: RenderStage, rhs: RenderStage) -> Bool {
         lhs.rawValue < rhs.rawValue
@@ -121,6 +125,10 @@ public struct RenderRequest: Sendable {
     /// arrive through.
     public var referenceColorTemperatureKelvin: Double?
 
+    /// What the photo is cropped to, for the vignette. The document's own crop
+    /// unless the caller strips that from the document (the canvas does).
+    public var crop: PhotoCrop
+
     public init(
         editState: EditState = EditState(), faces: [FaceRenderInput] = [],
         quality: RenderQuality = .preview,
@@ -134,6 +142,7 @@ public struct RenderRequest: Sendable {
         self.gateMasks = gateMasks
         self.bodySkinMask = bodySkinMask
         self.referenceColorTemperatureKelvin = referenceColorTemperatureKelvin
+        self.crop = editState.crop
     }
 }
 
@@ -315,6 +324,8 @@ public final class RenderGraph: @unchecked Sendable {
         if RPEngineFeatureFlags.colorSliders {
             nodes.append(try ColorRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context, layer: .look))
+            nodes.append(try DetailRenderNode(context: context))
+            nodes.append(try FinishRenderNode(context: context))
         }
         if RPEngineFeatureFlags.blemishHeal {
             nodes.append(try BlemishHealRenderNode(context: context))

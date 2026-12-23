@@ -8,7 +8,7 @@ import RPCore
 /// the tone sliders, white balance, Vibrance/Saturation, the three HSL sliders
 /// of each band, colour grading and the point curves (docs/ADR-0032).
 /// Camera calibration and the parametric curve too (docs/ADR-0035).
-/// Everything else a Lightroom sidecar can carry — Texture, Clarity, Dehaze, grain, vignette, sharpening,
+/// Everything else a Lightroom sidecar can carry — vignette, sharpening,
 /// noise reduction, crop, lens corrections, masks — has nothing to land on
 /// here, so it is left unparsed rather than approximated onto something it
 /// does not mean.
@@ -44,6 +44,14 @@ public struct LightroomXMPSettings: Sendable, Equatable {
     public var calibration: [CalibrationAxis: Double] = [:]
     /// Runs before ``toneCurves``.
     var parametric = ParametricCurve()
+    /// ``EffectSliders/Key`` → value (docs/ADR-0036).
+    var effects: [String: Double] = [:]
+    struct Vignette: Sendable, Equatable {
+        var amount = 0.0
+        var midpoint = 50.0
+    }
+    /// The lens-correction one and the post-crop one.
+    var vignettes = [Vignette(), Vignette()]
 
     public init(
         exposure2012: Double? = nil, contrast2012: Double? = nil, highlights2012: Double? = nil,
@@ -72,7 +80,8 @@ public struct LightroomXMPSettings: Sendable, Equatable {
             && saturationAdjustment.isEmpty && hueAdjustment.isEmpty
             && luminanceAdjustment.isEmpty && whites2012 == nil && blacks2012 == nil
             && tintSaturation.isEmpty && toneCurves.isEmpty
-            && calibration.isEmpty && parametric.isIdentity
+            && calibration.isEmpty && parametric.isIdentity && effects.isEmpty
+            && vignettes.allSatisfy { $0.amount == 0 }
     }
 }
 
@@ -216,6 +225,16 @@ extension LightroomXMPSettings {
             case "ColorGradeMidtoneSat": settings.tintSaturation[.midtones] = number
             case "ColorGradeGlobalHue": settings.tintHue[.global] = number
             case "ColorGradeGlobalSat": settings.tintSaturation[.global] = number
+            case "Texture": settings.effects[EffectSliders.Key.texture] = number
+            case "Clarity2012": settings.effects[EffectSliders.Key.clarity] = number
+            case "Dehaze": settings.effects[EffectSliders.Key.dehaze] = number
+            case "GrainAmount": settings.effects[EffectSliders.Key.grain] = number
+            // 0…100 there, −100…100 here.
+            case "GrainSize": settings.effects[EffectSliders.Key.grainSize] = number * 2 - 100
+            case "VignetteAmount": settings.vignettes[0].amount = number
+            case "VignetteMidpoint": settings.vignettes[0].midpoint = number
+            case "PostCropVignetteAmount": settings.vignettes[1].amount = number
+            case "PostCropVignetteMidpoint": settings.vignettes[1].midpoint = number
             case "ParametricShadows": settings.parametric.shadows = number
             case "ParametricDarks": settings.parametric.darks = number
             case "ParametricLights": settings.parametric.lights = number
@@ -310,6 +329,20 @@ extension LightroomXMPSettings {
                 guard let value = table[name] else { continue }
                 overrides[key] = Slider.clamp(value, to: range)
             }
+        }
+        for (key, value) in effects {
+            // A size with no grain is Lightroom's leftover.
+            if key == EffectSliders.Key.grainSize, effects[EffectSliders.Key.grain, default: 0] <= 0 {
+                continue
+            }
+            overrides[key] = Slider.clamp(value, for: key, in: EditState.SectionKey.color)
+        }
+        let vignette = vignettes[0].amount + vignettes[1].amount
+        if vignette != 0 {
+            let main = abs(vignettes[0].amount) > abs(vignettes[1].amount) ? 0 : 1
+            overrides[EffectSliders.Key.vignette] = Slider.clamp(vignette, to: range)
+            overrides[EffectSliders.Key.vignetteReach] = Slider.clamp(
+                (vignettes[main].midpoint - 50) * 2, to: range)
         }
         for (axis, value) in calibration { overrides[axis.key] = Slider.clamp(value, to: range) }
         return overrides

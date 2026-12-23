@@ -355,20 +355,20 @@ struct SliderPanelLayoutTests {
                 }
             }
         }
-        #expect(bidirectional == 42)
+        #expect(bidirectional == 48)
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
         let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)
         #expect(
             oneDirectional == [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn]
-                + GradeZone.allCases.map(\.saturationKey))
+                + GradeZone.allCases.map(\.saturationKey) + [EffectSliders.Key.grain])
     }
 
     @Test("Every colour slider sits under exactly one heading")
     func colourGroupsCoverTheSection() {
         let grouped = ColorPanelGroup.allCases.flatMap(\.keys)
         #expect(grouped.count == Set(grouped).count)
-        #expect(Set(grouped) == Set(ColorSliders.Key.all))
+        #expect(Set(grouped) == Set(ColorSliders.Key.section))
     }
 
     /// The neutral value has to sit where the fill starts, or the track lies

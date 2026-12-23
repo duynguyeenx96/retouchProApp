@@ -410,6 +410,7 @@ struct CanvasView: View {
                     strokes: live.manualMaskStrokes,
                     liveStroke: liveStroke,
                     layout: layout,
+                    warp: live.warpMap,
                     frame: layoutFrame(layout, in: paneSize),
                     paneOriginX: paneOriginX(in: size)
                 )
@@ -422,6 +423,7 @@ struct CanvasView: View {
                     strokes: [live.manualMaskStrokes[index]],
                     liveStroke: nil,
                     layout: layout,
+                    warp: live.warpMap,
                     frame: layoutFrame(layout, in: paneSize),
                     paneOriginX: paneOriginX(in: size)
                 )
@@ -451,7 +453,9 @@ struct CanvasView: View {
                 viewPoint: viewPoint, paneOriginX: paneOriginX,
                 imageSize: layout.size, frame: layoutFrame(layout, in: paneSize))
         else { return }
-        let point = layout.imagePoint(shown)
+        // The mask works on the face before it is reshaped.
+        let traced = layout.imagePoint(shown)
+        let point = live.warpMap?.original(traced) ?? traced
 
         let start = CFAbsoluteTimeGetCurrent()
         switch phase {
