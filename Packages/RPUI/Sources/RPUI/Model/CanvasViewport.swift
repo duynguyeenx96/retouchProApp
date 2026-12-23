@@ -109,6 +109,13 @@ public struct CanvasViewport: Hashable, Sendable {
         setZoom(zoom * factor, anchor: anchor, viewSize: viewSize)
     }
 
+    /// A point on the canvas, in the coordinates of the pane it is over. Both
+    /// panes show the same part of the photo, so either one will do as an anchor.
+    public static func paneAnchor(_ point: CGPoint, afterPaneOriginX: CGFloat) -> CGPoint {
+        guard afterPaneOriginX > 0, point.x >= afterPaneOriginX else { return point }
+        return CGPoint(x: point.x - afterPaneOriginX, y: point.y)
+    }
+
     /// Keyboard / menu zoom: a fixed step anchored at the centre of the view.
     ///
     /// No `viewSize` needed, and that is not a shortcut: substituting

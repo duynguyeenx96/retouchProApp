@@ -55,10 +55,26 @@ wide. Marks were labelled by eye among the candidates of a looser detector.
 * Clicked through in the macOS app on 2026-12-23: search on four selected photos,
   slider, mole switch, "Tẩy vết" on a found mark, undo.
 
+## Clusters and nostrils (2026-12-23, later)
+
+Two more photos, with small clustered marks on the jaw and cheek.
+
+* One of the eight sectors round a dot may now hold another small dark spot
+  (sector average under 0.3 of the dot's contrast, contrast over 0.1 and over 2.5
+  times the noise). On all thirteen photos this added seven real marks and two
+  harmless ones on plain skin; the labelled score stays 38 of 42. Letting any one
+  sector fail found 41 of 42, but also nose folds, hairs and a jumper.
+* On a raised chin a nostril fell just outside its disc and was taken for a mole,
+  so the mole switch would have healed it away. A large mole-like dot within 0.09
+  of the face's width of a nostril is now dropped. Darkness cannot tell them
+  apart: small moles in the set are as dark.
+* Still missed: raised bumps with no colour of their own, and the most irregular
+  patch of the cluster.
+
 ## Not covered
 
-* **No heavy acne in the set.** Clustered or inflamed acne is untested: the "lighter
-  all round" rule will miss marks that touch each other.
+* **No heavy acne in the set.** Small clusters are found in part (see below);
+  inflamed acne over a whole cheek is untested.
 * Large flat patches (melasma, redness) are not dots; that is "Mịn da".
 * Only the face is searched, not neck or shoulders.
 * Not run on an iPhone.

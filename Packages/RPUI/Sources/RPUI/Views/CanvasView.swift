@@ -109,6 +109,7 @@ struct CanvasView: View {
             .modifier(
                 CanvasInputModifier(
                     viewSize: content,
+                    afterPaneOriginX: paneOriginX(in: geometry.size),
                     imageSize: layout?.size ?? .zero,
                     viewport: $model.viewport,
                     gestureZoomBaseline: $gestureZoomBaseline,
@@ -415,7 +416,7 @@ struct CanvasView: View {
                     paneOriginX: paneOriginX(in: size)
                 )
                 .frame(width: size.width, height: size.height)
-                .clipped()
+                .clipShape(PaneRect(x: paneOriginX(in: size), width: paneSize.width))
             } else if let index = chrome?.previewedMaskStrokeIndex,
                 live.manualMaskStrokes.indices.contains(index)
             {
@@ -428,7 +429,7 @@ struct CanvasView: View {
                     paneOriginX: paneOriginX(in: size)
                 )
                 .frame(width: size.width, height: size.height)
-                .clipped()
+                .clipShape(PaneRect(x: paneOriginX(in: size), width: paneSize.width))
             }
         }
     }
@@ -564,20 +565,24 @@ struct CanvasView: View {
             let warp = spots.isEmpty ? nil : model.live?.warpMap
             ZStack(alignment: .topLeading) {
                 ForEach(Array(origins.enumerated()), id: \.offset) { index, originX in
-                    ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
-                        let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
-                        let shown = index == origins.count - 1 ? warp?.edited(point) : nil
-                        let centre = ManualMaskBrushGeometry.viewPoint(
-                            maskPoint: layout.outputPoint(ofImage: shown ?? point),
-                            imageSize: imageSize, frame: frame)
-                        let r = ManualMaskBrushGeometry.viewLength(
-                            maskLength: spot.radius * Double(longSide), imageSize: imageSize,
-                            frame: frame)
-                        Circle()
-                            .stroke(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                            .frame(width: max(4, 2 * r), height: max(4, 2 * r))
-                            .position(x: originX + centre.x, y: centre.y)
+                    ZStack(alignment: .topLeading) {
+                        ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
+                            let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
+                            let shown = index == origins.count - 1 ? warp?.edited(point) : nil
+                            let centre = ManualMaskBrushGeometry.viewPoint(
+                                maskPoint: layout.outputPoint(ofImage: shown ?? point),
+                                imageSize: imageSize, frame: frame)
+                            let r = ManualMaskBrushGeometry.viewLength(
+                                maskLength: spot.radius * Double(longSide), imageSize: imageSize,
+                                frame: frame)
+                            Circle()
+                                .stroke(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                                .frame(width: max(4, 2 * r), height: max(4, 2 * r))
+                                .position(x: originX + centre.x, y: centre.y)
+                        }
                     }
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .clipShape(PaneRect(x: originX, width: paneSize.width))
                 }
                 if let hover = healHover {
                     let r = ManualMaskBrushGeometry.viewLength(
@@ -691,7 +696,7 @@ struct CanvasView: View {
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .clipped()
+            .clipShape(PaneRect(x: originX, width: paneSize.width))
             .allowsHitTesting(true)
         }
     }
@@ -900,6 +905,17 @@ private struct SplitHandle: View {
     }
 }
 
+/// One pane of the canvas, full height: what is drawn over a zoomed photo must
+/// not run on into the pane beside it.
+private struct PaneRect: Shape {
+    let x: CGFloat
+    let width: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: x, y: rect.minY, width: width, height: rect.height))
+    }
+}
+
 /// Platform input. AppKit events on macOS (scroll = pan, ⌥scroll / pinch =
 /// zoom, drag = pan, double click = fit ⇄ 100 %, **press and hold = show the
 /// original**); SwiftUI gestures on iOS, where the hold is a
@@ -911,6 +927,9 @@ private struct SplitHandle: View {
 /// on both platforms: the picture is the control.
 private struct CanvasInputModifier: ViewModifier {
     let viewSize: CGSize
+    /// Where the "Sau" pane starts, 0 with one pane. Zoom anchors arrive in the
+    /// whole canvas's coordinates and the viewport works in one pane's.
+    var afterPaneOriginX: CGFloat = 0
     let imageSize: CGSize
     @Binding var viewport: CanvasViewport
     @Binding var gestureZoomBaseline: CGFloat?
@@ -940,12 +959,20 @@ private struct CanvasInputModifier: ViewModifier {
                         viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
                     },
                     onZoom: { factor, anchor in
-                        viewport.zoom(by: factor, anchor: anchor, viewSize: viewSize)
+                        viewport.zoom(
+                            by: factor,
+                            anchor: CanvasViewport.paneAnchor(
+                                anchor, afterPaneOriginX: afterPaneOriginX),
+                            viewSize: viewSize)
                         viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
                     },
                     onDoubleClick: { anchor in
                         if viewport.isFittingToWindow {
-                            viewport.setZoom(1, anchor: anchor, viewSize: viewSize)
+                            viewport.setZoom(
+                                1,
+                                anchor: CanvasViewport.paneAnchor(
+                                    anchor, afterPaneOriginX: afterPaneOriginX),
+                                viewSize: viewSize)
                         } else {
                             viewport.fit(imageSize: imageSize, in: viewSize)
                         }

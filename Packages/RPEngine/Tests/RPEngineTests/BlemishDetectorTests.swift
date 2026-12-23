@@ -85,6 +85,37 @@ struct BlemishDetectorTests {
         }
     }
 
+    @Test("Two pimples side by side are both found")
+    func cluster() throws {
+        let image = try Self.image(dots: [
+            (300, 300, 4, Self.red), (319, 300, 4, Self.red),
+        ])
+        let found = BlemishDetector.detect(in: image, faces: [Self.face()])
+        for x in [300.0, 319.0] {
+            #expect(
+                found.contains {
+                    hypot($0.spot.x * Double(Self.size) - x, $0.spot.y * Double(Self.size) - 300) < 4
+                }, "\(x): \(found)")
+        }
+    }
+
+    @Test("A nostril outside the place the landmarks give it is no mole")
+    func nostril() throws {
+        let dark = Self.brown
+        let image = try Self.image(dots: [(300, 300, 5.5, dark)])
+        let plain = BlemishDetector.detect(in: image, faces: [Self.face()])
+        #expect(plain.count == 1 && plain[0].isMole, "\(plain)")
+        // Its landmarks 35 px lower: just past what is blocked around them.
+        let face = Self.face()
+        var landmarks = [CGPoint](repeating: CGPoint(x: 100, y: 80), count: 478)
+        landmarks[1] = CGPoint(x: 600, y: 620)
+        for i in [97, 98] { landmarks[i] = CGPoint(x: 300, y: 335) }
+        for i in [326, 327] { landmarks[i] = CGPoint(x: 400, y: 335) }
+        let input = FaceRenderInput(
+            landmarks: landmarks, faceWidth: face.faceWidth, masks: face.masks)
+        #expect(BlemishDetector.detect(in: image, faces: [input]).isEmpty)
+    }
+
     @Test("Clean skin and hairs across it give nothing")
     func ignoresHair() throws {
         #expect(BlemishDetector.detect(in: try Self.image(), faces: [Self.face()]).isEmpty)

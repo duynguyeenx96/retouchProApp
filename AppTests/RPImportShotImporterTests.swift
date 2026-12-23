@@ -144,7 +144,7 @@ struct RPImportShotImporterTests {
         #expect(summary.importedCount == 2)
         #expect(summary.failedCount == 0)
         #expect(summary.importedShotIDs.count == 2)
-        #expect(summary.message == "2 imported")
+        #expect(summary.message == "Đã nhập 2 ảnh")
 
         let project = try fixture.reloadedProject()
         #expect(project.shots.map(\.originalFileName) == ["DSC00001.png", "DSC00002.png"])
@@ -207,7 +207,7 @@ struct RPImportShotImporterTests {
             at: [fixture.root.appendingPathComponent("ghost.png")], into: fixture.session)
         #expect(summary.failedCount == 1)
         #expect(summary.importedCount == 0)
-        #expect(summary.message.contains("failed"))
+        #expect(summary.message.contains("lỗi"))
     }
 
     // MARK: - Photos

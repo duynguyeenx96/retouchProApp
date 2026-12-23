@@ -139,6 +139,21 @@ struct ExportWiringTests {
 
     // MARK: - The default destination
 
+    @Test("The folder row says where the file really goes")
+    func displayPathInTheSandbox() {
+        let home = "/Users/an/Library/Containers/com.x.RetouchPro/Data"
+        func shown(_ path: String, home: String = home) -> String {
+            ExportDestination.displayPath(URL(fileURLWithPath: path), home: home)
+        }
+        #expect(
+            shown(home + "/Documents/RetouchPro Exports")
+                == "Thư mục riêng của app/RetouchPro Exports")
+        #expect(shown("/Users/an/Desktop/Tet") == "~/Desktop/Tet")
+        #expect(shown("/Volumes/SSD/Tet") == "/Volumes/SSD/Tet")
+        #expect(shown("/Users/anh/Tet") == "/Users/anh/Tet")
+        #expect(shown("/Users/an/Documents/A", home: "/Users/an") == "~/Documents/A")
+    }
+
     @Test("The default destination is a folder this build can actually write to")
     func defaultDestinationIsWritable() throws {
         let directory = ExportDestination.defaultDirectory()

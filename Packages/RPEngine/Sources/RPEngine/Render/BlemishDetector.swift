@@ -98,6 +98,8 @@ private struct FacePatch {
     /// Where a mark may be, and what counts as skin around it.
     let searched: [Bool]
     let skin: [Bool]
+    /// Roughly: seen from below they lie well above these.
+    let nostrils: [CGPoint]
 
     init?(image: CGImage, face input: FaceRenderInput) {
         guard BlemishDetector.canSearch(input),
@@ -166,12 +168,14 @@ private struct FacePatch {
             for i in allowed.indices where blocked[i] > 0 { allowed[i] = 0 }
         }
         // The nostrils are round, dark and surrounded by skin.
+        var nostrils: [CGPoint] = []
         if input.landmarks.count > 327 {
             for (a, b) in [(97, 98), (326, 327)] {
                 let p = input.landmarks[a]
                 let q = input.landmarks[b]
                 let x = (Double(p.x + q.x) / 2 - Double(rect.minX)) * scale
                 let y = (Double(p.y + q.y) / 2 - Double(rect.minY)) * scale
+                nostrils.append(CGPoint(x: x, y: y))
                 let reach = 0.065 * faceWidth
                 for row in max(0, Int(y - reach))..<max(0, min(height, Int(y + reach) + 1)) {
                     for column in max(0, Int(x - reach))..<max(0, min(width, Int(x + reach) + 1))
@@ -181,6 +185,7 @@ private struct FacePatch {
                 }
             }
         }
+        self.nostrils = nostrils
         searched = allowed.map { $0 > 0 }
     }
 
@@ -285,16 +290,30 @@ private struct FacePatch {
         var deviations = ringGreen.map { abs($0 - level) }
         let noise = 1.4826 * Double(Self.percentile(&deviations, 0.5))
         guard contrast > 2 * noise else { return nil }
+        var crowded = 0
         for index in sectors.indices {
             // A hair, fold or edge leaves the dot through one of the sectors.
             let darkest = Double(level - Self.percentile(&sectors[index], 0.05))
             let average = Double(level) - Double(sectors[index].reduce(0, +)) / Double(sectors[index].count)
-            guard darkest < 0.9 * contrast, average < 0.6 * contrast else { return nil }
+            if darkest < 0.9 * contrast, average < 0.6 * contrast { continue }
+            // One sector may hold the next pimple of a cluster: a small dark
+            // spot, where a fold or an edge darkens the whole sector.
+            crowded += 1
+            guard crowded == 1, average < 0.3 * contrast, contrast > 0.1, contrast > 2.5 * noise
+            else { return nil }
         }
         let redContrast = Double(Self.percentile(&ringRed, 0.5)) - inside.red / inside.count
         let isMole = contrast > 0.28 && redContrast > 0.78 * contrast
         // Blood alone never gets this dark: a nostril, a gap between fingers.
         guard isMole || contrast < 0.7 else { return nil }
+        // A small mole by the nose can be as dark as a nostril, so size tells.
+        if isMole, sigma >= 0.01 * face,
+            nostrils.contains(where: {
+                hypot(Double($0.x) - Double(x), Double($0.y) - Double(y)) < 0.09 * face
+            })
+        {
+            return nil
+        }
         return Mark(
             x: Double(x) + 0.5, y: Double(y) + 0.5,
             // The heal is at full strength out to 0.6 of its radius.

@@ -197,11 +197,11 @@ public struct ImportReport: Sendable, Hashable, Codable {
 
     public var duration: TimeInterval { finishedAt.timeIntervalSince(startedAt) }
 
-    /// `"12 imported, 3 skipped, 1 failed"` — the string a status bar wants.
+    /// `"Đã nhập 12 ảnh, bỏ qua 3, lỗi 1"` — shown to the user as it is.
     public var summary: String {
-        var parts: [String] = ["\(importedCount) imported"]
-        if skippedCount > 0 { parts.append("\(skippedCount) skipped") }
-        if failedCount > 0 { parts.append("\(failedCount) failed") }
+        var parts: [String] = ["Đã nhập \(importedCount) ảnh"]
+        if skippedCount > 0 { parts.append("bỏ qua \(skippedCount)") }
+        if failedCount > 0 { parts.append("lỗi \(failedCount)") }
         return parts.joined(separator: ", ")
     }
 

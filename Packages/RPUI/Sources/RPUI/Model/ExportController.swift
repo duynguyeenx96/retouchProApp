@@ -80,11 +80,25 @@ public enum ExportDestination {
 
     /// Tilde-shortened path for the dialog's folder row — of the folder that
     /// will actually be written to, not of a placeholder.
-    public static func displayPath(_ url: URL?, fileManager: FileManager = .default) -> String {
-        let resolved = url ?? defaultDirectory(fileManager: fileManager)
-        let home = NSHomeDirectory()
-        guard home.count > 1, resolved.path.hasPrefix(home) else { return resolved.path }
-        return "~" + resolved.path.dropFirst(home.count)
+    ///
+    /// In the sandbox `home` is the app's container. A folder in there is said
+    /// to be the app's own: "~/Documents/…" sent people to the Mac's Documents,
+    /// where there was nothing.
+    public static func displayPath(
+        _ url: URL?, fileManager: FileManager = .default, home: String = NSHomeDirectory()
+    ) -> String {
+        let path = (url ?? defaultDirectory(fileManager: fileManager)).path
+        func below(_ folder: String) -> String? {
+            guard folder.count > 1, path.hasPrefix(folder + "/") else { return nil }
+            return String(path.dropFirst(folder.count))
+        }
+        guard let container = home.range(of: "/Library/Containers/") else {
+            return below(home).map { "~" + $0 } ?? path
+        }
+        if let inside = below(home + "/Documents") ?? below(home) {
+            return "Thư mục riêng của app" + inside
+        }
+        return below(String(home[..<container.lowerBound])).map { "~" + $0 } ?? path
     }
 }
 

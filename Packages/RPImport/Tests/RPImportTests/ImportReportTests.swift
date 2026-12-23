@@ -25,11 +25,11 @@ struct ImportReportTests {
         #expect(report.failedCount == 0)
         #expect(report.succeeded, "a skip is a decision, not an error")
         #expect(report.importedShotIDs == [shotID])
-        #expect(report.summary == "1 imported, 2 skipped")
+        #expect(report.summary == "Đã nhập 1 ảnh, bỏ qua 2")
 
         report.append(item(.failed(.copyFailed("disk full")), name: "bad.ARW"))
         #expect(!report.succeeded)
-        #expect(report.summary == "1 imported, 2 skipped, 1 failed")
+        #expect(report.summary == "Đã nhập 1 ảnh, bỏ qua 2, lỗi 1")
     }
 
     @Test("Every outcome has readable text a UI or the app log can show")

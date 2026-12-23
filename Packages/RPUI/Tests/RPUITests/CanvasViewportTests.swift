@@ -38,6 +38,27 @@ struct CanvasViewportTests {
     }
 
     /// The reason `zoomStep` can drop its `viewSize` parameter.
+    @Test("Side by side, zooming over either pane keeps what is under the pointer")
+    func zoomAnchorInEitherPane() {
+        let pane = CGSize(width: 488, height: 626)
+        let origin: CGFloat = 490
+        for anchorInPane in [CGPoint(x: 250, y: 190), CGPoint(x: 40, y: 600)] {
+            for canvasX in [anchorInPane.x, anchorInPane.x + origin] {
+                var viewport = CanvasViewport(zoom: 0.2, isFittingToWindow: false)
+                let anchor = CanvasViewport.paneAnchor(
+                    CGPoint(x: canvasX, y: anchorInPane.y), afterPaneOriginX: origin)
+                #expect(anchor == anchorInPane)
+                viewport.zoom(by: 6, anchor: anchor, viewSize: pane)
+                // The image point that was there at 20 % is still there.
+                let now = (anchorInPane.x - pane.width / 2 - viewport.offset.width) / viewport.zoom
+                #expect(abs(now - (anchorInPane.x - pane.width / 2) / 0.2) < 0.001)
+            }
+        }
+        // One pane: nothing to fold.
+        #expect(
+            CanvasViewport.paneAnchor(CGPoint(x: 700, y: 1), afterPaneOriginX: 0).x == 700)
+    }
+
     @Test("Centre-anchored step matches an explicit centre anchor")
     func centreAnchoredStepMatchesExplicitAnchor() {
         var stepped = CanvasViewport(zoom: 0.4, offset: CGSize(width: 37, height: -12))

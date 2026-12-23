@@ -151,7 +151,7 @@ public struct EditorView: View {
                 importBanner
             }
             .frame(maxWidth: 420)
-            .padding(.top, 8)
+            .padding(.top, bannerTop)
         }
         .overlay { exportOverlay }
         #if os(iOS)
@@ -258,6 +258,16 @@ public struct EditorView: View {
     }
 
     // MARK: - Banners
+
+    /// Under the Mac's tool row and the library's header row: over them, the
+    /// banner covered the tabs and "Chọn tất cả" until it was closed.
+    private var bannerTop: CGFloat {
+        #if os(macOS)
+            RPTheme.Metrics.macToolbarHeight + 50
+        #else
+            8
+        #endif
+    }
 
     /// "12 imported, 3 skipped" — the one thing the user needs after a picker
     /// closes. `ImportReport`'s per-item detail goes to the app log instead

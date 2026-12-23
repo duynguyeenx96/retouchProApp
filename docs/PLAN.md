@@ -1020,12 +1020,19 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 **Cập nhật (2026-12-23) — Calibration, đường cong tham số, click trên mặt đã bóp (ADR-0035)**
 
 - Panel Màu có thêm nhóm "Màu gốc (Calibration)"; nhập `.xmp` đọc cả nhóm này lẫn đường cong tham số. Preset nhập từ trước cần nhập lại.
-- "Tẩy vết" và chấm điểm trắng trúng đúng chỗ khi Mặt / Đầu đang có chỉnh. Chưa bấm thử trên app thật.
+- "Tẩy vết" và chấm điểm trắng trúng đúng chỗ khi Mặt / Đầu đang có chỉnh. Đã bấm thử "Tẩy vết".
 
 **Cập nhật (2026-12-23) — Kết cấu, Độ trong, Khử mù, Viền góc, Hạt phim (ADR-0036)**
 
 - Nhóm "Hiệu ứng" trong panel Màu; nhập `.xmp` đọc cả năm. Viền góc bám theo khung cắt. Preset nhập từ trước cần nhập lại.
-- Cọ mask cũng trúng đúng chỗ trên mặt đã bóp. Chưa bấm thử trên app thật.
+- Cọ mask cũng trúng đúng chỗ trên mặt đã bóp.
+
+**Cập nhật (2026-12-23) — Bấm thử trên app thật**
+
+- Đã bấm: tìm mụn 3 ảnh, Dừng, hoàn tác / làm lại cả lượt, Tẩy vết và cọ mask trên mặt đã bóp, Hiệu ứng, Calibration, cắt 1:1 với viền góc, xuất 3 ảnh.
+- Sửa: phóng to ở bên "Sau" chạy lệch khỏi con trỏ; vòng Tẩy vết, vệt cọ, khung mặt tràn sang bên "Trước"; thông báo nhập ảnh che hai tab và còn tiếng Anh; nhãn thư mục xuất ghi `~/Documents` trong khi file nằm trong thư mục riêng của app.
+- Tìm mụn: nhận thêm nốt nằm sát nhau, không còn nhầm lỗ mũi là nốt ruồi (ADR-0034).
+- Chưa làm: nhớ thư mục xuất đã chọn sau khi mở lại app.
 
 **Cập nhật (2026-12-23) — tráng RAW (ADR-0033)**
 
