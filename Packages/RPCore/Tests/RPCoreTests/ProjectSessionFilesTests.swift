@@ -43,6 +43,21 @@ struct ProjectSessionFilesTests {
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
+    @Test("Skin area strokes keep their target, and an older build refuses the file")
+    func skinStrokes() throws {
+        let limit = ManualMaskStroke(
+            radius: 0.1, hardness: 0.5, flow: 1, mode: .add, points: [.init(x: 0.5, y: 0.5)])
+        var skin = limit
+        skin.target = .skin
+        let document = ManualMaskStrokeDocument(strokes: [limit, skin])
+        #expect(document.formatVersion == 2)
+        #expect(ManualMaskStrokeDocument(strokes: [limit]).formatVersion == 1)
+        let data = try RPJSON.encoder.encode(document)
+        #expect(try RPJSON.decoder.decode(ManualMaskStrokeDocument.self, from: data) == document)
+        #expect(document.strokes.painting(.skin) == [skin])
+        #expect(document.strokes.painting(.limit) == [limit])
+    }
+
     @Test("A malformed or future strokes file throws; the loader never half-reads it")
     func strokesDecodeIsStrict() throws {
         let decoder = RPJSON.decoder
@@ -50,8 +65,8 @@ struct ProjectSessionFilesTests {
         #expect(throws: DecodingError.self) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(odd.utf8))
         }
-        let future = #"{"formatVersion":2,"strokes":[]}"#
-        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 2, supported: 1)) {
+        let future = #"{"formatVersion":3,"strokes":[]}"#
+        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 3, supported: 2)) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(future.utf8))
         }
         // Optional fields default; a minimal stroke decodes.

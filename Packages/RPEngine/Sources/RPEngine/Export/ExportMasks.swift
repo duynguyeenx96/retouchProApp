@@ -175,6 +175,7 @@ final class ExportMaskResolver: @unchecked Sendable {
     struct Resolved {
         var gateMasks: [any RenderGateMask] = []
         var bodySkinMask: RenderMask?
+        var skinRegion: SkinRegionCoverage?
         /// Which masks actually reached the request, for the export's notes.
         var applied: [String] = []
         /// Wall-clock ms of rasterising the brush strokes at render size.
@@ -220,10 +221,17 @@ final class ExportMaskResolver: @unchecked Sendable {
         // Rasterised here, at the render's own size, from the strokes — not
         // upsampled from the preview (see the type's note). The coverage is
         // identity-mapped because it *is* at render size.
-        if RPEngineFeatureFlags.manualMask, !masks.brushStrokes.isEmpty {
+        let limits = masks.brushStrokes.painting(.limit)
+        let skin = masks.brushStrokes.painting(.skin)
+        if RPEngineFeatureFlags.manualMask, !skin.isEmpty {
+            resolved.skinRegion = try SkinRegionSession.rasterize(
+                skin, width: width, height: height, context: context)
+            resolved.applied.append("skinRegion")
+        }
+        if RPEngineFeatureFlags.manualMask, !limits.isEmpty {
             let started = DispatchTime.now().uptimeNanoseconds
             let coverage = try ManualMaskSession.rasterize(
-                masks.brushStrokes, width: width, height: height, context: context)
+                limits, width: width, height: height, context: context)
             resolved.brushRasterMilliseconds =
                 Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
             resolved.gateMasks.append(coverage)

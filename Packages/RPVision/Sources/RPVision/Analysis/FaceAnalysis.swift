@@ -12,6 +12,9 @@ public struct FaceAnalysis: Sendable {
     public var imageSize: CGSize
     /// Highest-confidence face first.
     public var faces: [AnalyzedFace]
+    /// The skin of a photo in which no face was found: a cheek, half a face
+    /// (docs/ADR-0039). `nil` when there is a face, or no skin either.
+    public var skinOnly: ParsedFace?
     /// The options this result was produced with. Part of the cache key, so a
     /// cached result can never be served to a caller that asked for something else.
     public var options: FaceAnalyzerOptions
@@ -20,11 +23,12 @@ public struct FaceAnalysis: Sendable {
     public var timings: Timings
 
     public init(
-        imageSize: CGSize, faces: [AnalyzedFace], options: FaceAnalyzerOptions,
-        timings: Timings = Timings()
+        imageSize: CGSize, faces: [AnalyzedFace], skinOnly: ParsedFace? = nil,
+        options: FaceAnalyzerOptions, timings: Timings = Timings()
     ) {
         self.imageSize = imageSize
         self.faces = faces
+        self.skinOnly = skinOnly
         self.options = options
         self.timings = timings
     }

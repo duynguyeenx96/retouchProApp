@@ -385,7 +385,7 @@ struct RenderGraphTests {
         // spot heal), still **one**
         // `makeLibrary(source:)` call and therefore one compile per process —
         // the property `RenderGraph.prewarm()` relies on.
-        #expect(MetalContext.shaderSources.count == 11)
+        #expect(MetalContext.shaderSources.count == 12)
         // A missing resource would surface as `shaderSourceMissing` at init, but
         // a source that compiled and produced no symbols would not.
         for name in [

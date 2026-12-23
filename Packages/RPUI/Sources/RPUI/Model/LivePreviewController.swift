@@ -163,6 +163,19 @@ public final class LivePreviewController {
     @ObservationIgnored
     public internal(set) var manualMaskDocument: [ManualMaskStroke] = []
 
+    /// What the user corrected of the skin area (docs/ADR-0039), built with the
+    /// first such stroke of a shot.
+    @ObservationIgnored
+    var skinRegion: SkinRegionSession?
+    /// "Hiện vùng da": the canvas shows the area in red instead of the sliders'
+    /// work on it.
+    public var showsSkinArea = false {
+        didSet { if showsSkinArea != oldValue { invalidate() } }
+    }
+
+    /// Whole faces among ``faces``, which may instead hold skin alone.
+    public var detectedFaceCount: Int { faces.lazy.filter { !$0.isSkinOnly }.count }
+
     /// `true` once ``prepareShotMasks(for:contentHash:)`` has finished for the
     /// open shot (including the fast "both flags off" return), i.e. once
     /// ``subjectMask`` and ``bodySkinMask`` are *final* rather than "not yet".
@@ -269,7 +282,6 @@ public final class LivePreviewController {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
         self.editState = editState.withoutCrop
         vignetteCrop = Self.vignetteCrop(of: editState)
-        manualMaskDocument = manualMaskStrokes
         guard openContentHash != contentHash || sourceSize != image.pixelSize else {
             // Same shot, new edits: keep the texture and the faces — and bring
             // the brush in line with the document it was handed.
@@ -277,6 +289,7 @@ public final class LivePreviewController {
             invalidate()
             return
         }
+        manualMaskDocument = manualMaskStrokes
         isPreparing = true
         failureMessage = nil
         faces = []
@@ -534,6 +547,7 @@ public final class LivePreviewController {
     /// (`edits/<shot id>.strokes.json`, docs/ADR-0019 addendum 2026-09-23).
     private func prepareManualMask(for image: PreviewImage) {
         manualMask = nil
+        skinRegion = nil
         guard RPEngineFeatureFlags.manualMask else { return }
         let width = Int(image.pixelSize.width)
         let height = Int(image.pixelSize.height)
@@ -545,6 +559,7 @@ public final class LivePreviewController {
             Self.log.log(
                 "manual mask session: \(width, privacy: .public)x\(height, privacy: .public)")
             replayManualMaskDocument(into: session)
+            replaySkinStrokes()
         } catch {
             // Not a canvas failure: every node keeps working, there is just
             // nothing to paint with.
@@ -561,13 +576,14 @@ public final class LivePreviewController {
     /// storage — see `Research/bench/p6-manual-mask-strokes-macos.json`.
     func replayManualMaskDocument(into session: ManualMaskSession) {
         let size = CGSize(width: session.width, height: session.height)
+        let strokes = manualMaskDocument.painting(.limit)
         let started = CFAbsoluteTimeGetCurrent()
         do {
-            try session.replaceStrokes(manualMaskDocument.map { BrushStroke($0, imageSize: size) })
-            if !manualMaskDocument.isEmpty {
+            try session.replaceStrokes(strokes.map { BrushStroke($0, imageSize: size) })
+            if !strokes.isEmpty {
                 let ms = String(format: "%.1f", (CFAbsoluteTimeGetCurrent() - started) * 1000)
                 Self.log.log(
-                    "manual mask replayed: \(self.manualMaskDocument.count, privacy: .public) stroke(s) in \(ms, privacy: .public) ms"
+                    "manual mask replayed: \(strokes.count, privacy: .public) stroke(s) in \(ms, privacy: .public) ms"
                 )
             }
         } catch {
@@ -579,6 +595,7 @@ public final class LivePreviewController {
     private func clearShotMasks() {
         shotMasksReady = false
         manualMask = nil
+        skinRegion = nil
         bodySkinMask = nil
         bodySkinCoverageFraction = nil
         bodySkinUsedSubjectMask = false
@@ -657,6 +674,8 @@ public final class LivePreviewController {
         if let manualMask, !manualMask.isEmpty {
             request.gateMasks.append(manualMask.coverage)
         }
+        request.skinRegion = skinRegion?.coverage
+        request.showsSkinArea = showsSkinArea
         return request
     }
 
@@ -721,7 +740,7 @@ public final class LivePreviewController {
 
     /// The shot's current selection, resolved against the faces actually found.
     public var faceSelection: FaceSelection {
-        FaceSelection(editState).resolved(faceCount: faces.count)
+        FaceSelection(editState).resolved(faceCount: detectedFaceCount)
     }
 
     /// Bounding box of a detected face in preview-texture pixels. See

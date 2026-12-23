@@ -225,7 +225,7 @@ struct ManualMaskBrushBar: View {
             }
             historyButton(
                 title: "Xoá mask", systemImage: "trash",
-                isEnabled: !model.activeStrokes.isEmpty
+                isEnabled: !model.activeStrokes.painting(.limit).isEmpty
             ) {
                 model.clearBrushStrokes()
             }
@@ -297,7 +297,7 @@ struct ManualMaskBrushHeader: View {
     private var strokeCountText: String {
         // The document's count: a reopened shot has its strokes back
         // (docs/ADR-0025), so there is no "saved mask without strokes" state.
-        let count = model.activeStrokes.count
+        let count = model.activeStrokes.painting(.limit).count
         return count > 0 ? "\(count) nét" : "chưa có nét nào"
     }
 }

@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import RPCore
+import RPEngine
 
 /// The purely-visual state of the shell: which tab, which slider group, which
 /// filter, which export options.
@@ -122,20 +123,25 @@ public final class EditorChrome {
     public var tab: Tab = .library {
         didSet {
             if tab != .edit {
-                isBrushing = false
+                disarmBrush()
                 if macTool.takesClicks { macTool = .pan }
             }
         }
     }
     /// Which slider group the sheet / panel / rail is showing.
-    public var activeGroupKey: String = SliderPanelLayout.defaultSectionKey
+    public var activeGroupKey: String = SliderPanelLayout.defaultSectionKey {
+        didSet { if activeGroupKey != oldValue { skinBrush = nil } }
+    }
     /// The toolbar tool. Picking "Tẩy vết" puts the mask brush away: both take
     /// over a click on the canvas, and two armed modes would leave the user
     /// guessing which one a click goes to (the same rule ``selectRailItem(_:)``
     /// applies between the brush and the preset panel).
     public var macTool: MacTool = .pan {
         didSet {
-            if macTool.takesClicks { isBrushing = false }
+            if macTool.takesClicks {
+                isBrushing = false
+                skinBrush = nil
+            }
             // The crop tool also takes the panel slot.
             if macTool == .crop { presetLibrary = nil }
         }
@@ -161,7 +167,9 @@ public final class EditorChrome {
     /// (docs/PLAN.md §Phase 3). Like every other property here it is pure
     /// chrome: the library writes through ``EditorModel``, and closing it
     /// changes nothing on disk.
-    public var presetLibrary: PresetLibraryKind?
+    public var presetLibrary: PresetLibraryKind? {
+        didSet { if presetLibrary != nil { skinBrush = nil } }
+    }
 
     /// `true` while "Cọ mask thủ công" is armed (docs/PLAN.md §6.1,
     /// docs/ADR-0019): the brush bar is on screen and a drag on the canvas
@@ -174,7 +182,31 @@ public final class EditorChrome {
     /// bug, which is what letting the two coexist necessarily looked like). To
     /// paint for a different group now, arm the brush again after switching —
     /// see ``selectRailItem(_:)``.
-    public var isBrushing = false
+    public var isBrushing = false {
+        didSet { if isBrushing { skinBrush = nil } }
+    }
+    /// "Thêm vùng da" / "Bớt vùng da" while one of them is armed
+    /// (docs/ADR-0039). Unlike ``isBrushing`` it leaves its panel open.
+    public var skinBrush: BrushMode? {
+        didSet {
+            guard skinBrush != nil else { return }
+            isBrushing = false
+            if macTool.takesClicks { macTool = .pan }
+        }
+    }
+    /// The size of that brush; its mode is ``skinBrush``.
+    public var skinBrushSettings = ManualMaskBrushSettings(size: 20, hardness: 60)
+    /// "Hiện vùng da".
+    public var showsSkinArea = false
+
+    /// `true` while a drag on the canvas paints, whatever it paints.
+    public var isPainting: Bool { isBrushing || skinBrush != nil }
+    /// `true` while the canvas shows the skin area in red: only next to the
+    /// switch that turns it off.
+    public var tintsSkin: Bool {
+        (showsSkinArea || skinBrush != nil) && activeSection.worksOnSkin && !isBrushing
+            && presetLibrary == nil && macTool != .crop
+    }
     /// Size / hardness / flow / add-or-erase. Chrome, not document —
     /// ``ManualMaskBrushSettings`` says why at length.
     public var brush = ManualMaskBrushSettings()
@@ -292,6 +324,7 @@ public final class EditorChrome {
     /// on.
     public func disarmBrush() {
         isBrushing = false
+        skinBrush = nil
         previewedMaskStrokeIndex = nil
     }
 

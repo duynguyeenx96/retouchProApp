@@ -230,7 +230,11 @@ struct FaceAnalysisRenderBridgeTests {
 
         for (group, kind) in FaceAnalysisRenderBridge.groups {
             let mask = try #require(input.masks[kind], "no mask for \(kind)")
-            let feathered = parsing.feathered(group)
+            // The nose is skin (docs/ADR-0039).
+            let feathered =
+                kind == .skin
+                ? parsing.feathered([.skin, .nose], radius: group.recommendedFeatherRadius)
+                : parsing.feathered(group)
             let hard = parsing.hardMask(for: group)
             #expect(mask.values == feathered, "\(kind) is not the feathered mask")
             // …and the two are genuinely different for this fixture, or the
@@ -476,5 +480,34 @@ struct FaceAnalysisRenderBridgeTests {
             options: FaceAnalyzerOptions())
         #expect(FaceAnalysisRenderBridge.renderInputs(from: empty).isEmpty)
         #expect(FaceAnalysisRenderBridge.renderInputs(from: empty, renderScale: 0.3).isEmpty)
+    }
+
+    @Test("Skin without a face becomes one input of its own, and gives way to a face")
+    func skinOnly() throws {
+        let parsed = ParsedFace(
+            mask: FaceParsingMask(
+                width: Self.maskSide, height: Self.maskSide, labels: Self.labels()),
+            region: CropRegion(
+                center: CGPoint(x: 3000, y: 2000), side: 6000, rotation: 0,
+                outputSide: Self.maskSide))
+        var analysis = Self.analysis([])
+        analysis.skinOnly = parsed
+        let input = try #require(
+            FaceAnalysisRenderBridge.renderInputs(from: analysis, renderScale: 0.5).first)
+        #expect(input.isSkinOnly && input.landmarks.isEmpty)
+        #expect(abs(input.faceWidth - parsed.estimatedFaceWidth / 2) < 1e-6)
+        #expect(input.masks[.skin] != nil)
+
+        var withFace = Self.singleFace
+        withFace.skinOnly = parsed
+        let inputs = FaceAnalysisRenderBridge.renderInputs(from: withFace)
+        #expect(inputs.count == 1 && inputs[0].isSkinOnly == false)
+    }
+
+    @Test("The nose is skin to every slider that works on skin")
+    func noseIsSkin() throws {
+        let skin = try #require(
+            FaceAnalysisRenderBridge.renderInputs(from: Self.singleFace).first?.masks[.skin])
+        #expect(skin.values[34 * Self.maskSide + 32] > 250)
     }
 }

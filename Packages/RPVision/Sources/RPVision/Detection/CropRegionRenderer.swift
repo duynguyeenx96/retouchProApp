@@ -22,8 +22,11 @@ public final class CropRegionRenderer {
     }
 
     /// Areas outside the source image come out black, matching MediaPipe's
-    /// `ImageToTensorCalculator` with `border_mode: BORDER_ZERO`.
-    public func render(_ image: CGImage, region: CropRegion) throws -> CVPixelBuffer {
+    /// `ImageToTensorCalculator` with `border_mode: BORDER_ZERO`, unless `outside`
+    /// says otherwise.
+    public func render(
+        _ image: CGImage, region: CropRegion, outside: CIColor = .black
+    ) throws -> CVPixelBuffer {
         let side = region.outputSide
         let height = CGFloat(image.height)
         let source = CIImage(cgImage: image)
@@ -38,7 +41,7 @@ public final class CropRegionRenderer {
             .transformed(by: transform, highQualityDownsample: true)
             .cropped(to: CGRect(x: 0, y: 0, width: side, height: side))
         let opaque = sampled.composited(
-            over: CIImage(color: .black).cropped(
+            over: CIImage(color: outside).cropped(
                 to: CGRect(x: 0, y: 0, width: side, height: side)))
 
         let buffer = try makeBuffer(side: side)

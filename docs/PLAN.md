@@ -1485,6 +1485,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Vùng da và màu da (ADR-0039)**
+
+- Ảnh không có đủ mặt: tự tìm vùng da từ cả ảnh; ảnh nào không nhận ra thì tô bằng cọ.
+- Panel Mịn da, Bóng dầu và Mụn có "Hiện vùng da", "Thêm vùng da", "Bớt vùng da", "Về vùng tự nhận"; thanh kéo, tìm mụn và file xuất cùng theo vùng này.
+- "Khử đỏ" và "Đều màu da" kéo về màu da lành xung quanh, giữ lỗ chân lông, giữ sắc ấm của bóng, không nhuộm vải trắng.
+- Tìm mụn: thêm mụn đầu mủ và nốt sưng đỏ.
+- Chưa làm: click thử các nút mới trong app.
+
 **Cập nhật (2026-12-23) — Khử noise, DNG hiện đen (ADR-0037)**
 
 - Nhóm "Khử noise" trong panel Màu: "Noise sáng tối" và "Noise màu"; nhập `.xmp` đọc noise sáng tối. Preset nhập từ trước cần nhập lại.

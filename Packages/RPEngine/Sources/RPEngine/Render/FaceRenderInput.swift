@@ -80,14 +80,19 @@ public struct FaceRenderInput: Sendable, Equatable {
     /// does not.
     public var faceWidth: CGFloat
     public var masks: [RenderMaskKind: RenderMask]
+    /// Skin without a face round it (docs/ADR-0039): a cheek, half a face. Only
+    /// "Da" and "Mụn" work on one; `faceWidth` is an estimate, and it is not
+    /// counted among the faces.
+    public var isSkinOnly: Bool
 
     public init(
         landmarks: [CGPoint] = [], faceWidth: CGFloat,
-        masks: [RenderMaskKind: RenderMask] = [:]
+        masks: [RenderMaskKind: RenderMask] = [:], isSkinOnly: Bool = false
     ) {
         self.landmarks = landmarks
         self.faceWidth = faceWidth
         self.masks = masks
+        self.isSkinOnly = isSkinOnly
     }
 
     /// The same face against an image scaled by `scale`.
@@ -95,6 +100,6 @@ public struct FaceRenderInput: Sendable, Equatable {
         FaceRenderInput(
             landmarks: landmarks.map { CGPoint(x: $0.x * scale, y: $0.y * scale) },
             faceWidth: faceWidth * scale,
-            masks: masks.mapValues { $0.scaled(by: scale) })
+            masks: masks.mapValues { $0.scaled(by: scale) }, isSkinOnly: isSkinOnly)
     }
 }

@@ -62,6 +62,7 @@ struct CanvasView: View {
     /// inside the session would be a second thing to keep in step with undo.
     /// It exists only to draw the overlay before the stroke is committed.
     @State private var liveStroke: BrushStroke?
+    @State private var strokeTarget = ManualMaskStroke.Target.limit
     /// Main-thread milliseconds spent in `beginStroke`/`extendStroke` for the
     /// stroke in flight — the brush's half of the measurement ADR-0019 asks for
     /// before the flag goes on. Logged once per stroke, not per event.
@@ -178,6 +179,9 @@ struct CanvasView: View {
             }
         }
         .task(id: taskKey) { await load() }
+        .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
+            model.live?.showsSkinArea = tints
+        }
     }
 
     /// The size one pane gets. In the Mac's dual-pane comparison the picture is
@@ -374,7 +378,7 @@ struct CanvasView: View {
     /// showing the untouched original (painting a mask onto the "Trước" side
     /// would be painting onto a picture the mask does not change).
     private var isBrushing: Bool {
-        guard chrome?.isBrushing == true, original != nil,
+        guard chrome?.isPainting == true, original != nil,
             !model.beforeAfter.showsOriginalFullFrame
         else { return false }
         return model.live?.canPaintManualMask ?? false
@@ -450,7 +454,7 @@ struct CanvasView: View {
         _ phase: CanvasBrushPhase, at viewPoint: CGPoint, paneSize: CGSize,
         paneOriginX: CGFloat
     ) {
-        guard let live = model.live, let settings = chrome?.brush, let layout else { return }
+        guard let live = model.live, let chrome, let layout else { return }
         if phase == .ended {
             endStroke(live: live)
             return
@@ -467,7 +471,14 @@ struct CanvasView: View {
         let start = CFAbsoluteTimeGetCurrent()
         switch phase {
         case .began:
-            live.beginManualMaskStroke(at: point, settings: settings)
+            let settings = chrome.skinBrush == nil ? chrome.brush : chrome.skinBrushSettings
+            if let mode = chrome.skinBrush {
+                strokeTarget = .skin
+                live.beginSkinStroke(at: point, mode: mode, settings: settings)
+            } else {
+                strokeTarget = .limit
+                live.beginManualMaskStroke(at: point, settings: settings)
+            }
             var stroke = BrushStroke(
                 radius: settings.radiusInMaskPixels, hardness: settings.hardnessFraction,
                 flow: settings.flowFraction, mode: settings.mode)
@@ -479,7 +490,10 @@ struct CanvasView: View {
             // the brush refused (the "Trước" pane): ignored rather than started
             // half-way through.
             guard liveStroke != nil else { return }
-            live.extendManualMaskStroke(to: point)
+            switch strokeTarget {
+            case .skin: live.extendSkinStroke(to: point)
+            case .limit: live.extendManualMaskStroke(to: point)
+            }
             liveStroke?.points.append(BrushPoint(location: point))
         case .ended:
             return
@@ -492,8 +506,10 @@ struct CanvasView: View {
         // The finished stroke becomes part of the shot's document — saved to
         // `edits/<id>.strokes.json` and one step of the shot's history
         // (docs/ADR-0025) — not something the canvas keeps to itself.
-        if let finished = live.endManualMaskStroke(), let size = live.manualMaskPixelSize {
-            model.recordBrushStroke(finished, maskSize: size)
+        let finished =
+            strokeTarget == .skin ? live.endSkinStroke() : live.endManualMaskStroke()
+        if let finished, let size = live.manualMaskPixelSize {
+            model.recordBrushStroke(finished, maskSize: size, target: strokeTarget)
         }
         live.logManualMaskStroke(
             points: stroke.points.count, paintMilliseconds: strokePaintMilliseconds)
@@ -620,7 +636,8 @@ struct CanvasView: View {
     @ViewBuilder
     private func blemishMarksOverlay(size: CGSize, paneSize: CGSize) -> some View {
         if model.showsBlemishMarks, chrome?.activeGroupKey == SliderPanelLayout.PanelKey.acne,
-            chrome?.isBrushing != true, chrome?.presetLibrary == nil, chrome?.macTool != .crop,
+            chrome?.isBrushing != true, chrome?.tintsSkin != true, chrome?.presetLibrary == nil,
+            chrome?.macTool != .crop,
             !isHealing, let original, let layout, let spots = model.autoBlemishes?.spots,
             !spots.isEmpty
         {
@@ -722,7 +739,7 @@ struct CanvasView: View {
     /// these outlines say *which* face a chip means.
     @ViewBuilder
     private func faceOutlines(size: CGSize, paneSize: CGSize) -> some View {
-        if let live = model.live, live.faces.count > 1, let layout, !isCropping,
+        if let live = model.live, live.detectedFaceCount > 1, let layout, !isCropping, !isBrushing,
             !model.beforeAfter.showsOriginalFullFrame
         {
             let frame = layoutFrame(layout, in: paneSize)
@@ -753,7 +770,8 @@ struct CanvasView: View {
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(PaneRect(x: originX, width: paneSize.width))
-            .allowsHitTesting(true)
+            // These tools take clicks on the faces themselves.
+            .allowsHitTesting(!isHealing && !isPickingWhite)
         }
     }
 

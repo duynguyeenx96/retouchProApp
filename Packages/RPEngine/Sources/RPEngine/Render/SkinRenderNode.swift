@@ -47,9 +47,8 @@ import RPCore
 ///   cannot tell a wrinkle from any other dark fine line (a stray hair, a lash),
 ///   and it is bounded by the guided filter's radius, so it reaches fine lines
 ///   and not deep folds.
-/// * **Khử đỏ** works on `R − (G+B)/2` against its local mean, not on a
-///   perceptual redness axis and not on the Selective Color table commands.js
-///   used (that table needs a full CMYK round trip for one slider).
+/// * **Khử đỏ** and **Đều màu da** do not use `low`: they pull towards the
+///   healthy skin near by, see ``SkinToneLayers`` and docs/ADR-0039.
 ///
 /// Gated by `RPEngineFeatureFlags.skinSliders` **and** `.guidedFilter` (the node
 /// owns a `GuidedFilter`). `RPEngineFeatureFlags.enableSkinRenderGraph()` sets
@@ -129,6 +128,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     /// `encode`, not on `init`.
     private let bodyMask: MaskRasteriser
     private let compositePipeline: any MTLComputePipelineState
+    private let tone: SkinToneLayers
+    /// The skin area with the user's corrections, allocated on first use.
+    private var regionMask: (any MTLTexture)?
+    private var lastTone: (reference: any MTLTexture, even: any MTLTexture)?
 
     /// Phase 6.1: multiplies a ``RenderGateMask`` into the skin coverage.
     ///
@@ -280,6 +283,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         self.skinMask = try MaskRasteriser(kind: .skin, context: context)
         self.bodyMask = try MaskRasteriser(wholeFrame: context)
         self.compositePipeline = try context.computePipeline("rp_skin_composite")
+        self.tone = try SkinToneLayers(context: context)
     }
 
     public func prewarm() throws {
@@ -290,6 +294,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
                          "rp_gf_coefficients", "rp_gf_reconstruct"] {
             _ = try context.computePipeline(function)
         }
+        try SkinToneLayers.prewarm(context: context)
         // Only when a gate source is on: with both flags off these kernels are
         // never dispatched, and compiling them would charge every launch for a
         // feature the build does not have. The brush's own painting kernels are
@@ -297,6 +302,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // without the first (see ``GateMaskCompositor``).
         if RPEngineFeatureFlags.manualMask {
             try ManualMaskRasteriser.prewarm(context: context)
+            _ = try context.computePipeline("rp_skin_region")
         }
         if RPEngineFeatureFlags.manualMask || RPEngineFeatureFlags.backgroundLock {
             try GateMaskCompositor.prewarm(context: context)
@@ -310,7 +316,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     }
 
     public func isActive(for request: RenderRequest) -> Bool {
-        guard !SkinSliders(request.editState).isIdentity else { return false }
+        guard request.showsSkinArea || !SkinSliders(request.editState).isIdentity else {
+            return false
+        }
+        if request.skinRegion != nil { return true }
         // No face means no skin mask means every op is multiplied by zero. Saying
         // so here rather than dispatching a full-resolution no-op is the
         // difference between "the slider does nothing" and "the slider costs
@@ -380,20 +389,24 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         lock.lock()
         let layers = cache?.byteCount ?? 0
         let gated = gatedMasks.reduce(0) { $0 + $1.width * $1.height }
+            + (regionMask.map { $0.width * $0.height } ?? 0)
         lock.unlock()
-        return layers + gated + skinMask.allocatedBytes + bodyMask.allocatedBytes
+        return layers + gated + tone.allocatedBytes + skinMask.allocatedBytes + bodyMask.allocatedBytes
     }
 
     public func releaseIntermediates() {
         lock.lock()
         cache = nil
         gatedMasks = []
+        regionMask = nil
+        lastTone = nil
         lastBoundMask = nil
         // "Forget what you know about the last shot" includes the last shot's
         // coverage verdict; keeping it would answer the next shot's first frame
         // from the previous photo's classification.
         lastBodyCoverage = nil
         lock.unlock()
+        tone.releaseIntermediates()
         skinMask.releaseIntermediates()
         bodyMask.releaseIntermediates()
     }
@@ -432,6 +445,13 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         return (cached.storedBase, cached.storedLow, mask)
     }
 
+    /// The layers "Khử đỏ" and "Đều màu da" last read, or `nil` when neither was up.
+    func debugToneLayers() -> (reference: any MTLTexture, even: any MTLTexture)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return lastTone
+    }
+
     /// The per-face coverage on its own, before the whole-frame merge. Internal;
     /// `BodySkinUnionTests` compares the two.
     var debugFaceMask: (any MTLTexture)? { skinMask.output }
@@ -467,7 +487,9 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     ) throws {
         let sliders = SkinSliders(request.editState)
         let faces = request.faces.filter { $0.masks[.skin] != nil }
-        guard !sliders.isIdentity, !faces.isEmpty else {
+        guard request.showsSkinArea || !sliders.isIdentity,
+            !faces.isEmpty || request.skinRegion != nil
+        else {
             // Not reachable through RenderGraph (isActive gates it), but a direct
             // caller must still get the picture rather than an empty texture.
             try RenderGraph.encodeCopy(
@@ -481,19 +503,12 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         let subsample = subsampleForQuality(request.quality)
         let cache = try self.cache(
             width: source.width, height: source.height, subsample: subsample)
-        guard
-            let faceCoverage = try skinMask.encode(
-                into: commandBuffer, faces: faces, width: source.width, height: source.height)
-        else {
-            // Unreachable: `faces` is filtered to those carrying `.skin`, so the
-            // rasteriser always has something. Copy rather than bind nothing.
-            try RenderGraph.encodeCopy(
-                into: commandBuffer, context: context, source: source, destination: destination)
-            return
-        }
+        // `nil` when nothing was found and the user painted the skin in.
+        let faceCoverage = try skinMask.encode(
+            into: commandBuffer, faces: faces, width: source.width, height: source.height)
 
         // ------------------------------------------------------------------
-        // The coverage the composite reads is built in two steps, and the order
+        // The coverage the composite reads is built in steps, and the order
         // is the point:
         //
         //   1. **widen** — §6.2 unions the per-face BiSeNet coverage with the
@@ -521,7 +536,9 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // no meaning without a face.
         var maskTexture = faceCoverage
         cache.lastUnionUsed = false
-        if RPEngineFeatureFlags.bodySkinSync, let body = request.bodySkinMask {
+        if RPEngineFeatureFlags.bodySkinSync, let body = request.bodySkinMask,
+            let faceCoverage
+        {
             if let bodyCoverage = try bodyMask.encode(
                 into: commandBuffer, masks: [body], width: source.width,
                 height: source.height)
@@ -533,6 +550,18 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
             }
         }
 
+        // Between the two: what the user painted in or out of the area itself.
+        if let region = request.skinRegion {
+            maskTexture = try encodeRegion(
+                region, into: commandBuffer, found: maskTexture, width: source.width,
+                height: source.height)
+        }
+        guard var maskTexture else {
+            try RenderGraph.encodeCopy(
+                into: commandBuffer, context: context, source: source, destination: destination)
+            return
+        }
+
         // Step 2. This is the *whole* of "gate this group with a mask": the node
         // keeps its kernels, its constants and its measured behaviour, and only
         // the coverage texture bound at index 3 below changes (docs/PLAN.md §6.1
@@ -540,6 +569,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // and no body mask the value is still `faceCoverage` and this node is
         // byte-for-byte its pre-Phase-6 self, which is what keeps ADR-0009's
         // golden PSNR valid.
+        let area = maskTexture
         maskTexture = try gate(
             maskTexture, with: request.gateMasks, into: commandBuffer,
             width: source.width, height: source.height)
@@ -547,7 +577,13 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         lastBoundMask = maskTexture
         lock.unlock()
 
-        let faceWidth = faces.map(\.faceWidth).max() ?? 0
+        if request.showsSkinArea {
+            try encodeTint(
+                into: commandBuffer, source: source, mask: maskTexture, destination: destination)
+            return
+        }
+
+        let faceWidth = faces.map(\.faceWidth).max() ?? request.skinRegion?.faceWidth ?? 0
         var baseTexture: (any MTLTexture)?
         var lowTexture: (any MTLTexture)?
         cache.lastBaseUsed = sliders.needsSmoothLayer
@@ -575,6 +611,18 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
                 resources: cache.guidedResources, options: options)
         }
 
+        // From all of the skin, gated or not: "Cọ mask" chooses where to work, not
+        // what healthy skin looks like.
+        let toneLayers =
+            sliders.needsToneLayers
+            ? try tone.encode(
+                into: commandBuffer, source: source, mask: area, faceWidth: faceWidth,
+                redness: Float(sliders.redness / 100))
+            : nil
+        lock.lock()
+        lastTone = toneLayers
+        lock.unlock()
+
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
         encoder.setComputePipelineState(compositePipeline)
         encoder.setTexture(source, index: 0)
@@ -584,6 +632,8 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         encoder.setTexture(lowTexture ?? source, index: 2)
         encoder.setTexture(maskTexture, index: 3)
         encoder.setTexture(destination, index: 4)
+        encoder.setTexture(toneLayers?.reference ?? source, index: 5)
+        encoder.setTexture(toneLayers?.even ?? source, index: 6)
         var params = SkinCompositeParams(
             size: SIMD2<UInt32>(UInt32(source.width), UInt32(source.height)),
             smoothAmount: Float(sliders.smooth / 100),
@@ -600,6 +650,67 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         encoder.dispatchThreadgroups(
             dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
         encoder.endEncoding()
+    }
+
+    // MARK: - The user's corrections (docs/ADR-0039)
+
+    private func encodeRegion(
+        _ region: SkinRegionCoverage, into commandBuffer: any MTLCommandBuffer,
+        found: (any MTLTexture)?, width: Int, height: Int
+    ) throws -> any MTLTexture {
+        let output = try regionTexture(width: width, height: height)
+        let pipeline = try context.computePipeline("rp_skin_region")
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalContext.Failure.noCommandQueue
+        }
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(found ?? region.added.texture, index: 0)
+        encoder.setTexture(region.added.texture, index: 1)
+        encoder.setTexture(region.removed.texture, index: 2)
+        encoder.setTexture(output, index: 3)
+        encodeFullFrame(encoder, pipeline, width: width, height: height, found: found != nil)
+        return output
+    }
+
+    private func encodeTint(
+        into commandBuffer: any MTLCommandBuffer, source: any MTLTexture, mask: any MTLTexture,
+        destination: any MTLTexture
+    ) throws {
+        let pipeline = try context.computePipeline("rp_skin_tint")
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(source, index: 0)
+        encoder.setTexture(mask, index: 1)
+        encoder.setTexture(destination, index: 2)
+        encodeFullFrame(
+            encoder, pipeline, width: source.width, height: source.height, found: true)
+    }
+
+    private func encodeFullFrame(
+        _ encoder: any MTLComputeCommandEncoder, _ pipeline: any MTLComputePipelineState,
+        width: Int, height: Int, found: Bool
+    ) {
+        var params = SkinRegionParams(
+            size: SIMD2(UInt32(width), UInt32(height)), found: found ? 1 : 0)
+        encoder.setBytes(&params, length: MemoryLayout<SkinRegionParams>.stride, index: 0)
+        let dispatch = MetalContext.threadgroups(
+            forWidth: width, height: height, pipeline: pipeline)
+        encoder.dispatchThreadgroups(
+            dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
+        encoder.endEncoding()
+    }
+
+    private func regionTexture(width: Int, height: Int) throws -> any MTLTexture {
+        lock.lock()
+        defer { lock.unlock() }
+        if let regionMask, regionMask.width == width, regionMask.height == height {
+            return regionMask
+        }
+        let made = try SpikeTextureIO.makeTexture(
+            width: width, height: height, device: context.device, pixelFormat: .r8Unorm,
+            usage: [.shaderRead, .shaderWrite])
+        regionMask = made
+        return made
     }
 
     // MARK: - Whole-frame gate masks (docs/PLAN.md §6.1)

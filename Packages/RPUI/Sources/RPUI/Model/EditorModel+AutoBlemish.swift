@@ -34,6 +34,8 @@ extension EditorModel {
             blemishProgress = nil
         }
 
+        // The search reads other photos' strokes from disk.
+        await flushPendingWrites()
         var found: [ShotID: [DetectedBlemish]] = [:]
         var clean = 0
         var unread: [String] = []
@@ -80,13 +82,14 @@ extension EditorModel {
         if clean > 0 {
             parts.append(
                 targets.count == 1
-                    ? "Không thấy nốt nào trên da mặt." : "Có \(clean) ảnh không thấy nốt nào.")
+                    ? "Không thấy nốt nào trên vùng da." : "Có \(clean) ảnh không thấy nốt nào.")
         }
         if !unread.isEmpty {
             let names = unread.prefix(3).joined(separator: ", ")
             parts.append(
-                "Không thấy mặt đủ lớn ở \(unread.count) ảnh: \(names)"
-                    + (unread.count > 3 ? "…" : "."))
+                "Không nhận ra vùng da đủ lớn ở \(unread.count) ảnh: \(names)"
+                    + (unread.count > 3 ? "…" : ".")
+                    + " Mở ảnh đó, bấm Thêm vùng da để tô rồi tìm lại.")
         }
         blemishMessage = parts.joined(separator: " ")
     }
@@ -119,7 +122,8 @@ extension EditorModel {
         replaceActiveEditState(state)
     }
 
-    /// `nil` when the file cannot be read or shows no face large enough.
+    /// `nil` when the file cannot be read or shows no skin large enough, found or
+    /// painted in.
     ///
     /// The faces come from the canvas-sized picture, whose analysis is usually
     /// cached; the marks are looked for on the full-size one, because at canvas
@@ -128,6 +132,9 @@ extension EditorModel {
         let url = originalURL(for: shot)
         let provider = live?.faceProvider ?? NoFaceInputProvider()
         let hash = shot.contentHash ?? shot.id.rawValue
+        let painted = shot.id == activeShot?.id ? activeStrokes : nil
+        let store = self.store
+        let context = live?.renderer.context
         return await Task.detached(priority: .userInitiated) { () -> [DetectedBlemish]? in
             let longEdge = RenderQuality.preview.preferredLongEdge ?? 2048
             guard
@@ -143,11 +150,37 @@ extension EditorModel {
                         contentsOf: url, maxPixelSize: Int(max(size.width, size.height)))
                 else { return nil }
                 let scale = full.pixelSize.width / small.pixelSize.width
+                let strokes = painted ?? (try? store.loadManualMaskStrokes(for: shot.id)) ?? []
+                let correction = context.flatMap {
+                    Self.correction(
+                        strokes.painting(.skin), size: small.pixelSize, scale: scale, context: $0)
+                }
                 let usable = faces.map { $0.scaled(by: scale) }
                     .filter { BlemishDetector.canSearch($0) }
-                guard !usable.isEmpty else { return nil }
-                return BlemishDetector.detect(in: full.cgImage, faces: usable)
+                let isPaintedIn = strokes.contains { $0.target == .skin && $0.mode == .add }
+                guard !usable.isEmpty || (isPaintedIn && correction != nil) else { return nil }
+                return BlemishDetector.detect(
+                    in: full.cgImage, faces: usable, correction: correction)
             }
         }.value
+    }
+
+    /// The painted skin area in the pixels of a picture `scale` times `size`.
+    private nonisolated static func correction(
+        _ strokes: [ManualMaskStroke], size: CGSize, scale: CGFloat, context: MetalContext
+    ) -> SkinCorrection? {
+        guard !strokes.isEmpty else { return nil }
+        do {
+            guard
+                let region = try SkinRegionSession.rasterize(
+                    strokes, width: Int(size.width), height: Int(size.height), context: context)
+            else { return nil }
+            let masks = try region.masks(scale: scale)
+            return SkinCorrection(
+                added: masks.added, removed: masks.removed, faceWidth: region.faceWidth * scale)
+        } catch {
+            log.error("skin area for search failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 }

@@ -58,6 +58,12 @@ public struct ParsedFace: Sendable, Equatable {
         return Self.feather(mask.binaryMask(for: group), width: mask.width, height: mask.height, radius: r)
     }
 
+    /// The same for any classes together, without a seam where they meet.
+    public func feathered(_ classes: [FaceParsingClass], radius: Int) -> [UInt8] {
+        Self.feather(
+            mask.binaryMask(for: classes), width: mask.width, height: mask.height, radius: radius)
+    }
+
     /// Fraction of the crop each class covers. Cheap health check: spike S2 §5
     /// caught a sign error in the roll normalisation with exactly this signal (the
     /// skin fraction ballooned from ~0.145 to 0.20-0.25 when the face collapsed

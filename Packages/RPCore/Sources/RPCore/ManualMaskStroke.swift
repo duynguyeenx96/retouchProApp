@@ -28,6 +28,14 @@ public struct ManualMaskStroke: Sendable, Hashable {
         case subtract
     }
 
+    /// What a stroke paints.
+    public enum Target: String, Sendable, Hashable, Codable {
+        /// "Cọ mask": where the sliders may work at all.
+        case limit
+        /// "Thêm / Bớt vùng da": what counts as skin (docs/ADR-0039).
+        case skin
+    }
+
     public struct Point: Sendable, Hashable {
         /// Fraction of the image width, 0…1 (a point just outside the frame
         /// is kept: a stamp centred off-frame still covers the edge).
@@ -50,19 +58,24 @@ public struct ManualMaskStroke: Sendable, Hashable {
     public var flow: Double
     public var mode: Mode
     public var points: [Point]
+    public var target: Target
 
-    public init(radius: Double, hardness: Double, flow: Double, mode: Mode, points: [Point]) {
+    public init(
+        radius: Double, hardness: Double, flow: Double, mode: Mode, points: [Point],
+        target: Target = .limit
+    ) {
         self.radius = radius
         self.hardness = hardness
         self.flow = flow
         self.mode = mode
         self.points = points
+        self.target = target
     }
 }
 
 extension ManualMaskStroke: Codable {
     private enum CodingKeys: String, CodingKey {
-        case radius, hardness, flow, mode, points
+        case radius, hardness, flow, mode, points, target
     }
 
     /// Points are one flat `[x, y, pressure, x, y, pressure, …]` array rather
@@ -74,6 +87,7 @@ extension ManualMaskStroke: Codable {
         hardness = try container.decodeIfPresent(Double.self, forKey: .hardness) ?? 0.5
         flow = try container.decodeIfPresent(Double.self, forKey: .flow) ?? 1
         mode = try container.decodeIfPresent(Mode.self, forKey: .mode) ?? .add
+        target = try container.decodeIfPresent(Target.self, forKey: .target) ?? .limit
         let flat = try container.decodeIfPresent([Double].self, forKey: .points) ?? []
         guard flat.count % 3 == 0 else {
             throw DecodingError.dataCorruptedError(
@@ -100,6 +114,7 @@ extension ManualMaskStroke: Codable {
         try container.encode(hardness, forKey: .hardness)
         try container.encode(flow, forKey: .flow)
         try container.encode(mode, forKey: .mode)
+        if target != .limit { try container.encode(target, forKey: .target) }
         var flat: [Double] = []
         flat.reserveCapacity(points.count * 3)
         for point in points {
@@ -122,14 +137,22 @@ extension ManualMaskStroke: Codable {
 /// interaction path.
 public struct ManualMaskStrokeDocument: Sendable, Hashable {
     /// Bump when the stroke encoding changes in a way this build cannot read.
-    public static let currentFormatVersion = 1
+    /// 2: strokes with a ``ManualMaskStroke/target``, which a build that knows
+    /// only 1 would take for "Cọ mask".
+    public static let currentFormatVersion = 2
 
     public var formatVersion: Int
     public var strokes: [ManualMaskStroke]
 
-    public init(strokes: [ManualMaskStroke], formatVersion: Int = Self.currentFormatVersion) {
-        self.formatVersion = formatVersion
+    public init(strokes: [ManualMaskStroke]) {
+        formatVersion = strokes.contains { $0.target != .limit } ? 2 : 1
         self.strokes = strokes
+    }
+}
+
+extension Sequence where Element == ManualMaskStroke {
+    public func painting(_ target: ManualMaskStroke.Target) -> [ManualMaskStroke] {
+        filter { $0.target == target }
     }
 }
 

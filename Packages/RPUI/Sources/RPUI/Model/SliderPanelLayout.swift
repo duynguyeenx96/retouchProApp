@@ -159,6 +159,14 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// picture — or with the Core ML models absent — they cannot do anything,
     /// and the UI says so instead of offering a control that silently no-ops.
     public let needsFace: Bool
+    /// `true` for the panels that need only skin, not a whole face
+    /// (docs/ADR-0039).
+    public var worksOnSkin: Bool {
+        [
+            SliderPanelLayout.PanelKey.smooth, SliderPanelLayout.PanelKey.shine,
+            SliderPanelLayout.PanelKey.acne,
+        ].contains(key)
+    }
 
     /// The `RenderNode.name` whose ``RPEngine/RenderNode/detectionNotice(for:)``
     /// this group should also show, or `nil` for a group that has no detection
@@ -678,7 +686,7 @@ public enum SliderPanelLayout {
             key: PanelKey.acne,
             title: "Mụn",
             panelTitle: "Xoá mụn",
-            sectionCaption: "Tự tìm trên da mặt",
+            sectionCaption: "Tự tìm trên vùng da",
             systemImage: "circle.dotted",
             phase: "Phase 5",
             parameters: [

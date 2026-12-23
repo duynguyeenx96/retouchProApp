@@ -136,11 +136,74 @@ extension LivePreviewController {
     /// shows exactly this list.
     public func setManualMaskStrokes(_ strokes: [ManualMaskStroke]) {
         guard strokes != manualMaskDocument else { return }
+        let old = manualMaskDocument
         manualMaskDocument = strokes
         guard let manualMask else { return }
+        if old.painting(.skin) != strokes.painting(.skin) {
+            replaySkinStrokes()
+            invalidate()
+        }
+        guard old.painting(.limit) != strokes.painting(.limit) else { return }
         let before = manualMask.generation
         replayManualMaskDocument(into: manualMask)
         if manualMask.generation != before { invalidate() }
+    }
+
+    // MARK: - "Thêm vùng da" / "Bớt vùng da" (docs/ADR-0039)
+
+    public var canPaintSkin: Bool { canPaintManualMask }
+
+    public func beginSkinStroke(
+        at point: CGPoint, mode: BrushMode, settings: ManualMaskBrushSettings
+    ) {
+        guard let session = skinSession() else { return }
+        session.beginStroke(
+            radius: settings.radiusInMaskPixels, hardness: settings.hardnessFraction,
+            flow: settings.flowFraction, mode: mode, at: BrushPoint(location: point))
+        invalidate()
+    }
+
+    public func extendSkinStroke(to point: CGPoint) {
+        guard let skinRegion else { return }
+        skinRegion.extendStroke(to: BrushPoint(location: point))
+        invalidate()
+    }
+
+    /// The finished stroke, in mask pixels, for `EditorModel.recordBrushStroke`.
+    public func endSkinStroke() -> BrushStroke? {
+        guard let skinRegion, let finished = skinRegion.endStroke() else { return nil }
+        manualMaskDocument.append(
+            finished.normalized(imageSize: skinRegion.pixelSize, target: .skin))
+        invalidate()
+        return finished
+    }
+
+    private func skinSession() -> SkinRegionSession? {
+        if let skinRegion { return skinRegion }
+        guard let size = manualMaskPixelSize else { return nil }
+        do {
+            skinRegion = try SkinRegionSession(
+                context: renderer.context, width: Int(size.width), height: Int(size.height))
+        } catch {
+            Self.log.error(
+                "skin area session failed: \(String(describing: error), privacy: .public)")
+        }
+        return skinRegion
+    }
+
+    func replaySkinStrokes() {
+        let strokes = manualMaskDocument.painting(.skin)
+        guard !strokes.isEmpty, let session = skinSession() else {
+            skinRegion = nil
+            return
+        }
+        do {
+            try session.replaceStrokes(
+                strokes.map { BrushStroke($0, imageSize: session.pixelSize) })
+        } catch {
+            Self.log.error(
+                "skin area replay failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// One line per finished stroke, for the device console.

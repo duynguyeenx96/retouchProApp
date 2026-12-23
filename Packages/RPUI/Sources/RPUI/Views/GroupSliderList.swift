@@ -41,6 +41,7 @@ struct GroupSliderList: View {
         GroupAvailability.blockedReason(
             section: section,
             detectedFaceCount: model.detectedFaceCount,
+            hasSkin: model.hasSkin,
             preview: GroupAvailability.previewState(of: model.live),
             notices: model.live?.detectionNotices ?? [:])
     }
@@ -115,7 +116,9 @@ struct GroupSliderList: View {
             value: model.slider(parameter.key, in: section.storageKey),
             range: parameter.range,
             thumbSize: thumbSize,
-            isEnabled: blockedReason == nil,
+            // The one slider about skin that has to know where the eyes are.
+            isEnabled: blockedReason == nil
+                && !(parameter.key == SkinSliders.Key.darkCircle && model.detectedFaceCount == 0),
             unit: unit ?? Self.unit(for: parameter.key),
             trackColours: colours,
             onChange: { value in

@@ -96,6 +96,7 @@ kernel void rp_skin_mask(
 //   source — the incoming picture;
 //   base   — the same picture through the guided filter (edge-preserving, radius
 //            ~0.03 x face width): high-frequency skin texture removed, edges kept;
+//   reference, even — SkinToneShaders.metal;
 //   low    — the same picture through a large-radius double box blur (the guided
 //            filter with epsilon >> any local variance degenerates to exactly
 //            that, which GuidedFilterTests.hugeEpsilonIsDoubleBox proves), radius
@@ -125,6 +126,10 @@ struct SkinCompositeParams {
 // Rec.709 luma weights. Applied to gamma-encoded values, which is not
 // photometric luminance — it is the same approximation Photoshop's blend modes
 // make, and commands.js (the code this is ported from) worked the same way.
+// Defined in SkinToneShaders.metal.
+float3 rp_tone_apply(
+    float3 c, float4 reference, float3 even, float redness, float evenTone);
+
 constant float3 kRPLuma = float3(0.2126, 0.7152, 0.0722);
 /// Luma excess over the local mean at which shine removal reaches full strength.
 constant float kRPShineKnee = 0.06;
@@ -141,6 +146,8 @@ kernel void rp_skin_composite(
     texture2d<float, access::read> low [[texture(2)]],
     texture2d<float, access::read> mask [[texture(3)]],
     texture2d<float, access::write> destination [[texture(4)]],
+    texture2d<float, access::sample> reference [[texture(5)]],
+    texture2d<float, access::sample> even [[texture(6)]],
     constant SkinCompositeParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
@@ -169,22 +176,12 @@ kernel void rp_skin_composite(
     //    keepTexture = 1 -> S + detail == I, i.e. the smoothing is cancelled.
     c = mix(c, S + detail * prm.keepTexture, prm.smoothAmount * m);
 
-    // 2. Đều màu da. commands.js used a heavy Gaussian in Photoshop's "Color"
-    //    blend at 55 %: take hue+saturation from the blur, keep luminance. Here:
-    //    rescale the blurred colour to the current luma, then cross-fade.
-    {
-        float lumC = dot(c, kRPLuma);
-        float lumL = dot(L, kRPLuma);
-        float3 evened = L * (lumC / max(lumL, 1e-4));
-        c = mix(c, evened, prm.evenTone * m);
-    }
-
-    // 3. Khử đỏ. "Redness" is the red channel's excess over the mean of the
-    //    other two; only the part *above* the local mean is a blotch, the rest is
-    //    the subject's skin tone and must survive.
-    {
-        float excess = max((c.r - 0.5 * (c.g + c.b)) - (L.r - 0.5 * (L.g + L.b)), 0.0);
-        c.r -= prm.redness * m * excess;
+    // 2 + 3. Khử đỏ, then Đều màu da (docs/ADR-0039, SkinToneShaders.metal).
+    if (prm.redness > 0.0 || prm.evenTone > 0.0) {
+        constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
+        float2 uv = (float2(gid) + 0.5) / float2(prm.size);
+        c = rp_tone_apply(c, reference.sample(bilinear, uv), even.sample(bilinear, uv).rgb,
+                          prm.redness * m, prm.evenTone * m);
     }
 
     // 4. Khử bóng dầu. commands.js: blurred layer, "Darken" blend at 70 %.
@@ -203,6 +200,8 @@ kernel void rp_skin_composite(
     //    for why this is not restricted to the eye sockets yet.
     {
         float w = saturate((dot(L, kRPLuma) - dot(c, kRPLuma)) / kRPDarkKnee);
+        // A nostril or a hair is no shadow under the eye.
+        w *= smoothstep(0.2, 0.4, dot(c, kRPLuma) / max(dot(L, kRPLuma), 1e-4));
         c = mix(c, max(c, L), prm.darkCircle * m * w);
     }
 

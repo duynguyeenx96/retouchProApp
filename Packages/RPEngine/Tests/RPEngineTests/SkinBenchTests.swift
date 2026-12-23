@@ -126,9 +126,14 @@ struct SkinBenchTests {
 
         let compositeReference = SkinReference.composite(
             source: source, base: base, low: low, mask: mask,
-            amounts: SkinReference.Amounts(sliders))
+            amounts: SkinReference.Amounts(sliders),
+            tone: try SkinRenderNodeTests.tone(of: node, context: context))
+        let filtered = SkinRenderNodeTests.filteredSliders
+        let filteredOutput = try SkinRenderNodeTests.runNode(
+            try SkinRenderNode(context: context), context: context,
+            request: SkinRenderNodeTests.request(filtered))
         let endToEndReference = SkinReference.renderNode(
-            source: source, width: width, height: height, faces: [face], sliders: sliders,
+            source: source, width: width, height: height, faces: [face], sliders: filtered,
             subsample: RenderQuality.preview.guidedSubsample)
         let maskReference = SkinReference.rasterisedMask(
             faces: [face], width: width, height: height)
@@ -147,7 +152,8 @@ struct SkinBenchTests {
             let m = try SkinRenderNodeTests.readR8(l.mask, queue: context.commandQueue)
             let reference = SkinReference.composite(
                 source: source, base: b, low: lo, mask: m,
-                amounts: SkinReference.Amounts(single))
+                amounts: SkinReference.Amounts(single),
+                tone: try SkinRenderNodeTests.tone(of: node, context: context))
             perSlider[name] = SpikeTextureIO.psnr(reference, one)
         }
 
@@ -156,9 +162,9 @@ struct SkinBenchTests {
             "reference": "SkinReference (Double CPU, written from the spec)",
             "mask_max_abs_diff": maskWorst,
             "composite_psnr_db": SpikeTextureIO.psnr(compositeReference, output),
-            "end_to_end_psnr_db": SpikeTextureIO.psnr(endToEndReference, output),
+            "end_to_end_psnr_db": SpikeTextureIO.psnr(endToEndReference, filteredOutput),
             "end_to_end_max_abs_diff": SpikeTextureIO.maxAbsoluteDifference(
-                endToEndReference, output),
+                endToEndReference, filteredOutput),
             "per_slider_psnr_db": perSlider,
         ]
     }

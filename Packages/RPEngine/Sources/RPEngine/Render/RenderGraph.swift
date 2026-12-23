@@ -103,6 +103,12 @@ public struct RenderRequest: Sendable {
     /// `RPEngineFeatureFlags.bodySkinSync` is on; every other node ignores it.
     public var bodySkinMask: RenderMask?
 
+    /// What the user corrected of the skin area, or `nil` (docs/ADR-0039). Applied
+    /// after ``bodySkinMask`` and before ``gateMasks``; read by ``SkinRenderNode``.
+    public var skinRegion: SkinRegionCoverage?
+    /// "Hiện vùng da": shows the area in red instead of retouching it.
+    public var showsSkinArea = false
+
     /// The colour temperature at which **this photograph is already neutral**,
     /// in Kelvin, or `nil` for "assume D65".
     ///

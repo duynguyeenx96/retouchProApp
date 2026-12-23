@@ -136,7 +136,31 @@ struct AutoBlemishTests {
         defer { temp.cleanUp() }
         guard let model = try await open(temp, faces: []) else { return }
         await model.findBlemishes()
-        #expect(model.blemishMessage?.hasPrefix("Không thấy mặt") == true)
+        #expect(model.blemishMessage?.hasPrefix("Không nhận ra vùng da") == true)
         #expect(model.activeEditState.isDefault)
+    }
+
+    /// docs/ADR-0039
+    @Test("Painted-in skin is searched on a photo without a face, also when it is not open")
+    func paintedSkin() async throws {
+        try await ExportMaskWiringTests.withFlags(manualMask: true) {
+            let temp = try project()
+            defer { temp.cleanUp() }
+            guard let model = try await open(temp, faces: []) else { return }
+            let ids = temp.project.shots.map(\.id)
+            let dab = BrushStroke(
+                radius: 200, hardness: 1, flow: 1, mode: .add,
+                points: [BrushPoint(location: CGPoint(x: 1024, y: 683))])
+            model.recordBrushStroke(
+                dab, maskSize: CGSize(width: 2048, height: 1366), target: .skin)
+            #expect(model.hasSkin && model.detectedFaceCount == 0)
+            await model.selectNextShot()
+            #expect(!model.hasSkin)
+            await model.selectAllShots()
+            await model.findBlemishes()
+            #expect(AutoBlemishes.read(try temp.store.loadEditState(for: ids[0]))?.marks.count == 1)
+            #expect(try temp.store.loadEditState(for: ids[1]).isDefault)
+            #expect(model.blemishMessage?.contains("Không nhận ra vùng da đủ lớn ở 2 ảnh") == true)
+        }
     }
 }

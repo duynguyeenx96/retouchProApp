@@ -88,6 +88,11 @@ struct SliderPanelView: View {
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                     }
+                    if section.worksOnSkin {
+                        SkinRegionControls(model: model, chrome: chrome)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                    }
                     GroupSliderList(
                         model: model, section: section,
                         thumbSize: RPTheme.Metrics.macSliderThumb, showsCaption: true

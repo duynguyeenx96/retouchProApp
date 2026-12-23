@@ -200,7 +200,9 @@ extension BrushStroke {
     /// resolution-free form the project stores: points as fractions of the width
     /// and height, the radius as a fraction of the long edge (see
     /// `RPCore.ManualMaskStroke` for why each).
-    public func normalized(imageSize: CGSize) -> ManualMaskStroke {
+    public func normalized(
+        imageSize: CGSize, target: ManualMaskStroke.Target = .limit
+    ) -> ManualMaskStroke {
         let width = max(Double(imageSize.width), 1)
         let height = max(Double(imageSize.height), 1)
         let longEdge = max(width, height)
@@ -210,7 +212,7 @@ extension BrushStroke {
                 ManualMaskStroke.Point(
                     x: Double($0.location.x) / width, y: Double($0.location.y) / height,
                     pressure: $0.pressure)
-            })
+            }, target: target)
     }
 
     /// A stored stroke replayed onto an image of `imageSize` pixels.

@@ -20,10 +20,11 @@ public struct SkinSliders: Sendable, Equatable {
     /// it is excluded from ``isIdentity`` — a document with only `keepTexture`
     /// set renders identical to the original.
     public var keepTexture: Double = 0
-    /// Đều màu da — pull local chroma towards the large-radius blur, holding
-    /// luminance.
+    /// Đều màu da — pull colour towards the healthy skin around, and even out
+    /// blotches of lightness (docs/ADR-0039).
     public var evenTone: Double = 0
-    /// Khử đỏ — remove redness above the local mean.
+    /// Khử đỏ — bring skin redder than the healthy skin around it back to it,
+    /// in colour and lightness.
     public var redness: Double = 0
     /// Khử bóng dầu — darken specular highlights towards the local mean.
     public var shine: Double = 0
@@ -101,7 +102,7 @@ public struct SkinSliders: Sendable, Equatable {
     /// Does the composite need the edge-preserving (guided) layer?
     var needsSmoothLayer: Bool { smooth > 0 || wrinkle > 0 }
     /// Does the composite need the large-radius blur?
-    var needsLowFrequencyLayer: Bool {
-        evenTone > 0 || redness > 0 || shine > 0 || darkCircle > 0
-    }
+    var needsLowFrequencyLayer: Bool { shine > 0 || darkCircle > 0 }
+    /// Does the composite need the healthy skin's colour (``SkinToneLayers``)?
+    var needsToneLayers: Bool { evenTone > 0 || redness > 0 }
 }

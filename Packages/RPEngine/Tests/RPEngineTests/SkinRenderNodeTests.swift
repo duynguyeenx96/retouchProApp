@@ -48,6 +48,25 @@ struct SkinRenderNodeTests {
             editState: state, faces: faces ?? [face], quality: .preview)
     }
 
+    /// ``allSliders`` without the two that `SkinReference` has no filter for;
+    /// `SkinToneTests` covers what those do.
+    static let filteredSliders = SkinSliders(
+        smooth: 70, keepTexture: 30, shine: 60, brighten: 35, darkCircle: 50, wrinkle: 40)
+
+    static func tone(of node: SkinRenderNode, context: MetalContext) throws -> SkinReference.Tone? {
+        guard let layers = node.debugToneLayers() else { return nil }
+        func planes(_ texture: any MTLTexture, _ count: Int) throws -> [[Double]] {
+            let pixels = try SpikeTextureIO.floatPixels(of: texture, queue: context.commandQueue)
+            return (0..<count).map { channel in
+                stride(from: channel, to: pixels.count, by: 4).map { Double(pixels[$0]) }
+            }
+        }
+        return SkinReference.Tone(
+            width: width, height: height, gridWidth: layers.reference.width,
+            gridHeight: layers.reference.height, reference: try planes(layers.reference, 4),
+            even: try planes(layers.even, 3))
+    }
+
     // MARK: - Layout
 
     @Test("Shader parameter structs have the layout SkinShaders.metal declares")
@@ -55,6 +74,8 @@ struct SkinRenderNodeTests {
         #expect(MemoryLayout<SkinMaskParams>.stride == 24)  // uint2, uint2, uint
         #expect(MemoryLayout<SkinMaskTransform>.stride == 32)  // float3, float3
         #expect(MemoryLayout<SkinCompositeParams>.stride == 40)  // uint2 + 8 floats
+        #expect(MemoryLayout<SkinToneParams>.stride == 40)  // uint2 x2, float2, 2 floats, uint
+        #expect(MemoryLayout<SkinRegionParams>.stride == 16)  // uint2, uint
     }
 
     // MARK: - 1. Mask rasterisation
@@ -139,7 +160,8 @@ struct SkinRenderNodeTests {
 
         let reference = SkinReference.composite(
             source: Self.source, base: base, low: low, mask: mask,
-            amounts: SkinReference.Amounts(Self.allSliders))
+            amounts: SkinReference.Amounts(Self.allSliders),
+            tone: try Self.tone(of: node, context: context))
         let psnr = SpikeTextureIO.psnr(reference, output)
         let worst = SpikeTextureIO.maxAbsoluteDifference(reference, output)
         print("P2 skin composite vs Double reference: PSNR = \(psnr) dB, max abs = \(worst)")
@@ -174,7 +196,8 @@ struct SkinRenderNodeTests {
         let mask = try Self.readR8(layers.mask, queue: context.commandQueue)
         let reference = SkinReference.composite(
             source: Self.source, base: base, low: low, mask: mask,
-            amounts: SkinReference.Amounts(sliders))
+            amounts: SkinReference.Amounts(sliders),
+            tone: try Self.tone(of: node, context: context))
 
         let psnr = SpikeTextureIO.psnr(reference, output)
         print("P2 skin slider '\(name)' vs Double reference: PSNR = \(psnr) dB")
@@ -215,12 +238,12 @@ struct SkinRenderNodeTests {
         let graph = try RenderGraph.standard(context: context)
         let (output, report) = try graph.renderPixels(
             Self.source, width: Self.width, height: Self.height,
-            request: Self.request(Self.allSliders))
+            request: Self.request(Self.filteredSliders))
         #expect(report.nodes == ["skin"])
 
         let reference = SkinReference.renderNode(
             source: Self.source, width: Self.width, height: Self.height,
-            faces: [Self.face], sliders: Self.allSliders,
+            faces: [Self.face], sliders: Self.filteredSliders,
             subsample: RenderQuality.preview.guidedSubsample)
         let psnr = SpikeTextureIO.psnr(reference, output)
         let worst = SpikeTextureIO.maxAbsoluteDifference(reference, output)
@@ -325,14 +348,14 @@ struct SkinRenderNodeTests {
         defer { flags.leave() }
 
         let node = try SkinRenderNode(context: context, subsampleForQuality: { _ in 2 })
-        var export = Self.request(Self.allSliders)
+        var export = Self.request(Self.filteredSliders)
         export.quality = .export
         let output = try Self.runNode(node, context: context, request: export)
         #expect(node.debugGuidedSubsample == 2)
 
         let reference = SkinReference.renderNode(
             source: Self.source, width: Self.width, height: Self.height,
-            faces: [Self.face], sliders: Self.allSliders, subsample: 2)
+            faces: [Self.face], sliders: Self.filteredSliders, subsample: 2)
         let psnr = SpikeTextureIO.psnr(reference, output)
         print("P2 skin node at s=2 vs Double reference: PSNR = \(psnr) dB")
         #expect(psnr >= 45, "s=2 PSNR \(psnr) dB")
@@ -341,7 +364,7 @@ struct SkinRenderNodeTests {
         // would pass with the subsample ignored entirely.
         let atFour = SkinReference.renderNode(
             source: Self.source, width: Self.width, height: Self.height,
-            faces: [Self.face], sliders: Self.allSliders, subsample: 4)
+            faces: [Self.face], sliders: Self.filteredSliders, subsample: 4)
         #expect(SpikeTextureIO.maxAbsoluteDifference(atFour, reference) > 1e-3)
     }
 

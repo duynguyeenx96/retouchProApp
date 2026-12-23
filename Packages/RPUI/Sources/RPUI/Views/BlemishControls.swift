@@ -17,7 +17,7 @@ struct BlemishControls: View {
                 horizontalPadding: 10, verticalPadding: 5, fontSize: 11.5,
                 isEnabled: !targets.isEmpty && !model.isPastingSettings
             ) { Task { await model.findBlemishes() } }
-            .help("Tìm mụn, vết thâm và nốt ruồi trên da mặt của các ảnh đang chọn")
+            .help("Tìm mụn, vết thâm và nốt ruồi trên vùng da của các ảnh đang chọn")
 
             if let progress = model.blemishProgress {
                 HStack {
@@ -56,7 +56,7 @@ struct BlemishControls: View {
                     note("Muốn giữ lại nốt nào thì chọn Tẩy vết rồi click vào nốt đó.")
                 #endif
             } else {
-                note("Mụn, vết thâm và nốt ruồi chỉ được tìm trên da mặt.")
+                note("Mụn, vết thâm và nốt ruồi chỉ được tìm trên vùng da ở trên.")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

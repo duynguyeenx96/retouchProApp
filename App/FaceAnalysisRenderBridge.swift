@@ -57,26 +57,43 @@ enum FaceAnalysisRenderBridge {
         renderScale: CGFloat = 1,
         kinds: Set<RenderMaskKind> = [.skin]
     ) -> [FaceRenderInput] {
-        analysis.faces.map { face in
-            var masks: [RenderMaskKind: RenderMask] = [:]
-            if let parsing = face.parsing {
-                for (group, kind) in groups where kinds.contains(kind) {
-                    masks[kind] = RenderMask(
-                        width: parsing.mask.width,
-                        height: parsing.mask.height,
-                        // Always feathered, never `hardMask`. Spike S2 §4 measured
-                        // eye IoU at 0.84 and proved it is the checkpoint's ceiling
-                        // (a ~1 px boundary error on a ~15 px object); the same
-                        // ±1 px edge is why even the skin mask gets a ramp rather
-                        // than a staircase from the 512 → full-res upsample.
-                        values: parsing.feathered(group),
-                        maskToImage: parsing.region.outputToImage)
-                }
-            }
-            return FaceRenderInput(
-                landmarks: face.imagePoints, faceWidth: face.faceWidth, masks: masks)
+        var inputs = analysis.faces.map { face in
+            FaceRenderInput(
+                landmarks: face.imagePoints, faceWidth: face.faceWidth,
+                masks: face.parsing.map { masks(of: $0, kinds: kinds) } ?? [:])
         }
-        .map { renderScale == 1 ? $0 : $0.scaled(by: renderScale) }
+        if inputs.isEmpty, let skin = analysis.skinOnly {
+            inputs = [
+                FaceRenderInput(
+                    faceWidth: skin.estimatedFaceWidth, masks: masks(of: skin, kinds: kinds),
+                    isSkinOnly: true)
+            ]
+        }
+        return renderScale == 1 ? inputs : inputs.map { $0.scaled(by: renderScale) }
+    }
+
+    private static func masks(
+        of parsing: ParsedFace, kinds: Set<RenderMaskKind>
+    ) -> [RenderMaskKind: RenderMask] {
+        var masks: [RenderMaskKind: RenderMask] = [:]
+        for (group, kind) in groups where kinds.contains(kind) {
+            masks[kind] = RenderMask(
+                width: parsing.mask.width,
+                height: parsing.mask.height,
+                // Always feathered, never `hardMask`. Spike S2 §4 measured
+                // eye IoU at 0.84 and proved it is the checkpoint's ceiling
+                // (a ~1 px boundary error on a ~15 px object); the same
+                // ±1 px edge is why even the skin mask gets a ramp rather
+                // than a staircase from the 512 → full-res upsample.
+                //
+                // The model labels the nose apart from the skin; to a retoucher
+                // it is skin (docs/ADR-0039).
+                values: kind == .skin
+                    ? parsing.feathered([.skin, .nose], radius: group.recommendedFeatherRadius)
+                    : parsing.feathered(group),
+                maskToImage: parsing.region.outputToImage)
+        }
+        return masks
     }
 
     /// `renderScale` for a render whose long edge is `renderedLongEdge`, given the

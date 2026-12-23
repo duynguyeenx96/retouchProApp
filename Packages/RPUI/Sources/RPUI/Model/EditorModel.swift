@@ -503,9 +503,11 @@ public final class EditorModel {
     /// A stroke the canvas just finished (in mask pixels of a `maskSize`
     /// preview) becomes part of the shot's document: appended to
     /// ``activeStrokes``, saved, and made one undo step.
-    public func recordBrushStroke(_ stroke: BrushStroke, maskSize: CGSize) {
+    public func recordBrushStroke(
+        _ stroke: BrushStroke, maskSize: CGSize, target: ManualMaskStroke.Target = .limit
+    ) {
         guard activeShot != nil, !stroke.isEmpty else { return }
-        activeStrokes.append(stroke.normalized(imageSize: maskSize))
+        activeStrokes.append(stroke.normalized(imageSize: maskSize, target: target))
         history.record(.removeLastStroke)
         live?.setManualMaskStrokes(activeStrokes)
         // History first: the undo step lands before the change it undoes.
@@ -516,11 +518,19 @@ public final class EditorModel {
     /// "Xoá mask": every stroke goes, **undoably** — the whole list is the one
     /// history step that has to carry data, because it exists nowhere else
     /// afterwards.
-    public func clearBrushStrokes() {
-        guard activeShot != nil, !activeStrokes.isEmpty else { return }
+    public func clearBrushStrokes() { removeStrokes(painting: .limit) }
+
+    /// "Về vùng tự nhận": the skin area is the one the app found again.
+    public func resetSkinArea() { removeStrokes(painting: .skin) }
+
+    public var hasSkinStrokes: Bool { activeStrokes.contains { $0.target == .skin } }
+
+    private func removeStrokes(painting target: ManualMaskStroke.Target) {
+        let kept = activeStrokes.filter { $0.target != target }
+        guard activeShot != nil, kept.count != activeStrokes.count else { return }
         history.record(.replaceStrokes(activeStrokes))
-        activeStrokes = []
-        live?.setManualMaskStrokes([])
+        activeStrokes = kept
+        live?.setManualMaskStrokes(kept)
         // History first: the undo step lands before the change it undoes.
         persistHistory()
         persistStrokes()
@@ -689,12 +699,19 @@ public final class EditorModel {
 
     /// Which detected face the face-dependent groups act on.
     public var faceSelection: FaceSelection {
-        FaceSelection(activeEditState).resolved(faceCount: live?.faces.count ?? 0)
+        FaceSelection(activeEditState).resolved(faceCount: detectedFaceCount)
     }
 
     /// Number of faces RPVision found in the active shot. 0 when face analysis
     /// did not run (no models, no Metal, or the flag is off).
-    public var detectedFaceCount: Int { live?.faces.count ?? 0 }
+    public var detectedFaceCount: Int { live?.detectedFaceCount ?? 0 }
+
+    /// `true` when the open shot shows skin the "Da" sliders can work on: a face,
+    /// a part of one, or what the user painted in (docs/ADR-0039).
+    public var hasSkin: Bool {
+        live?.faces.isEmpty == false
+            || activeStrokes.contains { $0.target == .skin && $0.mode == .add }
+    }
 
     /// Faces found in `shot`, or `nil` when nobody has analysed it yet.
     ///
@@ -706,7 +723,7 @@ public final class EditorModel {
         guard let live, live.faceAnalysisRan,
             live.openContentHash == (shot.contentHash ?? shot.id.rawValue)
         else { return nil }
-        return live.faces.count
+        return live.detectedFaceCount
     }
 
     /// The mockup's "Đồng bộ" toggle: `true` when a slider edit applies to

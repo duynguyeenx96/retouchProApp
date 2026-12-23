@@ -55,12 +55,14 @@ enum GroupAvailability {
 
     /// - Parameters:
     ///   - detectedFaceCount: faces found in the open shot.
+    ///   - hasSkin: skin was found or painted in, with or without a face.
     ///   - notices: `RenderReport.notices` from the most recent render, i.e.
     ///     `LivePreviewController.detectionNotices`.
     /// - Returns: the sentence to show, or `nil` when the group is fine.
     static func blockedReason(
         section: SliderSectionDescriptor,
         detectedFaceCount: Int,
+        hasSkin: Bool = false,
         preview: PreviewState,
         notices: [String: String]
     ) -> String? {
@@ -80,12 +82,15 @@ enum GroupAvailability {
         //    nothing for a hair trace or a per-face skin mask to have failed *at*,
         //    and "Không nhận diện được khuôn mặt trong ảnh này" tells the user
         //    more than "Không phát hiện được viền tóc" would.
-        if section.needsFace, detectedFaceCount == 0 {
+        if section.needsFace, detectedFaceCount == 0, !(section.worksOnSkin && hasSkin) {
             switch preview {
             case .absent:
                 return "Máy này không có preview GPU."
             case .notReady:
                 return "Preview GPU chưa sẵn sàng."
+            case .ready where section.worksOnSkin:
+                return "Không tự nhận ra da trong ảnh này. "
+                    + "Bấm Thêm vùng da rồi tô lên chỗ cần chỉnh."
             case .ready(let faceAnalysisRan):
                 return faceAnalysisRan
                     ? "Không nhận diện được khuôn mặt trong ảnh này."

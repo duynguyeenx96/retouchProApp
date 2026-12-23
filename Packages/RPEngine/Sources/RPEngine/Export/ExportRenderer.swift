@@ -308,6 +308,7 @@ public final class ExportRenderer: @unchecked Sendable {
             masks, editState: job.editState, width: source.width, height: source.height)
         request.bodySkinMask = resolvedMasks.bodySkinMask
         request.gateMasks += resolvedMasks.gateMasks
+        request.skinRegion = resolvedMasks.skinRegion
         if let brushMs = resolvedMasks.brushRasterMilliseconds {
             notes.append(
                 "brush: \(job.masks.brushStrokes.count) stroke(s) rasterised at "

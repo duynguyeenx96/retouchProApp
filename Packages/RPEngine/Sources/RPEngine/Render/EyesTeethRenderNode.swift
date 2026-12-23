@@ -242,8 +242,8 @@ public final class EyesTeethRenderNode: RenderNode, @unchecked Sendable {
         // Saying so here rather than dispatching a full-resolution no-op is the
         // difference between "the slider does nothing" and "the slider costs a
         // full-frame pass to do nothing".
-        let hasEyes = request.faces.contains { $0.masks[.eyes] != nil }
-        let hasMouth = request.faces.contains { $0.masks[.mouth] != nil }
+        let hasEyes = request.faces.contains { !$0.isSkinOnly && $0.masks[.eyes] != nil }
+        let hasMouth = request.faces.contains { !$0.isSkinOnly && $0.masks[.mouth] != nil }
         return (sliders.needsEyeMask && hasEyes) || (sliders.needsMouthMask && hasMouth)
     }
 

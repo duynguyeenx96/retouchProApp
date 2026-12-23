@@ -179,9 +179,11 @@ enum SkinReference {
     static let brightenGamma = 0.86
 
     /// `rp_skin_composite` in `Double`. `source`, `base`, `low` are interleaved
-    /// RGBA; `mask` is one plane in 0…1. Returns interleaved RGBA.
+    /// RGBA; `mask` is one plane in 0…1. Returns interleaved RGBA. `tone` is
+    /// needed for "Khử đỏ" and "Đều màu da" only.
     static func composite(
-        source: [Float], base: [Float], low: [Float], mask: [Double], amounts a: Amounts
+        source: [Float], base: [Float], low: [Float], mask: [Double], amounts a: Amounts,
+        tone: Tone? = nil
     ) -> [Float] {
         var out = source
         let count = mask.count
@@ -216,13 +218,10 @@ enum SkinReference {
             )
             c = mix(c, smoothed, a.smooth * m)
 
-            // 2. Đều màu da
-            let scale = lum(c) / max(lum(L), 1e-4)
-            c = mix(c, (L.0 * scale, L.1 * scale, L.2 * scale), a.evenTone * m)
-
-            // 3. Khử đỏ
-            let excess = max((c.0 - 0.5 * (c.1 + c.2)) - (L.0 - 0.5 * (L.1 + L.2)), 0)
-            c.0 -= a.redness * m * excess
+            // 2 + 3. Khử đỏ, Đều màu da
+            if let tone, a.redness + a.evenTone > 0 {
+                c = tone.apply(c, at: i, redness: a.redness * m, evenTone: a.evenTone * m)
+            }
 
             // 4. Khử bóng dầu
             let shineWeight = min(max((lum(c) - lum(L)) / shineKnee, 0), 1)
@@ -237,7 +236,9 @@ enum SkinReference {
                 ), a.brighten * m)
 
             // 6. Quầng thâm
-            let darkWeight = min(max((lum(L) - lum(c)) / darkKnee, 0), 1)
+            let darkWeight =
+                min(max((lum(L) - lum(c)) / darkKnee, 0), 1)
+                * smoothstep(0.2, 0.4, lum(c) / max(lum(L), 1e-4))
             c = mix(c, (max(c.0, L.0), max(c.1, L.1), max(c.2, L.2)), a.darkCircle * m * darkWeight)
 
             // 7. Nếp nhăn
@@ -252,7 +253,47 @@ enum SkinReference {
         return out
     }
 
-    /// The whole node in `Double`: mask, both blurred layers, composite.
+    static func smoothstep(_ a: Double, _ b: Double, _ x: Double) -> Double {
+        let t = min(max((x - a) / (b - a), 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+
+    /// `rp_tone_apply` on the node's own small layers (docs/ADR-0039).
+    struct Tone {
+        var width: Int, height: Int
+        var gridWidth: Int, gridHeight: Int
+        /// Planes: healthy r, g, b in logarithms, how wide the red patch is.
+        var reference: [[Double]]
+        var even: [[Double]]
+
+        func apply(
+            _ c: (Double, Double, Double), at i: Int, redness: Double, evenTone: Double
+        ) -> (Double, Double, Double) {
+            let u = (Double(i % width) + 0.5) / Double(width)
+            let v = (Double(i / width) + 0.5) / Double(height)
+            func at(_ plane: [Double]) -> Double {
+                bilinear(plane, width: gridWidth, height: gridHeight, u: u, v: v)
+            }
+            let r = reference.map(at)
+            let e = even.map(at)
+            let x = [c.0, c.1, c.2].map { log(max($0, 0) + 0.01) }
+            let darker = 0.30 * (x[0] - r[0]) + 0.59 * (x[1] - r[1]) + 0.11 * (x[2] - r[2])
+            let redder = (x[0] - x[1]) - (r[0] - r[1])
+            let skin = smoothstep(-1.6, -1, darker) * smoothstep(0.25, 0.6, (x[0] - x[1]) / max(r[0] - r[1], 0.05))
+            let excess = min(max(redder - 0.015, 0), 0.4)
+            var green = (2.2 + (0.8 - 2.2) * r[3]) * excess
+            let blue =
+                min(max((r[2] - r[1]) - (x[2] - x[1]), -0.3), 0.5) * excess / (excess + 0.05) * 0.85
+            let lift = green - 0.30 * excess + 0.11 * blue
+            green -= max(lift - max(-darker, 0.5 * excess), 0)
+            let calm = [green - excess, green, green + blue]
+            let y = (0..<3).map { exp(x[$0] + skin * (redness * calm[$0] + evenTone * e[$0])) - 0.01 }
+            return (y[0], y[1], y[2])
+        }
+    }
+
+    /// The whole node in `Double`: mask, both blurred layers, composite. Not
+    /// "Khử đỏ" and "Đều màu da".
     static func renderNode(
         source: [Float], width: Int, height: Int, faces: [FaceRenderInput],
         sliders: SkinSliders, subsample: Int

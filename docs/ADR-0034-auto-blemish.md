@@ -80,8 +80,9 @@ them off. They are drawn on the screen only and never reach an export.
 
 ## Not covered
 
-* **No heavy acne in the set.** Small clusters are found in part (see below);
-  inflamed acne over a whole cheek is untested.
+* Inflamed acne, photos without a whole face and correcting the searched area:
+  see ADR-0039.
 * Large flat patches (melasma, redness) are not dots; that is "Mịn da".
-* Only the face is searched, not neck or shoulders.
+* With a face in the photo, neck and shoulders are searched only where painted in
+  by hand (ADR-0039).
 * Not run on an iPhone.

@@ -116,6 +116,62 @@ struct BlemishDetectorTests {
         #expect(BlemishDetector.detect(in: image, faces: [input]).isEmpty)
     }
 
+    static func has(_ found: [DetectedBlemish], _ x: Double, _ y: Double) -> Bool {
+        found.contains { hypot($0.spot.x * Double(size) - x, $0.spot.y * Double(size) - y) < 6 }
+    }
+
+    /// docs/ADR-0039
+    @Test("A head of pus, a swollen spot and a tight cluster are found")
+    func inflamed() throws {
+        let image = try Self.image(dots: [
+            (200, 200, 4, SIMD3(1.12, 1.18, 0.75)), (420, 250, 9, SIMD3(0.92, 0.72, 0.8)),
+            (300, 450, 4, Self.red), (316, 450, 4, Self.red), (308, 464, 4, Self.red),
+        ])
+        let found = BlemishDetector.detect(in: image, faces: [Self.face()])
+        #expect(Self.has(found, 200, 200) && Self.has(found, 420, 250), "\(found)")
+        // One mark over all three would do as well.
+        for (x, y) in [(300.0, 450.0), (316, 450), (308, 464)] {
+            let point = CGPoint(x: x / Double(Self.size), y: y / Double(Self.size))
+            #expect(found.contains { $0.spot.contains(point) }, "\(x), \(y): \(found)")
+        }
+    }
+
+    @Test("Landmarks outside a cropped photo are no trouble")
+    func landmarksOutside() throws {
+        let image = try Self.image(dots: [(300, 250, 4, Self.red)])
+        var landmarks = [CGPoint](repeating: CGPoint(x: 350, y: 350), count: 478)
+        landmarks[0] = CGPoint(x: -300, y: -200)
+        landmarks[1] = CGPoint(x: 1100, y: 1400)
+        for i in [97, 98] { landmarks[i] = CGPoint(x: -160, y: 300) }
+        for i in [326, 327] { landmarks[i] = CGPoint(x: 300, y: 1300) }
+        let face = FaceRenderInput(
+            landmarks: landmarks, faceWidth: 500, masks: Self.face().masks)
+        #expect(Self.has(BlemishDetector.detect(in: image, faces: [face]), 300, 250))
+    }
+
+    @Test("Skin without a face is searched; painted skin counts, painted-out skin does not")
+    func correctedArea() throws {
+        let image = try Self.image(dots: [
+            (200, 300, 4, Self.red), (500, 300, 4, Self.red),
+        ])
+        let left = Self.mask { x, _ in x < 350 }
+        let right = Self.mask { x, _ in x >= 350 }
+        let none = Self.mask { _, _ in false }
+        let cheek = FaceRenderInput(faceWidth: 500, masks: [.skin: left], isSkinOnly: true)
+        var found = BlemishDetector.detect(in: image, faces: [cheek])
+        #expect(Self.has(found, 200, 300) && !Self.has(found, 500, 300))
+
+        found = BlemishDetector.detect(
+            in: image, faces: [cheek],
+            correction: SkinCorrection(added: right, removed: left, faceWidth: 500))
+        #expect(!Self.has(found, 200, 300) && Self.has(found, 500, 300))
+
+        found = BlemishDetector.detect(
+            in: image, faces: [],
+            correction: SkinCorrection(added: right, removed: none, faceWidth: 500))
+        #expect(found.count == 1 && Self.has(found, 500, 300))
+    }
+
     @Test("Clean skin and hairs across it give nothing")
     func ignoresHair() throws {
         #expect(BlemishDetector.detect(in: try Self.image(), faces: [Self.face()]).isEmpty)

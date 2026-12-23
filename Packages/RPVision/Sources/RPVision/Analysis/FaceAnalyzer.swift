@@ -174,9 +174,22 @@ public actor FaceAnalyzer {
         }
 
         faces.sort { $0.detection.score > $1.detection.score }
+        var skinOnly: ParsedFace?
+        if faces.isEmpty, let parsing, options.parsing != nil {
+            let t4 = DispatchTime.now().uptimeNanoseconds
+            var ratios: [Float] = []
+            let framed = try SkinOnlyParser.regions(for: imageSize).map { region in
+                let buffer = try renderer.render(image, region: region, outside: .gray)
+                if ratios.isEmpty { ratios = SkinOnlyParser.redness(of: buffer) }
+                return ParsedFace(mask: try parsing.predict(image: buffer), region: region)
+            }
+            skinOnly = SkinOnlyParser.merge(framed[0], framed[1], ratios: ratios)
+            timings.parsingMs += Self.ms(since: t4)
+        }
         timings.totalMs = visionDetectMs + Self.ms(since: start)
         return FaceAnalysis(
-            imageSize: imageSize, faces: faces, options: options, timings: timings)
+            imageSize: imageSize, faces: faces, skinOnly: skinOnly, options: options,
+            timings: timings)
     }
 
     // MARK: - Stage 1

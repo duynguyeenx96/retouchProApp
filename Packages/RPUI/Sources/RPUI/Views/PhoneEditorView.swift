@@ -263,6 +263,13 @@ struct PhoneEditorView: View {
                                 .padding(.horizontal, 16)
                                 .padding(.top, 10)
                         }
+                        if chrome.activeSection.worksOnSkin {
+                            SkinRegionControls(
+                                model: model, chrome: chrome,
+                                thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 10)
+                        }
                         GroupSliderList(
                             model: model, section: chrome.activeSection,
                             thumbSize: RPTheme.Metrics.phoneSliderThumb)

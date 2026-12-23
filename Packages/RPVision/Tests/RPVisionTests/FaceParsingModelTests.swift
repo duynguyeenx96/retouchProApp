@@ -85,6 +85,8 @@ struct FaceParsingModelTests {
     @Test("Constructing the model with the feature flag off throws")
     func flagGatesConstruction() throws {
         RPVisionFeatureFlags.faceParsing19 = false
+        // `FaceAnalyzerTests` runs at the same time and needs it on.
+        defer { RPVisionFeatureFlags.faceParsing19 = true }
         #expect(RPVisionFeatureFlags.faceParsing19 == false)
         let url = try #require(SpikeS2Resources.model, "spike S2 model missing")
         #expect(throws: RPVisionFeatureDisabled.self) {
@@ -125,7 +127,6 @@ struct FaceParsingModelTests {
             SpikeS2Resources.Golden.self, from: Data(contentsOf: goldenURL))
 
         RPVisionFeatureFlags.faceParsing19 = true
-        defer { RPVisionFeatureFlags.faceParsing19 = false }
 
         let model = try FaceParsingModel(url: modelURL)
         let renderer = FaceParsingRenderer()
