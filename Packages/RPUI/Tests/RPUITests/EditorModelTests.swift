@@ -166,7 +166,7 @@ struct EditorModelTests {
         try temp.store.saveEditState(edited, for: temp.project.shots[1].id)
 
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
-        await model.refreshEditedIndex()
+        #expect(model.editedShotIDs == Set(temp.project.shots.prefix(2).map(\.id)), "known on opening")
         let first = temp.project.shots[0].id
         #expect(model.activeShot?.id == first)
         #expect(model.editedShotIDs.contains(first))

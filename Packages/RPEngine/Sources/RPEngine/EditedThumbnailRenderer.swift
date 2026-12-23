@@ -75,14 +75,7 @@ public final class EditedThumbnailRenderer: PreviewRendering {
                 return RenderGraph(context: context, nodes: [])
             }
             let made = RenderGraph(
-                context: context,
-                nodes: [
-                    try LensRenderNode(context: context),
-                    try ColorRenderNode(context: context),
-                    try ColorRenderNode(context: context, layer: .look),
-                    try DetailRenderNode(context: context),
-                    try FinishRenderNode(context: context),
-                ])
+                context: context, nodes: try RenderGraph.colourNodes(context: context))
             graph = made
             return made
         }

@@ -31,8 +31,11 @@ public enum RPTheme {
     public static let sheet = Color(hex: 0x17191D)
     /// `#191b1f` — the macOS export dialog.
     public static let dialog = Color(hex: 0x191B1F)
-    /// Pure black behind a photo, so nothing tints the picture.
-    public static let imageBackground = Color.black
+    /// Behind a photo, neutral so nothing tints the picture. The Metal canvas and
+    /// the "Trước" side share it: next to a darker surround the same photo looks
+    /// lighter and more colourful.
+    public static let imageBackground = Color(hex: 0x141414)
+    static let imageBackgroundPixel = SIMD4<Float>(20 / 255, 20 / 255, 20 / 255, 1)
 
     // MARK: - Accent
 

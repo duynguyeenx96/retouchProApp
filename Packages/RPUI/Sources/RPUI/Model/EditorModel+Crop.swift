@@ -70,7 +70,7 @@ extension EditorModel {
     func setCrop(_ crop: PhotoCrop) {
         guard activeShot != nil else { return }
         var state = activeEditState
-        state.crop = crop
+        state.replaceCrop(crop)
         guard state != activeEditState else { return }
         replaceActiveEditState(state)
     }
@@ -95,7 +95,7 @@ extension EditorModel {
                 return state
             }
             var state = state
-            state.crop = crop.adapted(from: size, to: other)
+            state.replaceCrop(crop.adapted(from: size, to: other))
             return state
         }
         lastSettingsMessage =

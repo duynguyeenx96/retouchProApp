@@ -566,14 +566,15 @@ struct RPPrimaryButton: View {
         Button(action: action) {
             Text(title)
                 .font(RPTheme.text(fontSize, weight: .semibold))
-                .foregroundStyle(RPTheme.onAccent)
+                .foregroundStyle(isEnabled ? RPTheme.onAccent : RPTheme.textSecondary)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
                 .frame(maxWidth: fillsWidth ? .infinity : nil)
-                .background(RPTheme.accent, in: RoundedRectangle(cornerRadius: cornerRadius))
+                .background(
+                    isEnabled ? RPTheme.accent : RPTheme.fillNeutral,
+                    in: RoundedRectangle(cornerRadius: cornerRadius))
         }
         .buttonStyle(.plain)
-        .opacity(isEnabled ? 1 : 0.45)
         .disabled(!isEnabled)
     }
 }

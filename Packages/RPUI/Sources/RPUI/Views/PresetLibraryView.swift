@@ -175,6 +175,8 @@ struct PresetLibraryView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Đóng thư viện preset")
             }
+            // Under a long list nobody finds it (seen while clicking, 2026-12-24).
+            if isDocked { XMPImportRow(model: model, library: library, title: "Nhập…") }
         }
         .padding(.horizontal, inset)
         .padding(.top, isDocked ? 8 : 16)
@@ -214,7 +216,7 @@ struct PresetLibraryView: View {
                     group(title: mineGroup.title, presets: mineGroup.presets)
                 }
                 if library.mine.isEmpty {
-                    Text("Chưa có preset nào. Dùng \"Lưu preset\" hoặc nhập từ .xmp bên dưới.")
+                    Text("Chưa có preset nào. Dùng \"Lưu preset\" hoặc nút Nhập.")
                         .font(RPTheme.text(11.5))
                         .foregroundStyle(RPTheme.textTertiary)
                         .padding(.top, 2)
@@ -235,12 +237,12 @@ struct PresetLibraryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            // Always here — every preset in this list is browsable now,
-            // "Nhập từ .xmp…" always writes a Look the same way regardless.
-            XMPImportRow(model: model, library: library)
-                .padding(.horizontal, inset)
-                .padding(.bottom, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if !isDocked {
+                XMPImportRow(model: model, library: library)
+                    .padding(.horizontal, inset)
+                    .padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .scrollIndicators(.visible)
         .frame(minHeight: 120)

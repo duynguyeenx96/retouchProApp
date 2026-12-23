@@ -58,7 +58,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
     /// What part of the photo `imageFrame` shows (docs/ADR-0031).
     var crop: CropFrame?
     /// Canvas background, sRGB-encoded.
-    var background: SIMD4<Float> = SIMD4<Float>(0.08, 0.08, 0.08, 1)
+    var background: SIMD4<Float> = RPTheme.imageBackgroundPixel
     /// Called with the graph's output texture right after a redraw actually ran
     /// — **not** after a present-only pass, because a pan changes no pixel of
     /// the picture.
@@ -130,7 +130,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
         let controller: LivePreviewController
         var imageFrameInPoints: CGRect = .zero
         var crop: CropFrame?
-        var background = SIMD4<Float>(0.08, 0.08, 0.08, 1)
+        var background = RPTheme.imageBackgroundPixel
         var onDidRender: ((any MTLTexture) -> Void)?
         /// The controller version whose graph output is currently in the
         /// renderer's output texture.

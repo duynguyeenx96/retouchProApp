@@ -13,6 +13,8 @@ enum EditorKey: Hashable {
     case move(Int)
     case moveRow(Int)
     case undo, redo, undoBatch
+    /// ⌘A every photo on screen, ⌘D back to the open one.
+    case selectAll, selectOne
     /// R, the crop tool on and off. Only the edit tab has it.
     case crop
     /// Tab, the side panels away and back. Only the edit tab has it.
@@ -29,6 +31,8 @@ enum EditorKey: Hashable {
             case ("z", .command): self = .undo
             case ("z", [.command, .shift]): self = .redo
             case ("z", [.command, .option]): self = .undoBatch
+            case ("a", .command): self = .selectAll
+            case ("d", .command): self = .selectOne
             default:
                 guard held.isEmpty, let scalar = key.unicodeScalars.first else { return nil }
                 switch Int(scalar.value) {
@@ -55,7 +59,7 @@ enum EditorKey: Hashable {
         }
     #endif
 
-    static let summary = "0–5 chấm sao, P pick, X loại, U bỏ cờ, phím mũi tên để chuyển ảnh"
+    static let summary = "0–5 chấm sao, P pick, X loại, U bỏ cờ, phím mũi tên để chuyển ảnh, ⌘A chọn hết, ⌘D bỏ chọn"
 }
 
 extension View {
@@ -171,6 +175,8 @@ extension EditorModel {
             case .undo: await undo()
             case .redo: await redo()
             case .undoBatch: await undoLastBatch()
+            case .selectAll: await selectAllShots(visible: visible())
+            case .selectOne: await collapseSelection()
             case .crop, .panels, .original: break
             }
         }

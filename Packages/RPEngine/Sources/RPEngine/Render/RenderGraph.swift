@@ -346,12 +346,7 @@ public final class RenderGraph: @unchecked Sendable {
         var nodes: [any RenderNode] = []
         if RPEngineFeatureFlags.colorSliders {
             nodes.append(try NoiseRenderNode(context: context))
-            nodes.append(try LensRenderNode(context: context))
-            nodes.append(try ColorRenderNode(context: context))
-            nodes.append(try ColorRenderNode(context: context, layer: .look))
-            nodes.append(try TableRenderNode(context: context))
-            nodes.append(try DetailRenderNode(context: context))
-            nodes.append(try FinishRenderNode(context: context))
+            nodes += try colourNodes(context: context)
         }
         if RPEngineFeatureFlags.blemishHeal {
             nodes.append(try BlemishHealRenderNode(context: context))
@@ -366,6 +361,19 @@ public final class RenderGraph: @unchecked Sendable {
             nodes.append(try EyesTeethRenderNode(context: context))
         }
         return RenderGraph(context: context, nodes: nodes)
+    }
+
+    /// What needs no face: the thumbnails draw these and nothing else, so a colour
+    /// step added here shows there too.
+    static func colourNodes(context: MetalContext) throws -> [any RenderNode] {
+        [
+            try LensRenderNode(context: context),
+            try ColorRenderNode(context: context),
+            try ColorRenderNode(context: context, layer: .look),
+            try TableRenderNode(context: context),
+            try DetailRenderNode(context: context),
+            try FinishRenderNode(context: context),
+        ]
     }
 
     /// Builds every pipeline up front.

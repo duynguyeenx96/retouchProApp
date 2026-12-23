@@ -66,4 +66,26 @@ struct EditedThumbnailRendererTests {
         #expect(bright.cgImage.width == 256 && bright.cgImage.height == 128)
         #expect(bright.sourcePixelSize == CGSize(width: 6000, height: 3000))
     }
+
+    @Test("A preset's LUT shows on the thumbnail")
+    func table() throws {
+        try #require(MetalContext.shared != nil)
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("luts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = try ColorTables.save(
+            ColorTable(size: 2, values: Array(repeating: 0.8, count: 24)), in: root)
+        ColorTables.register(root)
+        var state = EditState()
+        state.setLook(Preset(name: "T", sections: ["color": EditSection(colorTable: id)]))
+        let request = PreviewRequest(
+            originalURL: URL(fileURLWithPath: "/x/a.png"), editState: state, maxPixelSize: 256)
+        let renderer = EditedThumbnailRenderer(original: Grey())
+        let image = RPEngineTestFlags.exclusive { () -> PreviewImage in
+            RPEngineFeatureFlags.enableColorRenderGraph()
+            defer { RPEngineFeatureFlags.disableColorRenderGraph() }
+            return renderer.coloured(Grey.image(for: request), for: request)
+        }
+        #expect(abs(red(image.cgImage) - 204) <= 1)
+    }
 }

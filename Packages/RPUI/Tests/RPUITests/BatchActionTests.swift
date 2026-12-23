@@ -274,6 +274,22 @@ struct BatchActionTests {
         #expect(saved.map(\.rating) == [0, 3, 0, 5, 0])
     }
 
+    @Test("⌘A takes what is on screen and keeps the open photo open; ⌘D goes back to it")
+    func selectingByKey() async throws {
+        let (temp, model, _) = try await open(shots: 4)
+        defer { temp.cleanUp() }
+        let open = try #require(model.activeShot?.id)
+        func press(_ key: EditorKey) async {
+            _ = model.handle(key, targets: { [] }, visible: { Array(model.shots.prefix(3)) })
+            await model.keyTask?.value
+        }
+        await press(.selectAll)
+        #expect(model.selection.selectedShotIDs == Set(model.shots.prefix(3).map(\.id)))
+        #expect(model.activeShot?.id == open)
+        await press(.selectOne)
+        #expect(model.selection.selectedShotIDs == [open])
+    }
+
     #if os(macOS)
         @Test("Keys map the way Lightroom's do, and modified letters stay free")
         func keys() {
@@ -283,6 +299,9 @@ struct BatchActionTests {
             #expect(EditorKey(characters: "X", modifiers: .capsLock) == .flag(.reject))
             #expect(EditorKey(characters: "x", modifiers: .command) == nil)
             #expect(EditorKey(characters: "\t", modifiers: []) == .panels)
+            #expect(EditorKey(characters: "a", modifiers: .command) == .selectAll)
+            #expect(EditorKey(characters: "a", modifiers: []) == nil)
+            #expect(EditorKey(characters: "d", modifiers: .command) == .selectOne)
             #expect(EditorKey(characters: "z", modifiers: .command) == .undo)
             #expect(EditorKey(characters: "z", modifiers: [.command, .shift]) == .redo)
             #expect(EditorKey(characters: "z", modifiers: [.command, .option]) == .undoBatch)

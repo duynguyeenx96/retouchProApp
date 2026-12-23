@@ -917,7 +917,7 @@ public enum SliderPanelLayout {
             key: EditState.SectionKey.lens,
             title: "Ống kính",
             panelTitle: "Sửa lỗi ống kính",
-            sectionCaption: "Lens Corrections",
+            sectionCaption: "Méo, tối góc, viền màu",
             systemImage: "camera.aperture",
             phase: "Phase 2",
             parameters: Self.parameters(

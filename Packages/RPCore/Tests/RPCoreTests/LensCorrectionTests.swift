@@ -170,6 +170,23 @@ struct LensCorrectionTests {
         #expect(LensSettings(state.withoutCrop).perspective.isIdentity)
     }
 
+    @Test("Turning a straightened photo turns the picture and does not bend it", arguments: 0..<4, 0..<4)
+    func turningKeepsPerspective(from: Int, to: Int) {
+        var state = EditState()
+        state.crop.quarterTurns = from
+        for (key, value) in zip(LensSettings.Key.perspective, [-80.0, 30, 50]) {
+            state.setSlider(key, in: EditState.SectionKey.lens, to: value)
+        }
+        let before = LensSettings(state).perspective
+        var crop = state.crop
+        crop.quarterTurns = to
+        state.replaceCrop(crop)
+        #expect(state.crop == crop && LensSettings(state).perspective == before)
+        crop.quarterTurns = from
+        state.replaceCrop(crop)
+        #expect(state[section: EditState.SectionKey.lens].slider(LensSettings.Key.vertical) == -80)
+    }
+
     @Test("The box around a face holds all of it")
     func box() throws {
         let size = Self.sizes[0]

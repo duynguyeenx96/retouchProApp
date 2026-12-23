@@ -23,6 +23,7 @@ struct XMPImportRow: View {
     /// Where the imported Look(s) are written — the same instance the rest of
     /// the screen reads, so the list on screen shows them immediately.
     @Bindable var library: PresetLibraryModel
+    var title = "Nhập preset, LUT…"
     @State private var isPickingFiles = false
     @State private var isPickingFolder = false
 
@@ -33,7 +34,7 @@ struct XMPImportRow: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "square.and.arrow.down").font(.system(size: 11))
-                Text("Nhập preset, LUT…").font(RPTheme.text(12.5))
+                Text(title).font(RPTheme.text(12.5))
             }
             .foregroundStyle(RPTheme.textPrimary)
             .padding(.horizontal, 14)

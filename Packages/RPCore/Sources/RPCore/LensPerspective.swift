@@ -32,6 +32,11 @@ public struct LensPerspective: Hashable, Sendable {
         }
     }
 
+    /// The other way round: what the sliders have to say.
+    func onScreen(turned quarterTurns: Int) -> LensPerspective {
+        onPhoto(turned: (4 - quarterTurns) % 4)
+    }
+
     /// A lens of about 35 mm on full frame.
     static let focal = 1.6
     /// How far the camera turns at ±1.
@@ -100,5 +105,24 @@ public struct LensPerspective: Hashable, Sendable {
         let depth = m[6] * x + m[7] * y + m[8]
         return CGPoint(
             x: (m[0] * x + m[1] * y + m[2]) / depth, y: (m[3] * x + m[4] * y + m[5]) / depth)
+    }
+}
+
+extension EditState {
+    /// The crop tool's way to set ``crop``: a photo that is straightened and then
+    /// turned stays straightened, so the perspective sliders change places.
+    public mutating func replaceCrop(_ new: PhotoCrop) {
+        let onPhoto = LensSettings(self).perspective
+        let turns = crop.quarterTurns
+        crop = new
+        guard new.quarterTurns != turns, !onPhoto.isIdentity else { return }
+        let onScreen = onPhoto.onScreen(turned: new.quarterTurns)
+        for (key, value) in [
+            (LensSettings.Key.vertical, onScreen.vertical),
+            (LensSettings.Key.horizontal, onScreen.horizontal),
+            (LensSettings.Key.aspect, onScreen.aspect),
+        ] {
+            setSlider(key, in: SectionKey.lens, to: value * 100)
+        }
     }
 }

@@ -206,6 +206,9 @@ public final class EditorModel {
         await model.restoreSessionPosition()
         await model.loadActiveEditState()
         await model.reloadPresets()
+        // Before anything is drawn: the session may reopen on the editor, whose
+        // filmstrip shows the edited pictures too.
+        await model.refreshEditedIndex()
         return model
     }
 

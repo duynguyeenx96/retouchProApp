@@ -22,7 +22,7 @@
         var body: some View {
             VStack(spacing: 0) {
                 HStack(spacing: 4) {
-                    Text(hovered == nil ? "Navigator" : "Xem thử preset")
+                    Text(hovered == nil ? "Navigator" : "Xem thử")
                         .font(RPTheme.text(12.5, weight: .semibold))
                         .foregroundStyle(RPTheme.textPrimary)
                     Spacer(minLength: 4)
@@ -217,7 +217,7 @@
                 var placement = PreviewPlacement(
                     destinationSize: view.drawableSize,
                     imageRect: imageFrame.applying(CGAffineTransform(scaleX: scale, y: scale)),
-                    background: SIMD4(0, 0, 0, 1))
+                    background: RPTheme.imageBackgroundPixel)
                 placement.crop = crop
                 do {
                     let commandBuffer = try controller.renderer.makeThumbnailCommandBuffer(

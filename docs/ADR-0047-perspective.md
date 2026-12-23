@@ -16,7 +16,9 @@ from the side has one wall larger than the other. ADR-0043 left this out.
   Dọc and Ngang together are **one** turn about one axis, not one turn after the other:
   otherwise the result depends on which side of the stored photo is up.
 * "Dọc" means the picture as it stands on screen. On a photo turned by "Xoay" the
-  sliders are mapped to the stored photo (`LensPerspective.onPhoto(turned:)`).
+  sliders are mapped to the stored photo (`LensPerspective.onPhoto(turned:)`). Turning
+  a photo that is already straightened keeps it so: the sliders change places
+  (`EditState.replaceCrop`).
 * No empty edges and nothing wasted: the picture is as large as it can be with all four
   corners still inside the photo, and the middle of the photo stays in the middle.
 * It is part of `LensWarp`, in front of the radial table: one lookup into the stored

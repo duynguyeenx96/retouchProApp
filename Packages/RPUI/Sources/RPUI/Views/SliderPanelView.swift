@@ -89,6 +89,7 @@ struct SliderPanelView: View {
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                         LookLayerRow(model: model)
+                            .opacity(model.isHidden(section) ? 0.5 : 1)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)
                     }
