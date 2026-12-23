@@ -1499,6 +1499,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Thêm phím ⌘A chọn hết, ⌘D bỏ chọn.
 - "Đồng bộ" ở cuối cột phải chép chỉnh sửa của ảnh đang mở sang các ảnh đang chọn như Sync của Lightroom, có "Giữ WB", hoàn tác được cả lượt. Công tắc cũ cùng tên đổi thành "Mọi khuôn mặt", chỉ hiện khi ảnh có từ hai mặt.
 - ⌘-click và ⇧-click giữ nguyên ảnh đang mở như Lightroom. Trước đó ảnh vừa bấm sẽ mở ra, nên "Đồng bộ" có thể chép ngược từ ảnh chưa chỉnh sang ảnh đã chỉnh xong.
+- Lỗi tìm ra khi bấm thật và đã sửa: file .cube chọn lẻ bị báo không có quyền đọc (chọn cả thư mục thì được); núm thanh trượt nằm ở 0 hoặc 100 không nắm được ở nửa ngoài; bấm đúp "Sao chép" thành dán; đồng bộ hoặc dán sang đúng một ảnh thì không hoàn tác được từ ảnh đang mở; dòng trạng thái cạnh dải ảnh giờ tự tắt sau 6 giây.
 - iPhone chưa đo nên "Sửa da" vẫn tắt ở đó.
 
 **Cập nhật (2026-12-24) — Nhập LUT `.cube` làm preset (ADR-0048)**
