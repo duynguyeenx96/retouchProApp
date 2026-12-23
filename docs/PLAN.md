@@ -1096,7 +1096,8 @@ Thiết kế (3 bước, cùng dùng 1 kernel heal; làm tuần tự, mỗi bư�
 - **Trạng thái 2026-12-23 — M3 xong trên Mac** (docs/ADR-0034): panel "Mụn" có nút "Tìm mụn" (chạy trên các ảnh đang
   chọn), thanh "Mụn" 0–100 và công tắc "Xoá cả nốt ruồi". Đo trên 11 ảnh RAW của user ở mức mặc định: 41 nốt, 2 nốt
   sai, thấy 33/36 nốt đã dán nhãn. Không dùng cờ `blemishAuto` vì chưa bấm nút thì không có gì chạy. Còn thiếu: ảnh
-  mụn nặng (mụn mọc thành cụm chưa được đo), chưa click trên app thật, chưa đo trên iPhone.
+  mụn nặng (mụn mọc thành cụm chưa được đo), chưa đo trên iPhone, mỗi ảnh RAW 33 MP mất 3–6 giây vì phải giải mã hai lần.
+  Đã click thật trên bản Mac ngày 2026-12-23.
 - **Cần user (đã có 11 ảnh, đa số da sạch)**: 5–10 ảnh chân dung **có mụn thật** vào `Research/data/acne/` để chỉnh ngưỡng detector M3 (đánh nhãn
   tay vài ảnh, đo precision/recall, "measure before ship"). M1/M2 không cần — thử được trên ảnh a6300 sẵn có.
 

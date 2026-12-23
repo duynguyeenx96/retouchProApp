@@ -51,6 +51,7 @@ struct BlemishControls: View {
                 note("Mụn, vết thâm và nốt ruồi chỉ được tìm trên da mặt.")
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 8)
     }
 

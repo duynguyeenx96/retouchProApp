@@ -46,6 +46,12 @@ wide. Marks were labelled by eye among the candidates of a looser detector.
 * Detection took 0.04–0.65 s per face on the Mac, decoding excluded, with other
   work running.
 
+* Whole search per 33 MP ARW, optimised build, with a test suite running beside
+  it: 2.7–6.1 s, nearly all of it decoding the RAW twice (canvas size for the
+  faces, full size for the marks). A Debug build takes about 7 s.
+* Clicked through in the macOS app on 2026-12-23: search on four selected photos,
+  slider, mole switch, "Tẩy vết" on a found mark, undo.
+
 ## Not covered
 
 * **No heavy acne in the set.** Clustered or inflamed acne is untested: the "lighter
