@@ -168,6 +168,9 @@ struct FilmstripView: View {
             .foregroundStyle(RPTheme.textSecondary)
         }
         .fixedSize()
+        .overlay(alignment: .topLeading) {
+            settingsMessage.fixedSize(horizontal: false, vertical: true).padding(.top, 30)
+        }
     }
 
     /// "Sao chép" / "Dán · N" — the **visible** half of copy-settings.
@@ -210,17 +213,21 @@ struct FilmstripView: View {
                     .help("Dán mọi thứ trừ cân bằng trắng và phơi sáng, mỗi ảnh giữ của riêng nó")
                 }
             }
-            if let message = model.lastSettingsMessage {
-                Text(message)
-                    .font(RPTheme.text(11))
-                    .foregroundStyle(RPTheme.textTertiary)
-                    // Cut at the end: a photo the paste could not write is
-                    // named at the start.
-                    .lineLimit(1)
-                    .frame(maxWidth: 260, alignment: .leading)
-                    .help(message)
-                    .accessibilityLabel(message)
-            }
+        }
+    }
+
+    /// Under the buttons, not beside them: there it took two and a half
+    /// thumbnails off the strip for as long as it stood.
+    @ViewBuilder private var settingsMessage: some View {
+        if let message = model.lastSettingsMessage {
+            Text(message)
+                .font(RPTheme.text(11))
+                .foregroundStyle(RPTheme.textTertiary)
+                // Cut at the end: a photo the paste could not write is
+                // named at the start.
+                .lineLimit(1)
+                .help(message)
+                .accessibilityLabel(message)
         }
     }
 

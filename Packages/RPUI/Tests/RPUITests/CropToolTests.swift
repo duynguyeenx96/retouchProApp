@@ -271,6 +271,31 @@ struct CropToolTests {
             _ = try await draw(
                 SliderPanelView(model: second, chrome: chrome), size: CGSize(width: 300, height: 420))
             #expect(chrome.cropAspect == .r4x5)
+
+            // The lit shape follows an undo, and stays put while the crop fits it.
+            let host = NSHostingView(rootView: SliderPanelView(model: second, chrome: chrome))
+            host.frame = CGRect(x: 0, y: 0, width: 300, height: 420)
+            let window = NSWindow(
+                contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.contentView = host
+            func settle() async throws {
+                for _ in 0..<10 {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+            }
+            try await settle()
+            chrome.cropAspect = .free
+            second.setCrop(PhotoCrop())
+            try await settle()
+            #expect(chrome.cropAspect == .free)
+            chrome.cropAspect = .r4x5
+            second.setCrop(crop)
+            try await settle()
+            #expect(chrome.cropAspect == .r4x5)
+            second.setCrop(PhotoCrop())
+            try await settle()
+            #expect(chrome.cropAspect == .original)
         }
     #endif
 }

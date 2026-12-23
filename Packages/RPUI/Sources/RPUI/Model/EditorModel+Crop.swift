@@ -40,14 +40,18 @@ enum CropAspect: String, CaseIterable, Hashable, Sendable {
         longOverShort(whole).map { landscape ? $0 : 1 / $0 }
     }
 
+    /// Whether a crop of `size` still has this shape.
+    func fits(_ size: CGSize, whole: CGSize) -> Bool {
+        guard let ratio = longOverShort(whole) else { return true }
+        guard size.width > 0, size.height > 0 else { return false }
+        let shape = max(size.width, size.height) / min(size.width, size.height)
+        return abs(ratio / shape - 1) < 0.004
+    }
+
     /// The shape a crop already has, so the panel opens on it.
     static func matching(_ size: CGSize, whole: CGSize) -> CropAspect {
         guard size.width > 0, size.height > 0 else { return .original }
-        let shape = max(size.width, size.height) / min(size.width, size.height)
-        return allCases.first {
-            guard let ratio = $0.longOverShort(whole) else { return false }
-            return abs(ratio / shape - 1) < 0.004
-        } ?? .free
+        return allCases.first { $0 != .free && $0.fits(size, whole: whole) } ?? .free
     }
 }
 

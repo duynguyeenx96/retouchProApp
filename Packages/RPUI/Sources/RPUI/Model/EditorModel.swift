@@ -111,11 +111,9 @@ public final class EditorModel {
     /// ``lastSettingsMessage`` already lets `EditorModel+CopySettings.swift`.
     public internal(set) var lastImportMessage: String?
 
-    /// A preset selected in the library, waiting on the "Cường độ" slider
-    /// before it is kept or thrown away (`EditorModel+Presets.swift`).
-    /// `internal(set)` for the same reason ``copiedSettings`` is: one file
-    /// owns the feature.
-    public internal(set) var presetApply: PresetIntensityPreview?
+    /// The last preset picked in the library. Read ``presetApply`` instead: it
+    /// answers only while this still belongs to the photo on the canvas.
+    var presetSession: PresetIntensityPreview?
     /// What "Áp cho N ảnh" replaced on each photo while the preset panel is open.
     @ObservationIgnored var presetBatchBaselines: [ShotID: EditChange] = [:]
     /// Batch actions that can be taken back / done again (`EditorModel+BatchUndo`).
@@ -451,7 +449,7 @@ public final class EditorModel {
         guard activeShot != nil else { return }
         // An open preset "Cường độ" session blends from a baseline that undo
         // is about to move out from under it; the next touch starts afresh.
-        presetApply = nil
+        presetSession = nil
         var snapshot = ShotSnapshot(editState: activeEditState, strokes: activeStrokes)
         let before = snapshot
         guard step(&history, &snapshot) else { return }

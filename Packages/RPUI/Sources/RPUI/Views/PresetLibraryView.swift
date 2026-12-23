@@ -74,6 +74,8 @@ struct PresetLibraryView: View {
         // Leaving the panel (e.g. for Màu to fine-tune) keeps the preset: it
         // was applied when picked. Only the blending session ends.
         .onDisappear { Task { await model.endPresetApply() } }
+        .onChange(of: model.activeShot?.id) { _, _ in followPhoto() }
+        .onChange(of: model.activeEditState.lookPresetID) { _, _ in followPhoto() }
         .alert("Lưu preset", isPresented: $isNamingPreset) {
             TextField("Tên preset", text: $newPresetName)
             Button("Huỷ", role: .cancel) {}
@@ -313,6 +315,13 @@ struct PresetLibraryView: View {
     }
 
     // MARK: - Actions
+
+    /// Lights the preset the open photo has. A batch selection keeps the row
+    /// last picked instead: that is what "Áp cho N ảnh" is about to apply.
+    private func followPhoto() {
+        guard model.pasteTargetIDs.count <= 1 else { return }
+        selectedID = model.presetApply?.presetID ?? model.activeEditState.lookPresetID
+    }
 
     /// Reopening the panel on a photo that already has this preset shows the
     /// strength it was left at.

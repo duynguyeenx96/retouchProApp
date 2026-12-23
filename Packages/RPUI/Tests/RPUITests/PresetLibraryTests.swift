@@ -390,6 +390,64 @@ struct PresetLibraryTests {
         #expect(model.activeEditState == before)
     }
 
+    @Test("The strength slider never writes one photo's edits over another's")
+    func sessionStaysWithItsPhoto() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let look = BuiltInPresets.looks[4]
+        let (first, second) = (temp.project.shots[0].id, temp.project.shots[1].id)
+
+        await model.select(shotID: first)
+        model.setSlider("smooth", in: EditState.SectionKey.skin, to: 70)
+        var crop = PhotoCrop()
+        crop.angle = 5
+        model.setCrop(crop)
+        await model.commitEditState()
+        await model.selectPresetForApply(look)
+        #expect(model.presetApply != nil)
+        let firstEdits = model.activeEditState
+
+        await model.select(shotID: second)
+        #expect(model.presetApply == nil)
+        // What the slider does when touched here.
+        model.setPresetApplyIntensity(50)
+        #expect(model.activeEditState.isDefault)
+        model.beginPresetBlend(look)
+        model.setPresetApplyIntensity(50)
+        await model.commitPresetApply()
+
+        let onDisk = try temp.store.loadEditState(for: second)
+        #expect(onDisk.lookAmount == 50)
+        #expect(onDisk.crop.isIdentity)
+        #expect(onDisk[section: EditState.SectionKey.skin].slider("smooth") == 0)
+        #expect(try temp.store.loadEditState(for: first) == firstEdits)
+    }
+
+    @Test("The strength slider keeps what was pasted or cropped after the preset was picked")
+    func sessionKeepsLaterEdits() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let look = BuiltInPresets.looks[4]
+        await model.selectPresetForApply(look)
+
+        var crop = PhotoCrop()
+        crop.angle = 5
+        model.setCrop(crop)
+        #expect(model.presetApply != nil, "a crop is no preset's business")
+        model.setPresetApplyIntensity(50)
+        #expect(model.activeEditState.crop.angle == 5)
+        #expect(model.activeEditState.lookAmount == 50)
+
+        model.setSlider("smooth", in: EditState.SectionKey.skin, to: 70)
+        #expect(model.presetApply == nil)
+        model.beginPresetBlend(look)
+        model.setPresetApplyIntensity(20)
+        #expect(model.activeEditState[section: EditState.SectionKey.skin].slider("smooth") == 70)
+        #expect(model.activeEditState.lookAmount == 20)
+    }
+
     @Test("Ending a session with nothing picked does nothing")
     func endWithNoSelectionDoesNothing() async throws {
         let temp = try TempProject()

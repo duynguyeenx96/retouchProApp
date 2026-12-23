@@ -198,6 +198,12 @@ struct CropPanel: View {
         // Each photo opens on the shape it already has.
         .onChange(of: model.activeShot?.id, initial: true) { _, _ in matchAspect() }
         .onChange(of: model.cropImageSize) { _, _ in matchAspect() }
+        // An undo can bring back another shape than the one lit.
+        .onChange(of: model.crop) { _, _ in
+            guard let size = model.cropImageSize else { return }
+            let now = CropFrame.cropped(crop, imageSize: size).size
+            if !chrome.cropAspect.fits(now, whole: crop.orientedSize(of: size)) { matchAspect() }
+        }
     }
 
     private func matchAspect() {

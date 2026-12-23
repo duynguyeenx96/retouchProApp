@@ -67,6 +67,9 @@ struct CanvasView: View {
     /// Where the pointer is over the canvas while "Tẩy vết" is selected, for
     /// the brush circle. `nil` when it is elsewhere.
     @State private var healHover: CGPoint?
+    /// Why the last white-picker click did nothing. The Màu panel says it too, but
+    /// the tool is on the toolbar and that panel may be shut.
+    @State private var whiteRefusal: String?
     #if os(macOS)
         /// The floating histogram's own state (docs/ADR-0024). Held here rather
         /// than on ``LivePreviewController`` because it is chrome: the engine
@@ -138,7 +141,10 @@ struct CanvasView: View {
             .overlay { cropOverlay(size: geometry.size) }
             .overlay(alignment: .top) {
                 if isPickingWhite {
-                    canvasHint("Chấm điểm trắng · click vào chỗ đáng lẽ phải trắng hoặc xám")
+                    canvasHint(
+                        whiteRefusal ?? "Chấm điểm trắng · click vào chỗ đáng lẽ phải trắng hoặc xám"
+                    )
+                    .onDisappear { whiteRefusal = nil }
                 }
             }
             .overlay { faceOutlines(size: geometry.size, paneSize: content) }
@@ -613,7 +619,11 @@ struct CanvasView: View {
             let pixel = photoPixel(at: viewPoint, size: size, paneSize: paneSize)
         else { return }
         Task {
-            if await model.pickWhite(at: pixel, in: original.cgImage) { chrome?.macTool = .pan }
+            if await model.pickWhite(at: pixel, in: original.cgImage) {
+                chrome?.macTool = .pan
+            } else {
+                whiteRefusal = model.lightMessage
+            }
         }
     }
 

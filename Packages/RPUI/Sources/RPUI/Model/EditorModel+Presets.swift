@@ -37,6 +37,10 @@ public struct PresetIntensityPreview: Sendable, Equatable {
     let preset: Preset
     /// The shot's own state before this preset was selected.
     public let baseline: EditState
+    /// The photo ``baseline`` belongs to, and the sections the last blend left
+    /// on it. See ``EditorModel/presetApply``.
+    var shotID: ShotID?
+    var blended: [String: EditSection] = [:]
     /// 0…100, default 100 — the preset at full strength, exactly like
     /// selecting it promises before the slider has been touched.
     public var intensity: Double = 100
@@ -119,7 +123,7 @@ extension EditorModel {
             return known.before
         }
         var onCanvas: [ShotID: EditChange] = [:]
-        if isOnCanvas, let id = activeShot?.id, let before = presetApply?.baseline,
+        if isOnCanvas, let id = activeShot?.id, let before = presetBaseline,
             before != activeEditState
         {
             onCanvas[id] = EditChange(before: before, after: activeEditState)
@@ -142,6 +146,27 @@ extension EditorModel {
     }
 
     // MARK: - Applying with intensity
+
+    /// The preset the "Cường độ" slider is blending on the open photo.
+    ///
+    /// `nil` once another photo is open or anything else (a paste, a slider)
+    /// has changed the settings: ``PresetIntensityPreview/baseline`` is a whole
+    /// photo's edits, so blending from a stale one would write one photo's
+    /// retouch, crop and healed spots over another's.
+    public var presetApply: PresetIntensityPreview? {
+        guard let session = presetSession, session.shotID == activeShot?.id,
+            session.blended == activeEditState.sections
+        else { return nil }
+        return session
+    }
+
+    /// The open photo as it was before the preset, with the crop, face and
+    /// healed spots it has now: no preset touches those.
+    private var presetBaseline: EditState? {
+        guard var state = presetApply?.baseline else { return nil }
+        state.perImage = activeEditState.perImage
+        return state
+    }
 
     /// Picking a preset **applies it** — to the canvas and to disk, one undo
     /// step — at full strength. The "Cường độ" slider below then dials it up
@@ -168,9 +193,7 @@ extension EditorModel {
     /// the session was ended (e.g. by an undo); its release writes.
     public func beginPresetBlend(_ preset: Preset) {
         guard activeShot != nil else { return }
-        let baseline = presetApply?.baseline ?? activeEditState
-        presetApply = PresetIntensityPreview(preset, baseline: baseline)
-        applyPresetIntensityPreview()
+        blendPreset(PresetIntensityPreview(preset, baseline: presetBaseline ?? activeEditState))
     }
 
     /// The look's strength from the "Màu" panel, without a preset session.
@@ -193,9 +216,10 @@ extension EditorModel {
 
     /// Moves the intensity slider — memory and GPU preview only.
     public func setPresetApplyIntensity(_ value: Double) {
-        guard presetApply != nil else { return }
-        presetApply?.intensity = Slider.clamp(value)
-        applyPresetIntensityPreview()
+        guard var session = presetApply, let baseline = presetBaseline else { return }
+        session = PresetIntensityPreview(session.preset, baseline: baseline)
+        session.intensity = Slider.clamp(value)
+        blendPreset(session)
     }
 
     /// Slider released: writes the current blend. The session stays open so
@@ -210,20 +234,24 @@ extension EditorModel {
     /// (a drag still in flight is written first).
     public func endPresetApply() async {
         presetBatchBaselines = [:]
-        guard presetApply != nil else { return }
-        presetApply = nil
+        guard presetSession != nil else { return }
+        presetSession = nil
         await commitEditState()
     }
 
-    /// Blends every key of every section `presetApply` scopes, from the
+    /// Blends every key of every section the preset scopes, from the
     /// baseline toward whatever the preset holds there (0 — neutral — for a
     /// key the preset does not set), by `intensity / 100`. Whole-section
     /// replace, the way ``EditState/applying(_:replacingSections:)`` itself
     /// works, is what makes "Gốc" reset colour to neutral even though its own
     /// `sections` dictionary is empty — see ``Preset/inferredKind``.
-    private func applyPresetIntensityPreview() {
-        guard let preview = presetApply else { return }
-        replaceActiveEditState(Self.blend(preview, onto: preview.baseline))
+    private func blendPreset(_ preview: PresetIntensityPreview) {
+        let state = Self.blend(preview, onto: preview.baseline)
+        var session = preview
+        session.shotID = activeShot?.id
+        session.blended = state.sections
+        presetSession = session
+        replaceActiveEditState(state)
     }
 
     nonisolated private static func blend(
