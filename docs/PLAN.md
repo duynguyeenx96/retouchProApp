@@ -1485,6 +1485,17 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Dọn preset**
+
+- Nhập `.xmp` mà trùng tên với preset đã có trong cùng nhóm thì hỏi một lần cho cả loạt: Thay thế (giữ dấu sao),
+  Giữ cả hai (thêm số sau tên) hoặc Huỷ. Chưa trả lời thì chưa ghi gì.
+- Xoá: chuột phải vào preset, hoặc nút "…" ở tên nhóm để xoá cả nhóm, có hỏi lại. Preset hệ thống đi kèm app nên
+  chỉ ẩn, và hiện lại được.
+- Thông báo nhập preset nằm cuối khung preset, gọi tên file bị bỏ qua, tự tắt. Thông báo nhập ảnh nằm trên dải ảnh,
+  tự tắt; báo lỗi thì ở lại đến khi bấm Đóng.
+- Sửa: sau khi nhập `.xmp`, "Lưu preset" chỉ lưu phần màu.
+- Chưa có: preset dùng bảng màu LUT (`crs:RGBTable`).
+
 **Cập nhật (2026-12-23) — Ống kính, và Khớp màu thành panel riêng (ADR-0043)**
 
 - Rail: Màu · Khớp màu · Ống kính · Mặt · Da · … Khớp màu không còn nằm trong panel Màu.

@@ -5,6 +5,10 @@ import RPEngine
 /// Importing Lightroom `.xmp` sidecars — Lightroom's own develop-settings
 /// files, read here instead of written.
 ///
+/// **A name the group already has is asked about** (2026-12-23, user request:
+/// *"trùng thì phải cho các options như replace, cancel, keep 2"*), once for the
+/// whole batch: ``PresetLibraryModel/startImport(_:)``.
+///
 /// **Straight into "Của tôi", at full strength, no intermediate step**
 /// (2026-09-22, user request after an earlier version previewed it on the
 /// open photo with its own intensity slider first: *"import thì mặc định vào
@@ -29,65 +33,44 @@ import RPEngine
 /// is: one self-contained feature.
 extension EditorModel {
 
-    /// Parses `url` and saves it as a Look in `library`'s "Của tôi", named
-    /// after the file. Returns `nil` (and sets ``lastImportMessage``) on
-    /// anything that goes wrong — a bad file, or one with none of the fields
-    /// this app reads.
-    ///
-    /// - Parameter collection: passed straight to
-    ///   ``PresetLibraryModel/saveXMPPreset(named:colorSection:collection:)`` —
-    ///   `nil` for a single file picked on its own, the folder's name when
-    ///   called from ``importXMPPresets(fromFolder:in:)``.
-    @discardableResult
-    public func importXMPAsPreset(
-        from url: URL, in library: PresetLibraryModel, collection: String? = nil
-    ) -> Preset? {
-        let name = url.deletingPathExtension().lastPathComponent
-        let settings: LightroomXMPSettings
-        do {
-            settings = try LightroomXMPSettings.parse(contentsOf: url)
-        } catch LightroomXMPError.noDevelopSettings {
-            lastImportMessage =
-                "\(url.lastPathComponent) không có thiết lập nào RetouchPro đọc được (ánh sáng, màu, HSL, phối màu, đường cong)."
-            return nil
-        } catch LightroomXMPError.invalidXML {
-            lastImportMessage = "\(url.lastPathComponent) không phải file .xmp hợp lệ."
-            return nil
-        } catch {
-            // A permission failure (outside the sandbox, moved, deleted
-            // mid-read) lands here — distinct from the two cases above so it
-            // is not mistaken for "the file itself is bad" (2026-09-22: a
-            // sandbox-access bug hid behind exactly that confusion once).
-            lastImportMessage = "\(url.lastPathComponent) không đọc được: \(error.localizedDescription)"
-            return nil
-        }
-        let section = settings.colorSection()
-        guard !section.isEmpty else {
-            lastImportMessage = "\(url.lastPathComponent) không có thiết lập màu nào để nhập."
-            return nil
-        }
-        guard
-            let preset = library.saveXMPPreset(
-                named: name, colorSection: section, collection: collection)
-        else {
-            lastImportMessage = library.lastErrorMessage
-            return nil
-        }
-        // No success banner (2026-09-22, user request: *"tao không cần thông
-        // báo này!"*) — the preset showing up in the list already says it
-        // worked; only a failure needs a line telling the user something did
-        // not happen.
-        return preset
+    /// Several loose `.xmp` files picked at once. They land in the default "Của
+    /// tôi" bucket.
+    public func importXMPPresets(fromFiles urls: [URL], in library: PresetLibraryModel) {
+        importBatch(urls, in: library, collection: nil)
     }
 
-    /// Several loose `.xmp` files picked at once — each lands in the default
-    /// "Của tôi" bucket independently, the same as picking them one at a
-    /// time would; nothing groups them together, which is what tells them
-    /// apart from ``importXMPPresets(fromFolder:in:)``.
-    public func importXMPPresets(fromFiles urls: [URL], in library: PresetLibraryModel) {
+    /// Reads every file first, so that a name already in the list is asked about
+    /// once for the whole batch and before anything is written.
+    private func importBatch(_ urls: [URL], in library: PresetLibraryModel, collection: String?) {
+        var batch = PresetLibraryModel.XMPImport(collection: collection)
+        var skipped: [(name: String, reason: String)] = []
         for url in urls {
-            importXMPAsPreset(from: url, in: library)
+            let name = url.deletingPathExtension().lastPathComponent
+                .trimmingCharacters(in: .whitespaces)
+            do {
+                let color = try LightroomXMPSettings.parse(contentsOf: url).colorSection()
+                if color.isEmpty { throw LightroomXMPError.noDevelopSettings }
+                batch.items.append(.init(name: name, color: color))
+            } catch LightroomXMPError.noDevelopSettings {
+                skipped.append((name, "không có chỉnh màu nào app đọc được"))
+            } catch LightroomXMPError.invalidXML {
+                skipped.append((name, "không phải file .xmp hợp lệ"))
+            } catch {
+                // A permission failure must not read as "the file is bad"
+                // (2026-09-22: a sandbox bug hid behind exactly that once).
+                skipped.append((name, "không đọc được: \(error.localizedDescription)"))
+            }
         }
+        // Silent when all came in: the list already shows it (2026-09-22, user
+        // request: *"tao không cần thông báo này!"*).
+        if skipped.count == 1 {
+            batch.skippedMessage = "Bỏ qua “\(skipped[0].name)”: \(skipped[0].reason)."
+        } else if !skipped.isEmpty {
+            batch.skippedMessage =
+                "Bỏ qua \(skipped.count)/\(urls.count) file không có chỉnh màu mà app đọc được: "
+                + skipped.map(\.name).joined(separator: ", ") + "."
+        }
+        library.startImport(batch)
     }
 
     /// A folder of `.xmp` sidecars, imported together under the folder's own
@@ -102,8 +85,8 @@ extension EditorModel {
             children = try FileManager.default.contentsOfDirectory(
                 at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
         } catch {
-            lastImportMessage =
-                "Không đọc được thư mục \"\(url.lastPathComponent)\": \(error.localizedDescription)"
+            library.say(
+                "Không đọc được thư mục \"\(url.lastPathComponent)\": \(error.localizedDescription)")
             return
         }
         let xmpFiles =
@@ -111,17 +94,9 @@ extension EditorModel {
             .filter { $0.pathExtension.lowercased() == "xmp" }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !xmpFiles.isEmpty else {
-            lastImportMessage = "Không có file .xmp nào trong \"\(url.lastPathComponent)\"."
+            library.say("Không có file .xmp nào trong \"\(url.lastPathComponent)\".")
             return
         }
-        let collectionName = url.lastPathComponent
-        var failedCount = 0
-        for file in xmpFiles where importXMPAsPreset(from: file, in: library, collection: collectionName) == nil {
-            failedCount += 1
-        }
-        if failedCount > 0 {
-            lastImportMessage =
-                "\(failedCount)/\(xmpFiles.count) file trong \"\(collectionName)\" không nhập được."
-        }
+        importBatch(xmpFiles, in: library, collection: url.lastPathComponent)
     }
 }

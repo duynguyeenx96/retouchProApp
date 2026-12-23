@@ -137,16 +137,35 @@ public struct PresetLibraryStore: Sendable {
     /// throwing: losing the stars is annoying, refusing to open the library is
     /// worse.
     public func loadFavorites(fileManager: FileManager = .default) -> Set<PresetID> {
-        guard let data = try? Data(contentsOf: favoritesURL),
-            let document = try? RPJSON.decoder.decode(FavoritesDocument.self, from: data)
-        else { return [] }
-        return Set(document.favorites)
+        Set(loadMarks().favorites)
+    }
+
+    /// Built-in presets the user took off the list. They ship with the app, so
+    /// they cannot be deleted.
+    public func loadHidden() -> Set<PresetID> { Set(loadMarks().hidden ?? []) }
+
+    public func saveHidden(_ hidden: Set<PresetID>) throws {
+        var marks = loadMarks()
+        marks.hidden = hidden.isEmpty ? nil : hidden.sorted()
+        try save(marks)
+    }
+
+    private func loadMarks() -> FavoritesDocument {
+        (try? Data(contentsOf: favoritesURL)).flatMap {
+            try? RPJSON.decoder.decode(FavoritesDocument.self, from: $0)
+        } ?? FavoritesDocument(favorites: [])
+    }
+
+    private func save(_ marks: FavoritesDocument, fileManager: FileManager = .default) throws {
+        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        try writer.writeJSON(marks, to: favoritesURL)
     }
 
     public func saveFavorites(_ favorites: Set<PresetID>, fileManager: FileManager = .default) throws
     {
-        try fileManager.createDirectory(at: rootURL, withIntermediateDirectories: true)
-        try writer.writeJSON(FavoritesDocument(favorites: favorites.sorted()), to: favoritesURL)
+        var marks = loadMarks()
+        marks.favorites = favorites.sorted()
+        try save(marks, fileManager: fileManager)
     }
 
     /// Returns the new favourites set so the caller does not have to re-read it.
@@ -168,5 +187,6 @@ public struct PresetLibraryStore: Sendable {
     /// (an order, a sync stamp) does not need a migration.
     struct FavoritesDocument: Codable, Sendable {
         var favorites: [PresetID]
+        var hidden: [PresetID]?
     }
 }

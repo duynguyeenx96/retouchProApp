@@ -145,13 +145,13 @@ public struct EditorView: View {
             pickedPhotos = []
             Task { await model.importPhotos(withLocalIdentifiers: identifiers) }
         }
-        .overlay(alignment: .top) {
+        .overlay(alignment: Self.bannerAlignment) {
             VStack(spacing: 6) {
                 errorBanner
                 importBanner
             }
             .frame(maxWidth: 420)
-            .padding(.top, bannerTop)
+            .padding(.vertical, Self.bannerInset)
         }
         .overlay { exportOverlay }
         #if os(iOS)
@@ -259,15 +259,14 @@ public struct EditorView: View {
 
     // MARK: - Banners
 
-    /// Under the Mac's tool row and the library's header row: over them, the
-    /// banner covered the tabs and "Chọn tất cả" until it was closed.
-    private var bannerTop: CGFloat {
-        #if os(macOS)
-            RPTheme.Metrics.macToolbarHeight + 50
-        #else
-            8
-        #endif
-    }
+    /// On the Mac over the filmstrip: at the top it lay on the photo.
+    #if os(macOS)
+        private static let bannerAlignment = Alignment.bottom
+        private static let bannerInset: CGFloat = 16
+    #else
+        private static let bannerAlignment = Alignment.top
+        private static let bannerInset: CGFloat = 8
+    #endif
 
     /// "12 imported, 3 skipped" — the one thing the user needs after a picker
     /// closes. `ImportReport`'s per-item detail goes to the app log instead
@@ -297,6 +296,10 @@ public struct EditorView: View {
                         .font(RPTheme.text(12))
                         .foregroundStyle(RPTheme.accent)
                 }
+            }
+            .task(id: message) {
+                try? await Task.sleep(for: .seconds(6))
+                if !Task.isCancelled { model.dismissImportMessage() }
             }
         }
     }

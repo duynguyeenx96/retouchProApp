@@ -50,7 +50,7 @@ struct XMPImportRow: View {
         ) { result in
             switch result {
             case .success(let urls):
-                model.importXMPPresets(fromFiles: urls, in: library)
+                afterPicker { model.importXMPPresets(fromFiles: urls, in: library) }
             case .failure(let error):
                 model.reportImportFailure(String(describing: error))
             }
@@ -63,10 +63,19 @@ struct XMPImportRow: View {
             switch result {
             case .success(let urls):
                 guard let url = urls.first else { return }
-                model.importXMPPresets(fromFolder: url, in: library)
+                afterPicker { model.importXMPPresets(fromFolder: url, in: library) }
             case .failure(let error):
                 model.reportImportFailure(String(describing: error))
             }
+        }
+    }
+
+    /// Lets the file picker leave first: the import may put up a dialog of its
+    /// own, and a window shows one at a time.
+    private func afterPicker(_ work: @escaping @MainActor () -> Void) {
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            work()
         }
     }
 }

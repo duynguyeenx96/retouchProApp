@@ -105,7 +105,19 @@ public final class PresetLibraryModel {
     public var tab: PresetLibraryTab = .featured
     public private(set) var mine: [Preset] = []
     public private(set) var favorites: Set<PresetID> = []
+    /// Built-in presets taken off the list.
+    public private(set) var hidden: Set<PresetID> = []
     public private(set) var lastErrorMessage: String?
+
+    /// What the panel says at its foot for a few seconds. A new value restarts
+    /// the clock even when the words are the same.
+    public struct Notice: Equatable, Sendable {
+        let id = UUID()
+        public let text: String
+    }
+    public private(set) var notice: Notice?
+
+    public func say(_ text: String) { notice = Notice(text: text) }
 
     // What the list on screen shows. Here so that a trip to the library tab
     // finds it as it was.
@@ -143,6 +155,9 @@ public final class PresetLibraryModel {
     /// (2026-09-22); `Preset.inferredKind` is what still scopes what applying
     /// one of these is allowed to touch.
     public var allFeatured: [Preset] { BuiltInPresets.all }
+
+    /// The ones "Hệ thống" lists.
+    public var shownFeatured: [Preset] { allFeatured.filter { !hidden.contains($0.id) } }
 
     /// The user's presets of the current kind.
     ///
@@ -230,6 +245,7 @@ public final class PresetLibraryModel {
         guard let store else {
             mine = []
             favorites = []
+            hidden = []
             return
         }
         do {
@@ -238,7 +254,7 @@ public final class PresetLibraryModel {
             mine = []
             lastErrorMessage = "Không đọc được preset của bạn: \(error)"
         }
-        favorites = await Task.detached { store.loadFavorites() }.value
+        (favorites, hidden) = await Task.detached { (store.loadFavorites(), store.loadHidden()) }.value
     }
 
     // MARK: - Writing
@@ -284,49 +300,93 @@ public final class PresetLibraryModel {
         }
     }
 
-    /// Saves an already-built "Color" section as a Look — the write half of
-    /// importing a Lightroom `.xmp` sidecar (`EditorModel+ImportXMP.swift`).
-    ///
-    /// Always a Look and always switches to it (``kind`` → `.looks`, ``tab`` →
-    /// `.mine`), regardless of which picker was on screen: an `.xmp` sidecar
-    /// only ever carries colour values, so there is nothing else it could be,
-    /// and a user who just imported one wants to see it land, not go hunting
-    /// for which tab it appeared on.
-    ///
-    /// The one difference from ``savePreset(named:from:)``: that one takes a
-    /// whole `EditState` and filters it down; this one is handed the section
-    /// directly, because `EditorModel`'s pending import
-    /// (``EditorModel/xmpImport``) is not a document on any shot — it is a
-    /// blend that has not been written anywhere yet.
-    /// - Parameter collection: the folder a *batch* of sidecars was imported
-    ///   from together (2026-09-22, user request), so ``mineGroupedByCollection``
-    ///   can show them under their own heading instead of flattened into
-    ///   "Của tôi". `nil` for a single loose file, which lands in "Của tôi"
-    ///   like a hand-saved preset does.
-    @discardableResult
-    public func saveXMPPreset(
-        named name: String, colorSection: EditSection, collection: String? = nil
-    ) -> Preset? {
+    /// Lightroom files read and waiting to be written.
+    public struct XMPImport: Sendable {
+        public struct Item: Sendable {
+            let name: String
+            let color: EditSection
+        }
+        public internal(set) var items: [Item] = []
+        /// The folder they came from, their heading in
+        /// ``mineGroupedByCollection``; `nil` for loose files.
+        let collection: String?
+        /// Said once the import is done.
+        var skippedMessage: String?
+    }
+
+    /// What to do with a file whose name the group already has.
+    public enum ClashChoice: Sendable {
+        /// The preset keeps its id and star and takes the file's settings.
+        case replace
+        /// The new one gets a number after its name.
+        case keepBoth
+    }
+
+    /// An import that waits for the user's choice, because of names the group
+    /// already has.
+    public private(set) var pendingImport: XMPImport?
+
+    public func clashes(of batch: XMPImport) -> [String] {
+        let taken = Set(namesakes(in: batch.collection).map(\.name))
+        return batch.items.map(\.name).filter(taken.contains)
+    }
+
+    private func namesakes(in collection: String?) -> [Preset] {
+        mine.filter { $0.collection == collection }
+    }
+
+    /// Writes the batch at once when no name is taken; asks first otherwise.
+    public func startImport(_ batch: XMPImport) {
+        if clashes(of: batch).isEmpty {
+            write(batch, .keepBoth)
+        } else {
+            pendingImport = batch
+        }
+    }
+
+    /// The user's answer; `nil` leaves everything as it was.
+    public func finishImport(_ choice: ClashChoice?) {
+        guard let batch = pendingImport else { return }
+        pendingImport = nil
+        if let choice { write(batch, choice) }
+    }
+
+    private func write(_ batch: XMPImport, _ choice: ClashChoice) {
         guard let store else {
             lastErrorMessage = "Không mở được thư mục preset của máy này."
-            return nil
+            return
         }
-        kind = .looks
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let preset = Preset(
-            name: trimmed.isEmpty ? defaultPresetName() : trimmed,
-            group: PresetLibraryKind.looks.groupName,
-            collection: collection,
-            sections: [EditState.SectionKey.color: colorSection]
-        )
+        // Only what was there before: two files of one batch never replace each other.
+        var replaceable = choice == .replace ? namesakes(in: batch.collection) : []
         do {
-            try store.savePreset(preset)
-            mine.insert(preset, at: 0)
-            tab = .mine
-            return preset
+            for item in batch.items {
+                let sections = [EditState.SectionKey.color: item.color]
+                if let index = replaceable.firstIndex(where: { $0.name == item.name }) {
+                    var preset = replaceable.remove(at: index)
+                    preset.group = PresetLibraryKind.looks.groupName
+                    preset.sections = sections
+                    try store.savePreset(preset)
+                    if let index = mine.firstIndex(where: { $0.id == preset.id }) {
+                        mine[index] = preset
+                    }
+                } else {
+                    let taken = Set(namesakes(in: batch.collection).map(\.name))
+                    var name = item.name
+                    var number = 2
+                    while taken.contains(name) {
+                        name = "\(item.name) \(number)"
+                        number += 1
+                    }
+                    let preset = Preset(
+                        name: name, group: PresetLibraryKind.looks.groupName,
+                        collection: batch.collection, sections: sections)
+                    try store.savePreset(preset)
+                    mine.insert(preset, at: 0)
+                }
+            }
+            if let message = batch.skippedMessage { say(message) }
         } catch {
             lastErrorMessage = "Không lưu được preset: \(error)"
-            return nil
         }
     }
 
@@ -343,7 +403,30 @@ public final class PresetLibraryModel {
         }
     }
 
-    public func dismissError() { lastErrorMessage = nil }
+    /// Takes presets off the list: the user's own are deleted, built-in ones
+    /// hidden.
+    public func remove(_ presets: [Preset]) {
+        presets.forEach(delete)
+        let builtIn = presets.filter(isBuiltIn).map(\.id)
+        if !builtIn.isEmpty { setHidden(hidden.union(builtIn)) }
+    }
+
+    public func showHiddenFeatured() { setHidden([]) }
+
+    private func setHidden(_ ids: Set<PresetID>) {
+        guard let store else { return }
+        do {
+            try store.saveHidden(ids)
+            hidden = ids
+        } catch {
+            lastErrorMessage = "Không lưu được danh sách preset: \(error)"
+        }
+    }
+
+    public func dismissMessages() {
+        notice = nil
+        lastErrorMessage = nil
+    }
 
     /// "Mẫu 3" / "Looks 2" — the next free number for this kind, so saving
     /// twice in a row does not produce two presets with the same name.

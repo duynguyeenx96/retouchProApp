@@ -47,7 +47,14 @@ struct PresetLibraryView: View {
     var onHover: ((Preset?) -> Void)?
 
     @State private var selectedID: PresetID?
-    @State private var status: String?
+    /// What "Xoá" is about to take away, until it is confirmed.
+    @State private var pendingRemoval: Removal?
+
+    private struct Removal {
+        let title: String
+        let button: String
+        let presets: [Preset]
+    }
     @State private var hoveredID: PresetID?
     private var isDocked: Bool { dismiss == nil }
     private var inset: CGFloat { isDocked ? 12 : 18 }
@@ -77,6 +84,27 @@ struct PresetLibraryView: View {
             Task { await model.endPresetApply() }
         }
         .onChange(of: model.activeShot?.id) { _, _ in followPhoto() }
+        .confirmationDialog(
+            clashTitle, isPresented: isAskingAboutClash, titleVisibility: .visible,
+            presenting: library.pendingImport
+        ) { _ in
+            Button("Thay thế") { library.finishImport(.replace) }
+            Button("Giữ cả hai") { library.finishImport(.keepBoth) }
+            Button("Huỷ", role: .cancel) { library.finishImport(nil) }
+        } message: { _ in
+            Text(
+                "Thay thế: preset cũ lấy thiết lập của file vừa chọn. Giữ cả hai: preset mới được thêm số sau tên. Huỷ: không nhập gì."
+            )
+        }
+        .confirmationDialog(
+            pendingRemoval?.title ?? "", isPresented: isConfirmingRemoval, titleVisibility: .visible,
+            presenting: pendingRemoval
+        ) { removal in
+            Button(removal.button, role: .destructive) { remove(removal.presets) }
+            Button("Huỷ", role: .cancel) {}
+        } message: { _ in
+            Text("Không lấy lại được. Ảnh đã áp preset vẫn giữ nguyên màu.")
+        }
         .onChange(of: model.activeEditState.lookPresetID) { _, _ in followPhoto() }
         .alert("Lưu preset", isPresented: $library.isNaming) {
             TextField("Tên preset", text: $library.newName)
@@ -87,6 +115,36 @@ struct PresetLibraryView: View {
                 "Lưu thiết lập của ảnh đang mở thành preset trong \"Của tôi\". Cân bằng trắng và phơi sáng chỉnh riêng cho ảnh này thì không đi theo preset."
             )
         }
+    }
+
+    private var isConfirmingRemoval: Binding<Bool> {
+        Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } })
+    }
+
+    private var isAskingAboutClash: Binding<Bool> {
+        Binding(
+            get: { library.pendingImport != nil },
+            set: { if !$0 { library.finishImport(nil) } })
+    }
+
+    private var clashTitle: String {
+        guard let batch = library.pendingImport else { return "" }
+        let names = library.clashes(of: batch)
+        return names.count == 1
+            ? "Đã có preset “\(names[0])”"
+            : "\(names.count) trong \(batch.items.count) preset trùng tên với preset đã có"
+    }
+
+    private func askToRemove(_ preset: Preset) {
+        pendingRemoval = Removal(
+            title: "Xoá preset “\(preset.name)”?", button: "Xoá preset", presets: [preset])
+    }
+
+    private func remove(_ presets: [Preset]) {
+        library.remove(presets)
+        if let selectedID, presets.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
+        hoveredID = nil
+        onHover?(nil)
     }
 
     // MARK: - Header
@@ -151,7 +209,7 @@ struct PresetLibraryView: View {
     private var presetList: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: isDocked ? 1 : 6) {
-                group(title: "Hệ thống", presets: library.allFeatured)
+                group(title: "Hệ thống", presets: library.shownFeatured, isBuiltIn: true)
                 ForEach(library.mineGroupedByCollection) { mineGroup in
                     group(title: mineGroup.title, presets: mineGroup.presets)
                 }
@@ -167,6 +225,16 @@ struct PresetLibraryView: View {
             .padding(.vertical, isDocked ? 6 : 0)
             .padding(.bottom, isDocked ? 0 : 14)
 
+            if !library.hidden.isEmpty {
+                RPSecondaryButton(
+                    title: "Hiện lại \(library.hidden.count) preset hệ thống", horizontalPadding: 10,
+                    verticalPadding: 5, fontSize: 11.5
+                ) { library.showHiddenFeatured() }
+                .padding(.horizontal, inset)
+                .padding(.bottom, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             // Always here — every preset in this list is browsable now,
             // "Nhập từ .xmp…" always writes a Look the same way regardless.
             XMPImportRow(model: model, library: library)
@@ -181,9 +249,12 @@ struct PresetLibraryView: View {
     /// One group: a collapsible caption, then its rows while expanded —
     /// empty groups draw nothing rather than an empty header.
     @ViewBuilder
-    private func group(title: String, presets: [Preset]) -> some View {
+    private func group(title: String, presets: [Preset], isBuiltIn: Bool = false) -> some View {
         if !presets.isEmpty {
-            groupHeader(title: title, count: presets.count)
+            HStack(spacing: 4) {
+                groupHeader(title: title, count: presets.count)
+                groupMenu(title: title, presets: presets, isBuiltIn: isBuiltIn)
+            }
             if !library.collapsedGroups.contains(title) {
                 ForEach(presets) { preset in
                     PresetRow(
@@ -203,9 +274,42 @@ struct PresetLibraryView: View {
                         // Picking applies it (canvas + disk, one undo step).
                         Task { await model.selectPresetForApply(preset) }
                     }
+                    // Without picking it first: a click applies.
+                    .contextMenu {
+                        if isBuiltIn {
+                            Button("Ẩn preset này") { remove([preset]) }
+                        } else {
+                            Button("Xoá preset…", role: .destructive) { askToRemove(preset) }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private func groupMenu(title: String, presets: [Preset], isBuiltIn: Bool) -> some View {
+        Menu {
+            if isBuiltIn {
+                Button("Ẩn cả nhóm") { remove(presets) }
+            } else {
+                Button("Xoá cả nhóm…", role: .destructive) {
+                    pendingRemoval = Removal(
+                        title: "Xoá cả nhóm “\(title)” gồm \(presets.count) preset?",
+                        button: "Xoá \(presets.count) preset", presets: presets)
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(RPTheme.textSecondary)
+                .frame(width: 24, height: 18)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Dọn nhóm \(title)")
+        .accessibilityLabel("Dọn nhóm \(title)")
     }
 
     /// The caption itself: a chevron, the (uppercased) title, a count, and
@@ -245,13 +349,19 @@ struct PresetLibraryView: View {
 
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let message = status ?? library.lastErrorMessage {
+            if let message = library.lastErrorMessage ?? library.notice?.text {
                 Text(message)
                     .font(RPTheme.text(11.5))
                     .foregroundStyle(
                         library.lastErrorMessage == nil ? RPTheme.textSecondary : .orange
                     )
-                    .lineLimit(2)
+                    .lineLimit(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(message)
+                    .task(id: library.notice) {
+                        try? await Task.sleep(for: .seconds(10))
+                        if !Task.isCancelled { library.dismissMessages() }
+                    }
             }
 
             // Replaces "Áp cho" + "Áp dụng" (2026-09-22, user request). Drag
@@ -296,9 +406,7 @@ struct PresetLibraryView: View {
 
                 if let preset = selected, !library.isBuiltIn(preset) {
                     RPSecondaryButton(title: "Xoá") {
-                        library.delete(preset)
-                        selectedID = nil
-                        status = "Đã xoá \"\(preset.name)\"."
+                        askToRemove(preset)
                     }
                 }
 
@@ -351,7 +459,7 @@ struct PresetLibraryView: View {
 
     private func beginSaving() {
         guard model.activeShot != nil else {
-            status = "Chưa có ảnh nào đang mở để lưu."
+            library.say("Chưa có ảnh nào đang mở để lưu.")
             return
         }
         library.beginNaming()
@@ -361,10 +469,10 @@ struct PresetLibraryView: View {
         guard let preset = library.savePreset(named: library.newName, from: model.activeEditState)
         else { return }
         selectedID = preset.id
-        status =
+        library.say(
             preset.isEmpty
-            ? "Đã lưu \"\(preset.name)\" — preset rỗng, áp nó sẽ đưa nhóm này về 0."
-            : "Đã lưu \"\(preset.name)\"."
+                ? "Đã lưu \"\(preset.name)\" — preset rỗng, áp nó sẽ đưa nhóm này về 0."
+                : "Đã lưu \"\(preset.name)\".")
     }
 }
 

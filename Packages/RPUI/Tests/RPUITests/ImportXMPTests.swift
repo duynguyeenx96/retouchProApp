@@ -33,6 +33,13 @@ struct ImportXMPTests {
         return url
     }
 
+    private func importOne(
+        _ url: URL, _ model: EditorModel, _ library: PresetLibraryModel
+    ) -> Preset? {
+        model.importXMPPresets(fromFiles: [url], in: library)
+        return library.mine.first
+    }
+
     private func makeLibrary(_ temp: PresetLibraryTests.TemporaryLibraryRoot) -> PresetLibraryModel {
         PresetLibraryModel(kind: .templates, store: PresetLibraryStore(rootURL: temp.url))
     }
@@ -47,7 +54,7 @@ struct ImportXMPTests {
         let xmpURL = try writeSampleXMP(named: "Anime - Hiep Hoang")
         defer { try? FileManager.default.removeItem(at: xmpURL) }
 
-        let saved = try #require(model.importXMPAsPreset(from: xmpURL, in: library))
+        let saved = try #require(importOne(xmpURL, model, library))
 
         #expect(saved.name == "Anime - Hiep Hoang")
         #expect(saved.group == PresetLibraryKind.looks.groupName)
@@ -78,7 +85,7 @@ struct ImportXMPTests {
         let xmpURL = try writeSampleXMP()
         defer { try? FileManager.default.removeItem(at: xmpURL) }
 
-        model.importXMPAsPreset(from: xmpURL, in: library)
+        model.importXMPPresets(fromFiles: [xmpURL], in: library)
 
         #expect(model.activeEditState == before)
         let onDisk = try temp.store.loadEditState(for: model.activeShot!.id)
@@ -97,10 +104,10 @@ struct ImportXMPTests {
         try Data("<a><b>1</b></a>".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let saved = model.importXMPAsPreset(from: url, in: library)
+        let saved = importOne(url, model, library)
 
         #expect(saved == nil)
-        #expect(model.lastImportMessage != nil)
+        #expect(library.notice?.text != nil)
         #expect(library.mine.isEmpty)
     }
 
@@ -116,10 +123,10 @@ struct ImportXMPTests {
         try Data("not xml at all <<<".utf8).write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
 
-        let saved = model.importXMPAsPreset(from: url, in: library)
+        let saved = importOne(url, model, library)
 
         #expect(saved == nil)
-        #expect(model.lastImportMessage?.contains("không phải file .xmp hợp lệ") == true)
+        #expect(library.notice?.text.contains("không phải file .xmp hợp lệ") == true)
     }
 
     // MARK: - Several files at once (2026-09-22)
@@ -207,7 +214,7 @@ struct ImportXMPTests {
         model.importXMPPresets(fromFolder: folder, in: library)
 
         #expect(library.mine.isEmpty)
-        #expect(model.lastImportMessage != nil)
+        #expect(library.notice?.text != nil)
     }
 
     @Test("Của tôi is listed first among the groups, ahead of any folder group")
@@ -226,8 +233,109 @@ struct ImportXMPTests {
 
         // Folder first, so "Của tôi" is not simply "whichever came first".
         model.importXMPPresets(fromFolder: folder, in: library)
-        model.importXMPAsPreset(from: loose, in: library)
+        model.importXMPPresets(fromFiles: [loose], in: library)
 
         #expect(library.mineGroupedByCollection.map(\.title) == ["Của tôi", folder.lastPathComponent])
+    }
+
+    // MARK: - Names already taken (2026-12-23, "replace, cancel, keep 2")
+
+    @Test("A name already in the group is asked about; each answer does what it says")
+    func clashes() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let library = makeLibrary(try PresetLibraryTests.TemporaryLibraryRoot())
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let folder = try writeSampleFolder(named: "Pack", fileNames: ["A", "B "])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let contrast = { (name: String) in
+            library.mine.first { $0.name == name }?.sections["color"]?.slider("contrast")
+        }
+        model.importXMPPresets(fromFolder: folder, in: library)
+        #expect(library.pendingImport == nil, "nothing to ask the first time")
+        let first = try #require(library.mine.first { $0.name == "A" })
+        library.toggleFavorite(first)
+
+        try Data(Self.sampleXMP.replacingOccurrences(of: "+20", with: "+35").utf8)
+            .write(to: folder.appendingPathComponent("A.xmp"))
+        try Data(Self.sampleXMP.utf8).write(to: folder.appendingPathComponent("C.xmp"))
+
+        model.importXMPPresets(fromFolder: folder, in: library)
+        #expect(library.clashes(of: try #require(library.pendingImport)) == ["A", "B"])
+        #expect(library.mine.count == 2 && contrast("A") == 20, "nothing written before the answer")
+        library.finishImport(nil)
+        #expect(library.pendingImport == nil && library.mine.count == 2)
+
+        model.importXMPPresets(fromFolder: folder, in: library)
+        library.finishImport(.replace)
+        #expect(library.mine.map(\.name).sorted() == ["A", "B", "C"])
+        #expect(contrast("A") == 35)
+        let replaced = try #require(library.mine.first { $0.name == "A" })
+        #expect(replaced.id == first.id && library.isFavorite(replaced))
+
+        for _ in 0..<2 {
+            model.importXMPPresets(fromFolder: folder, in: library)
+            library.finishImport(.keepBoth)
+        }
+        #expect(
+            library.mine.map(\.name).sorted()
+                == ["A", "A 2", "A 3", "B", "B 2", "B 3", "C", "C 2", "C 3"])
+        #expect(try library.store!.listPresets().count == 9)
+    }
+
+    @Test("Another group's preset is no clash, and an import leaves \"Lưu preset\" whole")
+    func groupsAndSaving() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let library = makeLibrary(try PresetLibraryTests.TemporaryLibraryRoot())
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let folder = try writeSampleFolder(named: "Pack", fileNames: ["A"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        model.importXMPPresets(fromFolder: folder, in: library)
+        model.importXMPPresets(
+            fromFiles: [folder.appendingPathComponent("A.xmp")], in: library)
+        #expect(library.pendingImport == nil && library.mine.count == 2)
+
+        // The save after an import used to keep the colour only.
+        var state = EditState()
+        state.setSlider(SkinSliders.Key.shine, in: EditState.SectionKey.skin, to: 40)
+        let saved = try #require(library.savePreset(named: "After", from: state))
+        #expect(saved.sections[EditState.SectionKey.skin] != nil)
+    }
+
+    @Test("Skipped files are named")
+    func skippedFilesAreNamed() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let library = makeLibrary(try PresetLibraryTests.TemporaryLibraryRoot())
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let folder = try writeSampleFolder(named: "Pack", fileNames: ["A", "B"])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("<a/>".utf8).write(to: folder.appendingPathComponent("Trống.xmp"))
+        model.importXMPPresets(fromFolder: folder, in: library)
+        #expect(library.mine.count == 2)
+        #expect(library.notice?.text.contains("Trống") == true)
+        #expect(model.lastImportMessage == nil, "it no longer lies on the photo")
+    }
+
+    @Test("Removing deletes the user's own; built-in ones hide and come back, stars stay")
+    func removing() async throws {
+        let library = makeLibrary(try PresetLibraryTests.TemporaryLibraryRoot())
+        for name in ["A", "B", "C"] {
+            try library.store!.savePreset(Preset(name: name, collection: "Pack"))
+        }
+        await library.reload()
+        let kept = library.mine[0]
+        library.toggleFavorite(kept)
+        library.remove(Array(library.mine.dropFirst()))
+        let builtIn = library.allFeatured[0]
+        library.remove([builtIn])
+        await library.reload()
+        #expect(library.mine == [kept] && library.isFavorite(kept))
+        #expect(library.shownFeatured == Array(library.allFeatured.dropFirst()))
+        library.toggleFavorite(builtIn)
+        #expect(library.hidden == [builtIn.id], "stars and hidden ones share a file")
+        library.showHiddenFeatured()
+        #expect(library.shownFeatured == library.allFeatured && library.favorites.count == 2)
     }
 }
