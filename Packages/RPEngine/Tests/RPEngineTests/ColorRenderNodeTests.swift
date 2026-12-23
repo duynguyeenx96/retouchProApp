@@ -40,7 +40,16 @@ struct ColorRenderNodeTests {
     static let allSliders = ColorSliders(
         exposure: 30, contrast: 40, highlights: 55, shadows: 45, wbTemperature: 35,
         wbTint: 25, vibrance: 50, saturation: 20, curves: 60, autoDodgeBurn: 70,
-        hsl: [40, 15, 30, 20, 10, 45, 25, 35])
+        hsl: [40, 15, 30, 20, 10, 45, 25, 35],
+        whites: 30, blacks: 40, hslHue: [20, -15, 30, 40, -20, 10, 15, -10], hslLuminance: [10, 25, -20, 15, 30, -25, 5, 20],
+        tints: [
+            .shadows: ZoneTint(hue: 215, saturation: 30), .midtones: ZoneTint(hue: 20, saturation: 12),
+            .highlights: ZoneTint(hue: 48, saturation: 25), .global: ZoneTint(hue: 300, saturation: 8),
+        ], gradeBalance: 20,
+        toneCurves: [
+            .rgb: ToneCurve([.init(0, 12), .init(60, 52), .init(190, 200), .init(255, 240)]),
+            .blue: ToneCurve([.init(0, 0), .init(50, 30), .init(128, 131), .init(255, 255)]),
+        ])
 
     /// The same idea on the **negative** side (docs/ADR-0016): every slider that
     /// went bidirectional, mixed in sign so a signed sum would cancel several of
@@ -49,7 +58,16 @@ struct ColorRenderNodeTests {
     static let allSlidersSigned = ColorSliders(
         exposure: -30, contrast: -40, highlights: -55, shadows: -45, wbTemperature: -35,
         wbTint: 25, vibrance: -50, saturation: 20, curves: 60, autoDodgeBurn: 70,
-        hsl: [-40, 15, -30, 20, -10, 45, -25, 35])
+        hsl: [-40, 15, -30, 20, -10, 45, -25, 35],
+        whites: -60, blacks: 35, hslHue: [-20, 15, -30, 40, 20, -10, 15, -10], hslLuminance: [-10, 25, 20, -15, 30, -25, 5, -20],
+        tints: [
+            .shadows: ZoneTint(hue: 215, saturation: 30), .midtones: ZoneTint(hue: 20, saturation: 12),
+            .highlights: ZoneTint(hue: 48, saturation: 25), .global: ZoneTint(hue: 300, saturation: 8),
+        ], gradeBalance: -40,
+        toneCurves: [
+            .rgb: ToneCurve([.init(0, 12), .init(60, 52), .init(190, 200), .init(255, 240)]),
+            .blue: ToneCurve([.init(0, 0), .init(50, 30), .init(128, 131), .init(255, 255)]),
+        ])
 
     /// One case per key, at 100, for the per-slider isolation level.
     static let singleSliderCases: [(String, ColorSliders)] = [
@@ -69,6 +87,33 @@ struct ColorRenderNodeTests {
             sliders[band] = 100
             return (band.key, sliders)
         }
+        + signedGradingCases(100)
+        + GradeZone.allCases.map { zone in
+            (
+                zone.saturationKey,
+                ColorSliders(tints: [zone: ZoneTint(hue: 200, saturation: 100)], gradeBalance: 30)
+            )
+        }
+        + ToneCurve.Channel.allCases.map { channel in
+            (
+                channel.rawValue,
+                ColorSliders(toneCurves: [
+                    channel: ToneCurve([.init(0, 20), .init(70, 50), .init(180, 205), .init(255, 235)])
+                ])
+            )
+        }
+
+    /// Whites, Blacks and the per-band hue and luminance at one value.
+    static func signedGradingCases(_ value: Double) -> [(String, ColorSliders)] {
+        [("whites", ColorSliders(whites: value)), ("blacks", ColorSliders(blacks: value))]
+            + HueBand.allCases.flatMap { band in
+                let one = HueBand.allCases.map { $0 == band ? value : 0 }
+                return [
+                    (band.hueKey, ColorSliders(hslHue: one)),
+                    (band.luminanceKey, ColorSliders(hslLuminance: one)),
+                ]
+            }
+    }
 
     /// One case per **bidirectional** key, at −100. `curves` and `autoDodgeBurn`
     /// are absent because they are the two that stayed 0…100; the test that says
@@ -88,6 +133,7 @@ struct ColorRenderNodeTests {
             sliders[band] = -100
             return (band.key, sliders)
         }
+        + signedGradingCases(-100)
 
     static func request(_ sliders: ColorSliders, quality: RenderQuality = .preview)
         -> RenderRequest
@@ -104,8 +150,8 @@ struct ColorRenderNodeTests {
     func parameterStructsMatchShaderLayout() {
         // 2 x float4 (32) + float3x3 (48, three 16-byte columns) + 2 x uint2 (16)
         // + 10 floats (40) + 2 uint (8) = 144, already a multiple of the float4
-        // alignment of 16. It was 96 before docs/ADR-0023 added `wbMatrix`.
-        #expect(MemoryLayout<ColorParams>.stride == 144)
+        // alignment of 16. docs/ADR-0032 added 8 x float4 (128) and four scalars.
+        #expect(MemoryLayout<ColorParams>.stride == 288)
         #expect(MemoryLayout<simd_float3x3>.size == 48)
         #expect(MemoryLayout<ColorAnalysisParams>.stride == 16)
         #expect(MemoryLayout<ColorBoxParams>.stride == 16)
@@ -850,18 +896,22 @@ struct ColorRenderNodeTests {
     /// happens) and is written with string literals, because RPCore cannot
     /// import RPEngine. This is the test that keeps the two lists honest — and
     /// that says the other three groups did not get widened along the way.
-    @Test("The −100…100 range is scoped to the Color group's 16 bidirectional keys")
+    @Test("The −100…100 range is scoped to the Color group's bidirectional keys")
     func rangesAreScopedToTheColorGroup() {
         let color = EditState.SectionKey.color
-        let oneDirectional = Set([ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn])
+        let oneDirectional = Set(
+            [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn]
+                + GradeZone.allCases.map(\.saturationKey))
+        let hues = Set(GradeZone.allCases.map(\.hueKey))
         #expect(Slider.oneDirectionalParameters[color] == oneDirectional)
         var signed = 0
         for key in ColorSliders.Key.all {
-            let expected: ClosedRange<Double> = oneDirectional.contains(key) ? 0...100 : -100...100
+            let expected: ClosedRange<Double> =
+                hues.contains(key) ? 0...360 : oneDirectional.contains(key) ? 0...100 : -100...100
             #expect(Slider.range(for: key, in: color) == expected, "\(key)")
-            if !oneDirectional.contains(key) { signed += 1 }
+            if expected.lowerBound < 0 { signed += 1 }
         }
-        #expect(signed == 16)
+        #expect(signed == 16 + 2 + 16 + 1)
 
         // The other three groups are untouched, keys and all.
         for key in SkinSliders.Key.all {
@@ -1003,7 +1053,7 @@ struct ColorRenderNodeTests {
         #expect(ColorSliders(signedState) == Self.allSlidersSigned)
         #expect(
             signedState[section: EditState.SectionKey.color].values.count
-                == ColorSliders.Key.all.count)
+                == ColorSliders.Key.all.count + 2, "every slider, and the two curves")
         // They live in their own section, not in another group's.
         #expect(state.sections.keys.contains(EditState.SectionKey.color))
         #expect(SkinSliders(state).isIdentity)
@@ -1027,8 +1077,8 @@ struct ColorRenderNodeTests {
         ColorSliders().write(into: &zeroed)
         #expect(zeroed.isDefault)
         // Every key the group owns is distinct and accounted for.
-        #expect(ColorSliders.Key.all.count == 18)
-        #expect(Set(ColorSliders.Key.all).count == 18)
+        #expect(ColorSliders.Key.all.count == 45)
+        #expect(Set(ColorSliders.Key.all).count == 45)
     }
 
     @Test("Which work each slider needs")

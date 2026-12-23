@@ -835,7 +835,7 @@ struct RailLayoutTests {
             SliderPanelLayout.section(forKey: EditState.SectionKey.color))
         #expect(RailLayout.colorItem.label == section.title)
         #expect(RailLayout.colorItem.systemImage == section.systemImage)
-        #expect(section.parameters.count == 18)
+        #expect(section.parameters.count == ColorSliders.Key.all.count)
     }
 
     /// The actual reachability claim, through the same call the two views make.
@@ -848,7 +848,7 @@ struct RailLayoutTests {
         chrome.selectRailItem(RailLayout.colorItem)
         #expect(chrome.activeGroupKey == EditState.SectionKey.color)
         #expect(chrome.activeSection.key == EditState.SectionKey.color)
-        #expect(chrome.activeSection.parameters.count == 18)
+        #expect(chrome.activeSection.parameters.count == ColorSliders.Key.all.count)
 
         // …and it survives a trip through another rail item and back, i.e. it is
         // not a one-way door.

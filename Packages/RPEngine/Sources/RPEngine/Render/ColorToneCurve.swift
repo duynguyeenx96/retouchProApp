@@ -1,4 +1,5 @@
 import Foundation
+import RPCore
 
 /// The fixed per-channel tone curve behind the "Curves" slider, and the 256-entry
 /// LUT the kernel samples it through.
@@ -77,6 +78,19 @@ public enum ColorToneCurve {
                 out[i * 4 + channel] = Float(value(x, channel: channel))
             }
             out[i * 4 + 3] = 1
+        }
+        return out
+    }
+
+    /// The drawn curves as `size` × RGB: the shared curve, then each channel's
+    /// own (docs/ADR-0032).
+    static func drawnTable(_ curves: [ToneCurve.Channel: ToneCurve]) -> [Float] {
+        let inputs = (0..<size).map { Double($0) / Double(size - 1) * ToneCurve.maximum }
+        let shared = curves[.rgb]?.values(at: inputs) ?? inputs
+        var out = [Float](repeating: 0, count: size * 3)
+        for (channel, key) in [ToneCurve.Channel.red, .green, .blue].enumerated() {
+            let values = curves[key]?.values(at: shared) ?? shared
+            for i in 0..<size { out[i * 3 + channel] = Float(values[i] / ToneCurve.maximum) }
         }
         return out
     }

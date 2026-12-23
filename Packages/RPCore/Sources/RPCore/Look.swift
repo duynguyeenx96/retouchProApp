@@ -62,9 +62,14 @@ extension EditState {
     public var scaledLook: EditSection {
         var scaled = EditSection()
         for (key, value) in self[section: SectionKey.look].values where !LookKey.all.contains(key) {
+            if let channel = ToneCurve.Channel(rawValue: key) {
+                scaled.setToneCurve(ToneCurve(value)?.scaled(by: lookAmount / 100), channel)
+                continue
+            }
             guard let number = value.numberValue else { continue }
+            let strength = GradeZone.placementKeys.contains(key) ? 1 : lookAmount / 100
             scaled.setSlider(
-                key, to: number * lookAmount / 100,
+                key, to: number * strength,
                 range: Slider.range(for: key, in: SectionKey.look))
         }
         return scaled
@@ -78,9 +83,17 @@ extension EditState {
     /// one after the other.
     public var flattenedForPreset: EditState {
         var result = self
+        let own = self[section: SectionKey.color]
         var colour = scaledLook
-        for (key, value) in self[section: SectionKey.color].values
-        where !Self.correctionParameters.contains(key) {
+        for channel in ToneCurve.Channel.allCases {
+            guard let curve = own.toneCurve(channel) else { continue }
+            colour.setToneCurve(
+                colour.toneCurve(channel)?.applied(after: curve) ?? curve, channel)
+        }
+        for zone in GradeZone.allCases { colour.addTint(of: own, zone) }
+        let tints = Set(GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] })
+        for (key, value) in own.values
+        where !Self.correctionParameters.contains(key) && !tints.contains(key) {
             guard let number = value.numberValue else { continue }
             colour.setSlider(
                 key, to: colour.slider(key) + number,
@@ -107,5 +120,23 @@ extension EditState {
         var result = self
         result[section: SectionKey.color] = EditSection(values: values)
         return result
+    }
+}
+
+extension EditSection {
+    /// Adds another section's tint for one zone: two hues mix as colours do on
+    /// a wheel, they are not summed as numbers.
+    fileprivate mutating func addTint(of other: EditSection, _ zone: GradeZone) {
+        let theirs = other.slider(zone.saturationKey)
+        guard theirs > 0 else { return }
+        let angles = [slider(zone.hueKey), other.slider(zone.hueKey)].map { $0 * .pi / 180 }
+        let mine = slider(zone.saturationKey)
+        let x = mine * cos(angles[0]) + theirs * cos(angles[1])
+        let y = mine * sin(angles[0]) + theirs * sin(angles[1])
+        let hue = atan2(y, x) * 180 / .pi
+        setSlider(
+            zone.hueKey, to: (hue + 360).rounded().truncatingRemainder(dividingBy: 360),
+            range: Slider.hueRange)
+        setSlider(zone.saturationKey, to: hypot(x, y).rounded())
     }
 }

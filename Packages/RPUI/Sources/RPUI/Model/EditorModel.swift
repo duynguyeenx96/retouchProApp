@@ -305,6 +305,19 @@ public final class EditorModel {
         live?.update(editState: activeEditState)
     }
 
+    /// The open photo's own curve; the straight line when it has none.
+    public func toneCurve(_ channel: ToneCurve.Channel) -> ToneCurve {
+        activeEditState[section: EditState.SectionKey.color].toneCurve(channel) ?? .identity
+    }
+
+    /// Memory and GPU preview only, like ``setSlider(_:in:to:)``.
+    public func setToneCurve(_ curve: ToneCurve, _ channel: ToneCurve.Channel) {
+        var section = activeEditState[section: EditState.SectionKey.color]
+        section.setToneCurve(curve, channel)
+        activeEditState[section: EditState.SectionKey.color] = section
+        live?.update(editState: activeEditState)
+    }
+
     /// Reads one panel switch out of the active shot's document
     /// (``PanelToggleDescriptor``). Absent means off.
     public func isToggleOn(_ name: String, in section: String) -> Bool {
@@ -351,9 +364,10 @@ public final class EditorModel {
         for parameter in section.parameters {
             activeEditState.setSlider(parameter.key, in: section.storageKey, to: Slider.defaultValue)
         }
-        if !section.toggles.isEmpty {
+        if !section.toggles.isEmpty || !section.curves.isEmpty {
             var values = activeEditState[section: section.storageKey]
             for toggle in section.toggles { values[toggle.key] = nil }
+            for channel in section.curves { values.setToneCurve(nil, channel) }
             activeEditState[section: section.storageKey] = values
         }
         live?.update(editState: activeEditState)

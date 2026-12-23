@@ -1,4 +1,5 @@
 import Foundation
+import RPCore
 import Testing
 
 @testable import RPEngine
@@ -104,17 +105,10 @@ struct LightroomXMPImportTests {
         #expect(overrides[ColorSliders.Key.shadows] == 40)
     }
 
-    @Test("An absolute Kelvin temperature goes through WhiteBalance.amount, not a linear rescale")
-    func mapsAbsoluteTemperatureThroughWhiteBalance() {
-        let neutral = 6500.0
-        let settings = LightroomXMPSettings(temperatureKelvin: 5000)
-        let overrides = settings.colorSliderOverrides(neutralKelvin: neutral)
-        let expected =
-            WhiteBalance.amount(declaringKelvin: 5000, neutralKelvin: neutral) * 100
-        #expect(overrides[ColorSliders.Key.wbTemperature] == expected)
-        // 5000 K is cooler than the 6500 K neutral, so the slider should move
-        // toward the "cooler" (negative) side.
-        #expect(expected < 0)
+    @Test("An absolute white balance belongs to the raw it came from and is not imported")
+    func absoluteWhiteBalanceIsNotALook() throws {
+        let settings = LightroomXMPSettings(temperatureKelvin: 5000, tint: 75, vibrance: 5)
+        #expect(settings.colorSliderOverrides() == [ColorSliders.Key.vibrance: 5])
     }
 
     @Test("A non-raw sidecar's already-relative IncrementalTemperature is used directly")
@@ -122,13 +116,6 @@ struct LightroomXMPImportTests {
         let settings = LightroomXMPSettings(incrementalTemperature: 42)
         let overrides = settings.colorSliderOverrides()
         #expect(overrides[ColorSliders.Key.wbTemperature] == 42)
-    }
-
-    @Test("Raw Tint (±150) rescales onto the ±100 slider")
-    func mapsRawTint() {
-        let settings = LightroomXMPSettings(tint: 75)
-        let overrides = settings.colorSliderOverrides()
-        #expect(overrides[ColorSliders.Key.wbTint] == 50)
     }
 
     @Test("HSL saturation-adjustment bands map straight onto the matching HueBand key")
@@ -155,5 +142,46 @@ struct LightroomXMPImportTests {
         let overrides = settings.colorSliderOverrides()
         #expect(overrides[ColorSliders.Key.contrast] == 100)
         #expect(overrides[ColorSliders.Key.vibrance] == -100)
+    }
+
+    // MARK: - docs/ADR-0032
+
+    /// The shape Lightroom 11–15 presets have, with a profile and a mask that
+    /// carry the same field names for something else.
+    static let preset = """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/">
+         <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+          <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+            crs:Whites2012="-33" crs:Blacks2012="+22"
+            crs:HueAdjustmentGreen="+56" crs:LuminanceAdjustmentOrange="+5"
+            crs:SplitToningShadowHue="197" crs:SplitToningShadowSaturation="13"
+            crs:SplitToningHighlightHue="45" crs:SplitToningHighlightSaturation="0"
+            crs:SplitToningBalance="-33"
+            crs:ColorGradeMidtoneHue="8" crs:ColorGradeMidtoneSat="8">
+           <crs:ToneCurvePV2012>
+            <rdf:Seq><rdf:li>0, 53</rdf:li><rdf:li>54, 62</rdf:li><rdf:li>255, 224</rdf:li></rdf:Seq>
+           </crs:ToneCurvePV2012>
+           <crs:ToneCurvePV2012Red>
+            <rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 255</rdf:li></rdf:Seq>
+           </crs:ToneCurvePV2012Red>
+           <crs:Look><rdf:Description crs:Name="Adobe Color"><crs:Parameters>
+            <rdf:Description crs:Blacks2012="-90" crs:Contrast2012="+70">
+             <crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 9</rdf:li></rdf:Seq></crs:ToneCurvePV2012>
+            </rdf:Description></crs:Parameters></rdf:Description></crs:Look>
+          </rdf:Description>
+         </rdf:RDF>
+        </x:xmpmeta>
+        """
+
+    @Test("Whites, HSL hue and luminance, grading and curves arrive; a profile's own do not")
+    func readsGrading() throws {
+        let section = try LightroomXMPSettings.parse(Data(Self.preset.utf8)).colorSection()
+        #expect(
+            section
+                == EditSection(values: [
+                    "whites": -33, "blacks": 22, "hslHueGreen": 56, "hslLumOrange": 5,
+                    "gradeShadowHue": 197, "gradeShadowSat": 13, "gradeMidHue": 8, "gradeMidSat": 8,
+                    "gradeBalance": -33, "toneCurve": [[0, 53], [54, 62], [255, 224]],
+                ]))
     }
 }

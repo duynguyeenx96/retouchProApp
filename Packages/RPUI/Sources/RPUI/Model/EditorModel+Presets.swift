@@ -247,9 +247,16 @@ extension EditorModel {
                 let target = presetSection.slider(key)
                 let start = section.slider(key)
                 guard start != target else { continue }
+                // A hue has no half-way to "none"; its saturation fades instead.
+                if GradeZone.placementKeys.contains(key), t < 1 { continue }
                 section.setSlider(
                     key, to: start + (target - start) * t,
                     range: Slider.range(for: key, in: sectionName))
+            }
+            if sectionName == EditState.SectionKey.color {
+                for channel in ToneCurve.Channel.allCases {
+                    section.setToneCurve(section.toneCurve(channel)?.scaled(by: 1 - t), channel)
+                }
             }
             state[section: sectionName] = section
         }

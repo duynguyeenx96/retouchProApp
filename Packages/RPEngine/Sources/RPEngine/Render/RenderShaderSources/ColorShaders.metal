@@ -159,6 +159,15 @@ struct ColorParams {
     // branch on a picture the user has graded.
     float4 hslA;   // red, orange, yellow, green      — -1…1
     float4 hslB;   // aqua, blue, purple, magenta     — -1…1
+    float4 hueA;         // the same bands' hue rotation  — -1…1
+    float4 hueB;
+    float4 luminanceA;   // and luminance                 — -1…1
+    float4 luminanceB;
+    // RGB to add per zone, zero-luma, already scaled by the zone's saturation.
+    float4 tintShadows;
+    float4 tintMidtones;
+    float4 tintHighlights;
+    float4 tintGlobal;
     /// Linear-sRGB white-balance gain for `wbTemperature`, computed on the CPU
     /// by `WhiteBalance.linearRGBGain` (docs/ADR-0023): the slider is mapped
     /// linearly in **mired** to a declared colour temperature between 2000 K and
@@ -198,6 +207,10 @@ struct ColorParams {
     // here: they are already baked into each lobe's `strength`, because a lobe
     // belongs to exactly one of the three regions.
     uint contourLobeCount;
+    float whites;          // -1…1
+    float blacks;          // -1…1
+    float gradeGamma;      // exp2(-balance)
+    uint drawnCurve;       // 1 = buffer 2 holds the user's curves
 };
 
 /// One soft ellipse of the contour mask, in image pixels. Must match
@@ -267,6 +280,18 @@ constant float kRPSaturationMax = 1.0;
 constant float kRPHSLSatMax = 1.0;
 /// Half-width of a hue band's triangular window, degrees.
 constant float kRPHSLBandHalfWidth = 60.0;
+/// How far white moves at "Whites" = ±100, falling off as x^3 below it; black at
+/// "Blacks" = ±100, as (1 - x)^3 above it. Both under 1/3, which is what keeps
+/// the step monotone (docs/ADR-0032).
+constant float kRPWhitesMax = 0.15;
+constant float kRPBlacksMax = 0.10;
+/// Degrees one HSL band's hue turns at ±100: half-way to the next band.
+constant float kRPHSLHueMax = 30.0;
+/// Stops of luma gamma one band's luminance slider spans at ±100.
+constant float kRPHSLLuminanceMax = 0.75;
+/// Chroma at which the band luminance slider acts in full. Below it the effect
+/// fades out, so neutral greys and shadow noise do not move.
+constant float kRPHSLLuminanceChroma = 0.30;
 /// Auto D&B: mask gain. autoskin.js used `k = strength / 50 * 9` on 0…255
 /// luminance, i.e. `|dev| * 18` on 0…1 values at strength 100 — "one stop of
 /// local error fills the mask".
@@ -310,6 +335,17 @@ static inline float rp_color_hue(float3 c)
     else                { h = (c.r - c.g) / d + 4.0; }
     h *= 60.0;
     return (h < 0.0) ? h + 360.0 : h;
+}
+
+/// Turns the hue and keeps the pixel's luma.
+static inline float3 rp_color_rotate_hue(float3 c, float degrees)
+{
+    float hi = max(c.r, max(c.g, c.b));
+    float lo = min(c.r, min(c.g, c.b));
+    float h = rp_color_hue(c) + degrees + 360.0;
+    float3 k = fmod(float3(5.0, 3.0, 1.0) + h / 60.0, 6.0);
+    float3 turned = hi - (hi - lo) * clamp(min(k, 4.0 - k), 0.0, 1.0);
+    return turned + (dot(c, kRPLuma) - dot(turned, kRPLuma));
 }
 
 /// Triangular window on the hue circle.
@@ -402,6 +438,7 @@ kernel void rp_color_composite(
     texture2d<float, access::write> destination [[texture(4)]],
     constant ColorParams &prm [[buffer(0)]],
     constant ContourLobe *contourLobes [[buffer(1)]],
+    constant float *drawnLUT [[buffer(2)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
@@ -410,10 +447,17 @@ kernel void rp_color_composite(
     // ABSOLUTE totals: the amounts are signed now, and a signed sum would read
     // "exposure +50, contrast -50" as "nothing is on" and return the source.
     float hslTotal = dot(fabs(prm.hslA), float4(1.0)) + dot(fabs(prm.hslB), float4(1.0));
+    float hueTotal = dot(fabs(prm.hueA) + fabs(prm.hueB), float4(1.0));
+    float luminanceTotal = dot(fabs(prm.luminanceA) + fabs(prm.luminanceB), float4(1.0));
+    float tintTotal = dot(
+        fabs(prm.tintShadows) + fabs(prm.tintMidtones) + fabs(prm.tintHighlights)
+            + fabs(prm.tintGlobal), float4(1.0));
     float active = fabs(prm.exposure) + fabs(prm.contrast) + fabs(prm.highlights)
                  + fabs(prm.shadows) + fabs(prm.wbTemperature) + fabs(prm.wbTint)
                  + fabs(prm.vibrance) + fabs(prm.saturation)
-                 + prm.curves + prm.autoDodgeBurn + hslTotal;
+                 + prm.curves + prm.autoDodgeBurn + hslTotal
+                 + fabs(prm.whites) + fabs(prm.blacks) + hueTotal + luminanceTotal
+                 + tintTotal + float(prm.drawnCurve);
     // Bit-exact passthrough with every slider at 0. Each step below is already
     // the identity at 0, but the final clamp is not, and "slider at 0 changes
     // nothing" has to hold for out-of-range inputs too.
@@ -505,6 +549,14 @@ kernel void rp_color_composite(
         c = mix(c, pow(max(c, 0.0), float3(g)), fabs(prm.shadows) * w);
     }
 
+    // 4b. Whites and Blacks: the ends themselves, which 3 and 4 hold in place.
+    if (prm.whites != 0.0 || prm.blacks != 0.0) {
+        float3 x = saturate(c);
+        float3 y = 1.0 - x;
+        c = saturate(c + prm.whites * kRPWhitesMax * x * x * x
+                       + prm.blacks * kRPBlacksMax * y * y * y);
+    }
+
     // 5. Contrast: a smoothstep S about mid-grey, mixed toward at a positive
     //    amount and extrapolated away from at a negative one (which flattens the
     //    picture toward mid-grey). Endpoint-preserving and monotone in BOTH
@@ -523,6 +575,16 @@ kernel void rp_color_composite(
             rp_color_curve(curveLUT, prm.curveLUTSize, c.g, 1u),
             rp_color_curve(curveLUT, prm.curveLUTSize, c.b, 2u));
         c = mix(c, f, prm.curves);
+    }
+
+    // 6b. The user's own curves: 256 RGB entries, lerped.
+    if (prm.drawnCurve != 0u) {
+        float3 u = saturate(c) * 255.0;
+        for (uint i = 0; i < 3; ++i) {
+            uint i0 = uint(floor(u[i]));
+            uint i1 = min(i0 + 1u, 255u);
+            c[i] = mix(drawnLUT[i0 * 3u + i], drawnLUT[i1 * 3u + i], u[i] - float(i0));
+        }
     }
 
     // 7. Vibrance: saturation weighted by how unsaturated the pixel already is,
@@ -552,23 +614,63 @@ kernel void rp_color_composite(
     //    at ±100 is exactly step 8 at ±100, and no hue is moved twice for
     //    sitting between two centres. `amountSum` stays SIGNED — only the
     //    branch test above uses absolute values.
-    if (hslTotal > 0.0) {
+    //
+    //    Hue turns first and luminance goes last; all three read the windows of
+    //    the hue the pixel came in with.
+    if (hslTotal + hueTotal + luminanceTotal > 0.0) {
         float hue = rp_color_hue(c);
         float centres[8] = { 0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0 };
         float amounts[8] = {
             prm.hslA.x, prm.hslA.y, prm.hslA.z, prm.hslA.w,
             prm.hslB.x, prm.hslB.y, prm.hslB.z, prm.hslB.w
         };
+        float hues[8] = {
+            prm.hueA.x, prm.hueA.y, prm.hueA.z, prm.hueA.w,
+            prm.hueB.x, prm.hueB.y, prm.hueB.z, prm.hueB.w
+        };
+        float luminances[8] = {
+            prm.luminanceA.x, prm.luminanceA.y, prm.luminanceA.z, prm.luminanceA.w,
+            prm.luminanceB.x, prm.luminanceB.y, prm.luminanceB.z, prm.luminanceB.w
+        };
         float weightSum = 0.0;
         float amountSum = 0.0;
+        float hueSum = 0.0;
+        float luminanceSum = 0.0;
         for (uint i = 0; i < 8; ++i) {
             float w = rp_color_band_weight(hue, centres[i], kRPHSLBandHalfWidth);
             weightSum += w;
             amountSum += w * amounts[i];
+            hueSum += w * hues[i];
+            luminanceSum += w * luminances[i];
         }
         if (weightSum > 0.0) {
-            c = rp_color_saturation(c, (amountSum / weightSum) * kRPHSLSatMax);
+            if (hueTotal > 0.0) {
+                c = rp_color_rotate_hue(c, hueSum / weightSum * kRPHSLHueMax);
+            }
+            if (hslTotal > 0.0) {
+                c = rp_color_saturation(c, (amountSum / weightSum) * kRPHSLSatMax);
+            }
+            if (luminanceTotal > 0.0) {
+                // A gain and not an offset: hue and saturation stay.
+                float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+                float amount = luminanceSum / weightSum * kRPHSLLuminanceMax
+                             * smoothstep(0.0, kRPHSLLuminanceChroma, chroma);
+                float y = clamp(dot(c, kRPLuma), 1e-4, 1.0);
+                c *= pow(y, exp2(-amount) - 1.0);
+            }
         }
+    }
+
+    // 10. A tint per zone. The three luma weights sum to 1, and the envelope
+    //     leaves pure black and pure white alone.
+    if (tintTotal > 0.0) {
+        float y = saturate(dot(c, kRPLuma));
+        float t = pow(y, prm.gradeGamma);
+        float edge = 2.0 * y - 1.0;
+        float envelope = 1.0 - edge * edge * edge * edge;
+        c += envelope * (prm.tintShadows.rgb * (1.0 - t) * (1.0 - t)
+                         + prm.tintMidtones.rgb * 2.0 * t * (1.0 - t)
+                         + prm.tintHighlights.rgb * t * t + prm.tintGlobal.rgb);
     }
 
     destination.write(float4(clamp(c, 0.0, 1.0), src.a), gid);

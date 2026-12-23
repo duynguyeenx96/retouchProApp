@@ -74,24 +74,14 @@ struct GroupSliderList: View {
                 }
                 .opacity(RPTheme.lockedOpacity)
             } else {
-                ForEach(section.parameters) { parameter in
-                    RPSliderRow(
-                        label: parameter.label,
-                        direction: parameter.direction,
-                        // `storageKey`, never `key`: "Mắt" and "Răng" are two
-                        // panels over the one `eyesTeeth` namespace.
-                        value: model.slider(parameter.key, in: section.storageKey),
-                        range: parameter.range,
-                        thumbSize: thumbSize,
-                        isEnabled: blockedReason == nil,
-                        unit: Self.unit(for: parameter.key),
-                        onChange: { value in
-                            model.setSlider(parameter.key, in: section.storageKey, to: value)
-                        },
-                        onCommit: {
-                            // One disk write per drag, at the end.
-                            Task { await model.commitEditState() }
-                        })
+                if section.key == EditState.SectionKey.color {
+                    ColorGroupList(model: model, section: section) { parameter, style in
+                        row(
+                            parameter, label: style.label, colours: style.colours,
+                            unit: style.unit)
+                    }
+                } else {
+                    ForEach(section.parameters) { row($0) }
                 }
                 ForEach(section.toggles) { toggle in
                     RPToggleRow(
@@ -109,6 +99,30 @@ struct GroupSliderList: View {
                 }
             }
         }
+    }
+
+    private func row(
+        _ parameter: SliderParameter, label: String? = nil, colours: [Color]? = nil,
+        unit: SliderValueUnit? = nil
+    ) -> some View {
+        RPSliderRow(
+            label: label ?? parameter.label,
+            direction: parameter.direction,
+            // `storageKey`, never `key`: "Mắt" and "Răng" are two
+            // panels over the one `eyesTeeth` namespace.
+            value: model.slider(parameter.key, in: section.storageKey),
+            range: parameter.range,
+            thumbSize: thumbSize,
+            isEnabled: blockedReason == nil,
+            unit: unit ?? Self.unit(for: parameter.key),
+            trackColours: colours,
+            onChange: { value in
+                model.setSlider(parameter.key, in: section.storageKey, to: value)
+            },
+            onCommit: {
+                // One disk write per drag, at the end.
+                Task { await model.commitEditState() }
+            })
     }
 
     /// "Nhiệt độ" is a **Kelvin** row — it shows "5200K" instead of its raw

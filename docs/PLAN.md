@@ -1011,6 +1011,12 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Sửa lỗi viền: ảnh xuất có thu nhỏ bị sẫm hàng điểm ảnh ngoài cùng (lệch tới 16/255), giờ còn dưới 0,2/255.
 - Bỏ ô "Tethering qua cáp" ở thanh bên của thư viện.
 
+**Cập nhật (2026-12-23) — phối màu (ADR-0032)**
+
+- Thêm Điểm trắng / Điểm đen, HSL ba trục, phối màu theo vùng và đường cong vẽ tay; panel Màu chia thành sáu nhóm gập được.
+- Nhập `.xmp` đọc được các mục trên. Nhiệt độ màu tuyệt đối trong preset không nhập nữa. Preset nhập từ trước cần nhập lại.
+- Chưa có: chỉnh méo ống kính, khử noise, vignette, grain, đường cong tham số, camera calibration.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

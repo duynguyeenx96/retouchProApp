@@ -5,12 +5,13 @@ import RPCore
 /// settings this app knows how to read.
 ///
 /// Only fields that have a real counterpart in ``ColorSliders`` are parsed:
-/// Exposure/Contrast/Highlights/Shadows, white balance, Vibrance/Saturation and
-/// the eight HSL saturation bands. Everything else a Lightroom sidecar can
-/// carry — Texture, Clarity, Dehaze, Whites, Blacks, the tone curve,
-/// sharpening, noise reduction, crop, lens corrections, masks, colour grading,
-/// camera profile — has no slider to land on here, so it is left unparsed
-/// rather than approximated onto something it does not mean.
+/// the tone sliders, white balance, Vibrance/Saturation, the three HSL sliders
+/// of each band, colour grading and the point curves (docs/ADR-0032).
+/// Everything else a Lightroom sidecar can carry — Texture, Clarity, Dehaze,
+/// the parametric curve, camera calibration, grain, vignette, sharpening,
+/// noise reduction, crop, lens corrections, masks — has nothing to land on
+/// here, so it is left unparsed rather than approximated onto something it
+/// does not mean.
 public struct LightroomXMPSettings: Sendable, Equatable {
     public var exposure2012: Double?
     public var contrast2012: Double?
@@ -29,6 +30,17 @@ public struct LightroomXMPSettings: Sendable, Equatable {
     public var saturation: Double?
     /// Keyed by the lowercase `HueBand` case name (`"red"`, `"orange"`, …).
     public var saturationAdjustment: [String: Double] = [:]
+    public var hueAdjustment: [String: Double] = [:]
+    public var luminanceAdjustment: [String: Double] = [:]
+    public var whites2012: Double?
+    public var blacks2012: Double?
+    /// Hue in degrees and saturation 0…100. Lightroom still writes shadows and
+    /// highlights under their old "SplitToning" names.
+    public var tintHue: [GradeZone: Double] = [:]
+    public var tintSaturation: [GradeZone: Double] = [:]
+    public var gradeBalance: Double?
+    /// `ToneCurvePV2012` and its Red / Green / Blue.
+    public var toneCurves: [ToneCurve.Channel: ToneCurve] = [:]
 
     public init(
         exposure2012: Double? = nil, contrast2012: Double? = nil, highlights2012: Double? = nil,
@@ -54,7 +66,9 @@ public struct LightroomXMPSettings: Sendable, Equatable {
         exposure2012 == nil && contrast2012 == nil && highlights2012 == nil && shadows2012 == nil
             && temperatureKelvin == nil && incrementalTemperature == nil && tint == nil
             && incrementalTint == nil && vibrance == nil && saturation == nil
-            && saturationAdjustment.isEmpty
+            && saturationAdjustment.isEmpty && hueAdjustment.isEmpty
+            && luminanceAdjustment.isEmpty && whites2012 == nil && blacks2012 == nil
+            && tintSaturation.isEmpty && toneCurves.isEmpty
     }
 }
 
@@ -103,13 +117,30 @@ extension LightroomXMPSettings {
     fileprivate final class ParserDelegate: NSObject, XMLParserDelegate {
         private(set) var settings = LightroomXMPSettings()
         private var currentText = ""
+        /// Open elements whose contents are about something else: the profile
+        /// inside `crs:Look`, and masks.
+        private var skipped = 0
+        private var curve: (channel: ToneCurve.Channel, points: [ToneCurve.Point])?
+
+        private static func isSkipped(_ name: String) -> Bool {
+            name == "Look" || name.hasSuffix("Corrections")
+        }
+
+        private static let curveNames: [String: ToneCurve.Channel] = [
+            "ToneCurvePV2012": .rgb, "ToneCurvePV2012Red": .red,
+            "ToneCurvePV2012Green": .green, "ToneCurvePV2012Blue": .blue,
+        ]
 
         func parser(
             _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
             qualifiedName qName: String?, attributes attributeDict: [String: String]
         ) {
             currentText = ""
-            guard Self.localName(of: elementName) == "Description" else { return }
+            let name = Self.localName(of: elementName)
+            if Self.isSkipped(name) { skipped += 1 }
+            guard skipped == 0 else { return }
+            if let channel = Self.curveNames[name] { curve = (channel, []) }
+            guard name == "Description" else { return }
             for (attribute, value) in attributeDict {
                 apply(localName: Self.localName(of: attribute), rawValue: value)
             }
@@ -125,8 +156,27 @@ extension LightroomXMPSettings {
         ) {
             let localName = Self.localName(of: elementName)
             defer { currentText = "" }
-            guard localName != "Description" else { return }
-            apply(localName: localName, rawValue: currentText.trimmingCharacters(in: .whitespacesAndNewlines))
+            if Self.isSkipped(localName) { skipped -= 1 }
+            guard skipped == 0, localName != "Description" else { return }
+            let text = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let open = curve {
+                if localName == "li" {
+                    // "59, 68"
+                    let numbers = text.split(separator: ",").compactMap {
+                        Double($0.trimmingCharacters(in: .whitespaces))
+                    }
+                    if numbers.count == 2 {
+                        curve?.points.append(ToneCurve.Point(numbers[0], numbers[1]))
+                    }
+                } else if Self.curveNames[localName] == open.channel {
+                    if open.points.count >= 2 {
+                        settings.toneCurves[open.channel] = ToneCurve(open.points)
+                    }
+                    curve = nil
+                }
+                return
+            }
+            apply(localName: localName, rawValue: text)
         }
 
         /// Strips a namespace prefix (`"crs:Temperature"` → `"Temperature"`);
@@ -151,15 +201,32 @@ extension LightroomXMPSettings {
             case "IncrementalTint": settings.incrementalTint = settings.incrementalTint ?? number
             case "Vibrance": settings.vibrance = settings.vibrance ?? number
             case "Saturation": settings.saturation = settings.saturation ?? number
-            case "SaturationAdjustmentRed": settings.saturationAdjustment["red"] = number
-            case "SaturationAdjustmentOrange": settings.saturationAdjustment["orange"] = number
-            case "SaturationAdjustmentYellow": settings.saturationAdjustment["yellow"] = number
-            case "SaturationAdjustmentGreen": settings.saturationAdjustment["green"] = number
-            case "SaturationAdjustmentAqua": settings.saturationAdjustment["aqua"] = number
-            case "SaturationAdjustmentBlue": settings.saturationAdjustment["blue"] = number
-            case "SaturationAdjustmentPurple": settings.saturationAdjustment["purple"] = number
-            case "SaturationAdjustmentMagenta": settings.saturationAdjustment["magenta"] = number
-            default: break
+            case "Whites2012": settings.whites2012 = settings.whites2012 ?? number
+            case "Blacks2012": settings.blacks2012 = settings.blacks2012 ?? number
+            case "SplitToningShadowHue": settings.tintHue[.shadows] = number
+            case "SplitToningShadowSaturation": settings.tintSaturation[.shadows] = number
+            case "SplitToningHighlightHue": settings.tintHue[.highlights] = number
+            case "SplitToningHighlightSaturation": settings.tintSaturation[.highlights] = number
+            case "SplitToningBalance": settings.gradeBalance = number
+            case "ColorGradeMidtoneHue": settings.tintHue[.midtones] = number
+            case "ColorGradeMidtoneSat": settings.tintSaturation[.midtones] = number
+            case "ColorGradeGlobalHue": settings.tintHue[.global] = number
+            case "ColorGradeGlobalSat": settings.tintSaturation[.global] = number
+            default: applyBand(localName, number)
+            }
+        }
+
+        /// "HueAdjustmentRed" and its 23 siblings.
+        private func applyBand(_ name: String, _ number: Double) {
+            for (prefix, table) in [
+                ("SaturationAdjustment", \LightroomXMPSettings.saturationAdjustment),
+                ("HueAdjustment", \.hueAdjustment), ("LuminanceAdjustment", \.luminanceAdjustment),
+            ] where name.hasPrefix(prefix) {
+                let band = name.dropFirst(prefix.count).lowercased()
+                guard HueBand.allCases.contains(where: { String(describing: $0) == band }) else {
+                    continue
+                }
+                settings[keyPath: table][band] = number
             }
         }
     }
@@ -178,14 +245,11 @@ extension LightroomXMPSettings {
     /// * `highlights` is **negated** — `ColorSliders.highlights`' positive means
     ///   *recovery* (darker), the opposite of Lightroom's Highlights slider
     ///   (docs for `ColorSliders.highlights`).
-    /// * `wbTemperature` goes through ``WhiteBalance/amount(declaringKelvin:neutralKelvin:)``
-    ///   when the sidecar carries an absolute Kelvin (`temperatureKelvin`),
-    ///   the real inverse of the same Bradford/mired math the "Nhiệt độ"
-    ///   slider itself uses — not a linear rescale. A non-raw sidecar's already
-    ///   relative `incrementalTemperature` is used directly instead.
-    public func colorSliderOverrides(
-        neutralKelvin: Double = WhiteBalance.defaultNeutralKelvin
-    ) -> [String: Double] {
+    /// * White balance comes over only when the file says *how far to move*
+    ///   (`IncrementalTemperature` / `IncrementalTint`). An absolute Kelvin is
+    ///   the light one raw file was shot in: it corrects that photo and is no
+    ///   part of a look (docs/ADR-0030, 0032).
+    public func colorSliderOverrides() -> [String: Double] {
         var overrides: [String: Double] = [:]
         let range = Slider.signedRange
 
@@ -202,17 +266,18 @@ extension LightroomXMPSettings {
         if let shadows2012 {
             overrides[ColorSliders.Key.shadows] = Slider.clamp(shadows2012, to: range)
         }
-        if let temperatureKelvin {
-            let amount = WhiteBalance.amount(declaringKelvin: temperatureKelvin, neutralKelvin: neutralKelvin)
-            overrides[ColorSliders.Key.wbTemperature] = Slider.clamp(amount * 100, to: range)
-        } else if let incrementalTemperature {
+        if let incrementalTemperature {
             overrides[ColorSliders.Key.wbTemperature] = Slider.clamp(incrementalTemperature, to: range)
         }
-        if let tint {
-            // Raw sidecars carry Tint on a roughly ±150 scale; this slider is ±100.
-            overrides[ColorSliders.Key.wbTint] = Slider.clamp(tint / 150 * 100, to: range)
-        } else if let incrementalTint {
+        if let incrementalTint {
             overrides[ColorSliders.Key.wbTint] = Slider.clamp(incrementalTint, to: range)
+        }
+        if let whites2012 { overrides[ColorSliders.Key.whites] = Slider.clamp(whites2012, to: range) }
+        if let blacks2012 { overrides[ColorSliders.Key.blacks] = Slider.clamp(blacks2012, to: range) }
+        for (zone, saturation) in tintSaturation where saturation > 0 {
+            overrides[zone.saturationKey] = Slider.clamp(saturation)
+            overrides[zone.hueKey] = Slider.clamp(tintHue[zone] ?? 0, to: Slider.hueRange)
+            overrides[GradeZone.balanceKey] = Slider.clamp(gradeBalance ?? 0, to: range)
         }
         if let vibrance {
             overrides[ColorSliders.Key.vibrance] = Slider.clamp(vibrance, to: range)
@@ -221,9 +286,24 @@ extension LightroomXMPSettings {
             overrides[ColorSliders.Key.saturation] = Slider.clamp(saturation, to: range)
         }
         for band in HueBand.allCases {
-            guard let value = saturationAdjustment[String(describing: band)] else { continue }
-            overrides[band.key] = Slider.clamp(value, to: range)
+            let name = String(describing: band)
+            for (key, table) in [
+                (band.key, saturationAdjustment), (band.hueKey, hueAdjustment),
+                (band.luminanceKey, luminanceAdjustment),
+            ] {
+                guard let value = table[name] else { continue }
+                overrides[key] = Slider.clamp(value, to: range)
+            }
         }
         return overrides
+    }
+
+    /// The colour section of the preset this file becomes: the sliders above
+    /// plus the point curves.
+    public func colorSection() -> EditSection {
+        var section = EditSection(
+            sliders: colorSliderOverrides(), in: EditState.SectionKey.color)
+        for (channel, curve) in toneCurves { section.setToneCurve(curve, channel) }
+        return section
     }
 }

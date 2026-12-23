@@ -39,6 +39,21 @@ public enum HueBand: Int, Sendable, CaseIterable {
         case .magenta: "hslMagenta"
         }
     }
+
+    /// The same band's hue and luminance sliders (docs/ADR-0032). ``key`` is
+    /// its saturation, which came first.
+    public var hueKey: String { key.replacingOccurrences(of: "hsl", with: "hslHue") }
+    public var luminanceKey: String { key.replacingOccurrences(of: "hsl", with: "hslLum") }
+}
+
+/// One zone's tint: a hue in degrees and how much of it, 0…100.
+public struct ZoneTint: Sendable, Equatable {
+    public var hue: Double
+    public var saturation: Double
+    public init(hue: Double = 0, saturation: Double = 0) {
+        self.hue = hue
+        self.saturation = saturation
+    }
 }
 
 /// The "Color" slider group (docs/PLAN.md Phase 2): *Exposure, Contrast,
@@ -51,12 +66,13 @@ public enum HueBand: Int, Sendable, CaseIterable {
 /// * **WB** → ``wbTemperature`` + ``wbTint``. A white balance control without a
 ///   green/magenta axis is half a control; both axes are one 0–100 slider each.
 /// * **HSL** → eight per-hue-band saturation sliders (``hsl``, indexed by
-///   ``HueBand``). Per-band *lightness* and *hue rotation* are deliberately not
-///   shipped — they would be 16 more keys, and the band weights the kernel
-///   already computes are the whole of the machinery they would need
-///   (docs/ADR-0012).
+///   ``HueBand``).
 ///
-/// ## 16 sliders are −100…100, two are 0…100, all default 0
+/// docs/ADR-0032 added what Lightroom presets are made of: ``whites`` and
+/// ``blacks``, a hue and a luminance slider per band, a tint per ``GradeZone``,
+/// and ``toneCurves``, which are drawn curves and not sliders.
+///
+/// ## Most sliders are −100…100, a few are 0…100, all default 0
 ///
 /// This is the **only** bidirectional group in the project (docs/ADR-0016).
 /// `Slider.range(for:in:)` scopes it: "Da", "Mặt" and "Mắt / Răng" still clamp to
@@ -156,12 +172,28 @@ public struct ColorSliders: Sendable, Equatable {
     /// Always ``HueBand/allCases``.count long; a shorter or longer array is
     /// padded/truncated by ``init(exposure:contrast:highlights:shadows:wbTemperature:wbTint:vibrance:saturation:curves:autoDodgeBurn:hsl:)``.
     public private(set) var hsl: [Double]
+    /// **Whites**, −100…100: moves the bright end itself, which `highlights`
+    /// leaves alone. Positive is brighter.
+    public var whites: Double = 0
+    /// **Blacks**, −100…100: moves the dark end itself. Positive is brighter.
+    public var blacks: Double = 0
+    /// Per-band hue rotation and luminance, −100…100, indexed like ``hsl``.
+    public private(set) var hslHue: [Double]
+    public private(set) var hslLuminance: [Double]
+    /// One tint per ``GradeZone``, in `allCases` order.
+    public private(set) var tints: [ZoneTint]
+    /// −100…100; positive gives the highlights more of the picture.
+    public var gradeBalance: Double = 0
+    /// Only the curves that are not a straight line.
+    public private(set) var toneCurves: [ToneCurve.Channel: ToneCurve]
 
     public init(
         exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
         wbTemperature: Double = 0, wbTint: Double = 0, vibrance: Double = 0,
         saturation: Double = 0, curves: Double = 0, autoDodgeBurn: Double = 0,
-        hsl: [Double] = []
+        hsl: [Double] = [], whites: Double = 0, blacks: Double = 0, hslHue: [Double] = [],
+        hslLuminance: [Double] = [], tints: [GradeZone: ZoneTint] = [:], gradeBalance: Double = 0,
+        toneCurves: [ToneCurve.Channel: ToneCurve] = [:]
     ) {
         self.exposure = Self.clamp(exposure, Key.exposure)
         self.contrast = Self.clamp(contrast, Key.contrast)
@@ -176,6 +208,23 @@ public struct ColorSliders: Sendable, Equatable {
         self.hsl = HueBand.allCases.map { band in
             band.rawValue < hsl.count ? Self.clamp(hsl[band.rawValue], band.key) : 0
         }
+        self.whites = Self.clamp(whites, Key.whites)
+        self.blacks = Self.clamp(blacks, Key.blacks)
+        self.hslHue = HueBand.allCases.map { band in
+            band.rawValue < hslHue.count ? Self.clamp(hslHue[band.rawValue], band.hueKey) : 0
+        }
+        self.hslLuminance = HueBand.allCases.map { band in
+            band.rawValue < hslLuminance.count
+                ? Self.clamp(hslLuminance[band.rawValue], band.luminanceKey) : 0
+        }
+        self.tints = GradeZone.allCases.map { zone in
+            let tint = tints[zone] ?? ZoneTint()
+            return ZoneTint(
+                hue: Self.clamp(tint.hue, zone.hueKey),
+                saturation: Self.clamp(tint.saturation, zone.saturationKey))
+        }
+        self.gradeBalance = Self.clamp(gradeBalance, GradeZone.balanceKey)
+        self.toneCurves = toneCurves.filter { !$0.value.isIdentity }
     }
 
     /// Clamps one value to the range RPCore gives this key **in the color
@@ -205,13 +254,18 @@ public struct ColorSliders: Sendable, Equatable {
         public static let saturation = "saturation"
         public static let curves = "curves"
         public static let autoDodgeBurn = "autoDodgeBurn"
+        public static let whites = "whites"
+        public static let blacks = "blacks"
 
-        /// Every key this group owns, scalars first then the eight hue bands.
+        /// Every **slider** this group owns. The tone curves are not sliders;
+        /// their keys are ``RPCore/ToneCurve/Channel``.
         public static let all: [String] =
             [
                 exposure, contrast, highlights, shadows, wbTemperature, wbTint, vibrance,
                 saturation, curves, autoDodgeBurn,
-            ] + HueBand.allCases.map(\.key)
+            ] + HueBand.allCases.map(\.key) + [whites, blacks] + HueBand.allCases.map(\.hueKey)
+            + HueBand.allCases.map(\.luminanceKey)
+            + GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] } + [GradeZone.balanceKey]
     }
 
     public init(_ state: EditState) {
@@ -230,7 +284,24 @@ public struct ColorSliders: Sendable, Equatable {
             saturation: section.slider(Key.saturation),
             curves: section.slider(Key.curves),
             autoDodgeBurn: section.slider(Key.autoDodgeBurn),
-            hsl: HueBand.allCases.map { section.slider($0.key) })
+            hsl: HueBand.allCases.map { section.slider($0.key) },
+            whites: section.slider(Key.whites),
+            blacks: section.slider(Key.blacks),
+            hslHue: HueBand.allCases.map { section.slider($0.hueKey) },
+            hslLuminance: HueBand.allCases.map { section.slider($0.luminanceKey) },
+            tints: Dictionary(
+                uniqueKeysWithValues: GradeZone.allCases.map {
+                    (
+                        $0,
+                        ZoneTint(
+                            hue: section.slider($0.hueKey),
+                            saturation: section.slider($0.saturationKey))
+                    )
+                }),
+            gradeBalance: section.slider(GradeZone.balanceKey),
+            toneCurves: ToneCurve.Channel.allCases.reduce(into: [:]) {
+                $0[$1] = section.toneCurve($1)
+            })
     }
 
     /// Writes these values back into an `EditState`'s `color` section.
@@ -248,7 +319,21 @@ public struct ColorSliders: Sendable, Equatable {
         state.setSlider(Key.autoDodgeBurn, in: section, to: autoDodgeBurn)
         for band in HueBand.allCases {
             state.setSlider(band.key, in: section, to: self[band])
+            state.setSlider(band.hueKey, in: section, to: hslHue[band.rawValue])
+            state.setSlider(band.luminanceKey, in: section, to: hslLuminance[band.rawValue])
         }
+        state.setSlider(Key.whites, in: section, to: whites)
+        state.setSlider(Key.blacks, in: section, to: blacks)
+        for (zone, tint) in zip(GradeZone.allCases, tints) {
+            state.setSlider(zone.hueKey, in: section, to: tint.hue)
+            state.setSlider(zone.saturationKey, in: section, to: tint.saturation)
+        }
+        state.setSlider(GradeZone.balanceKey, in: section, to: gradeBalance)
+        var values = state[section: section]
+        for channel in ToneCurve.Channel.allCases {
+            values.setToneCurve(toneCurves[channel], channel)
+        }
+        state[section: section] = values
     }
 
     /// `true` when this group cannot change a single pixel. What
@@ -256,7 +341,10 @@ public struct ColorSliders: Sendable, Equatable {
     public var isIdentity: Bool {
         exposure == 0 && contrast == 0 && highlights == 0 && shadows == 0
             && wbTemperature == 0 && wbTint == 0 && vibrance == 0 && saturation == 0
-            && curves == 0 && autoDodgeBurn == 0 && hsl.allSatisfy { $0 == 0 }
+            && curves == 0 && autoDodgeBurn == 0 && whites == 0 && blacks == 0
+            && (hsl + hslHue + hslLuminance).allSatisfy { $0 == 0 }
+            // A hue or a balance with no saturation tints nothing.
+            && tints.allSatisfy { $0.saturation == 0 } && toneCurves.isEmpty
     }
 
     /// Does the composite need the two-scale luminance analysis?

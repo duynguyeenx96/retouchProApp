@@ -48,7 +48,7 @@ extension EditorModel {
             settings = try LightroomXMPSettings.parse(contentsOf: url)
         } catch LightroomXMPError.noDevelopSettings {
             lastImportMessage =
-                "\(url.lastPathComponent) không có thiết lập nào RetouchPro đọc được (Exposure, Contrast, WB, Vibrance, Saturation, HSL)."
+                "\(url.lastPathComponent) không có thiết lập nào RetouchPro đọc được (ánh sáng, màu, HSL, phối màu, đường cong)."
             return nil
         } catch LightroomXMPError.invalidXML {
             lastImportMessage = "\(url.lastPathComponent) không phải file .xmp hợp lệ."
@@ -61,14 +61,10 @@ extension EditorModel {
             lastImportMessage = "\(url.lastPathComponent) không đọc được: \(error.localizedDescription)"
             return nil
         }
-        let overrides = settings.colorSliderOverrides()
-        guard !overrides.isEmpty else {
+        let section = settings.colorSection()
+        guard !section.isEmpty else {
             lastImportMessage = "\(url.lastPathComponent) không có thiết lập màu nào để nhập."
             return nil
-        }
-        var section = EditSection()
-        for (key, value) in overrides {
-            section.setSlider(key, to: value, range: Slider.range(for: key, in: EditState.SectionKey.color))
         }
         guard
             let preset = library.saveXMPPreset(

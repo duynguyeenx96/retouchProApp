@@ -116,6 +116,8 @@ struct RPSliderRow: View {
     /// What this row's number *means* — see ``SliderValueUnit``. `.amount` for
     /// every row but "Nhiệt độ", which shows and accepts real Kelvin.
     var unit: SliderValueUnit = .amount
+    /// Draws the track in the colours the value stands for.
+    var trackColours: [Color]?
     let onChange: (Double) -> Void
     var onCommit: () -> Void = {}
 
@@ -156,7 +158,7 @@ struct RPSliderRow: View {
             }
             RPSliderTrack(
                 value: value, range: range, thumbSize: thumbSize, isEnabled: isEnabled,
-                onChange: onChange, onCommit: onCommit)
+                colours: trackColours, onChange: onChange, onCommit: onCommit)
         }
         .padding(.vertical, thumbSize > 12 ? 14 : 8)
         .opacity(isEnabled ? 1 : 0.4)
@@ -191,7 +193,7 @@ struct RPSliderRow: View {
     }
 
     private var hintText: String {
-        isBidirectional ? direction : "100 = \(direction)"
+        isBidirectional || unit != .amount ? direction : "100 = \(direction)"
     }
 
     // MARK: - The number, and the field it becomes
@@ -337,6 +339,7 @@ struct RPSliderTrack: View {
     var range: ClosedRange<Double> = Slider.range
     var thumbSize: CGFloat = RPTheme.Metrics.macSliderThumb
     var isEnabled: Bool = true
+    var colours: [Color]?
     let onChange: (Double) -> Void
     var onCommit: () -> Void = {}
 
@@ -365,9 +368,17 @@ struct RPSliderTrack: View {
             // the middle on a −100…100 one.
             let neutral = Self.fraction(of: Slider.defaultValue, in: range)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(RPTheme.sliderTrack)
-                    .frame(height: 2)
+                if let colours {
+                    Capsule()
+                        .fill(
+                            LinearGradient(colors: colours, startPoint: .leading, endPoint: .trailing)
+                        )
+                        .frame(height: 3)
+                } else {
+                    Capsule()
+                        .fill(RPTheme.sliderTrack)
+                        .frame(height: 2)
+                }
                 if neutral > 0 {
                     // The centre tick, so the neutral position is visible even
                     // with the thumb parked somewhere else.
@@ -376,10 +387,12 @@ struct RPSliderTrack: View {
                         .frame(width: 1, height: 8)
                         .offset(x: width * neutral - 0.5)
                 }
-                Capsule()
-                    .fill(RPTheme.accent)
-                    .frame(width: width * abs(fraction - neutral), height: 2)
-                    .offset(x: width * min(fraction, neutral))
+                if colours == nil {
+                    Capsule()
+                        .fill(RPTheme.accent)
+                        .frame(width: width * abs(fraction - neutral), height: 2)
+                        .offset(x: width * min(fraction, neutral))
+                }
                 Circle()
                     .fill(Color.white)
                     .frame(width: thumbSize, height: thumbSize)

@@ -348,16 +348,27 @@ struct SliderPanelLayoutTests {
                     #expect(section.key == EditState.SectionKey.color, "\(parameter.key)")
                     #expect(parameter.range == -100...100)
                 } else {
-                    #expect(parameter.range == 0...100, "\(section.key).\(parameter.key)")
+                    let isHue = GradeZone.allCases.map(\.hueKey).contains(parameter.key)
+                    #expect(
+                        parameter.range == (isHue ? 0...360 : 0...100),
+                        "\(section.key).\(parameter.key)")
                 }
             }
         }
-        // 18 Color sliders, of which curves and autoDodgeBurn stayed 0…100.
-        #expect(bidirectional == 16)
+        #expect(bidirectional == 35)
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
-        let oneDirectional = color.parameters.filter { !$0.isBidirectional }.map(\.key)
-        #expect(oneDirectional == [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn])
+        let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)
+        #expect(
+            oneDirectional == [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn]
+                + GradeZone.allCases.map(\.saturationKey))
+    }
+
+    @Test("Every colour slider sits under exactly one heading")
+    func colourGroupsCoverTheSection() {
+        let grouped = ColorPanelGroup.allCases.flatMap(\.keys)
+        #expect(grouped.count == Set(grouped).count)
+        #expect(Set(grouped) == Set(ColorSliders.Key.all))
     }
 
     /// The neutral value has to sit where the fill starts, or the track lies
@@ -392,7 +403,7 @@ struct SliderPanelLayoutTests {
             if parameter.isBidirectional {
                 #expect(parameter.direction.contains("−"), "\(parameter.key) has no negative half")
                 #expect(parameter.direction.contains("+"), "\(parameter.key) has no positive half")
-            } else {
+            } else if parameter.range == 0...100 {
                 #expect(parameter.direction.contains("một chiều"), "\(parameter.key)")
             }
         }

@@ -139,6 +139,7 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     /// golden reference reads the same numbers the GPU does and the comparison
     /// measures the kernel rather than the table.
     let curveTable: [Float]
+    private let straightTable = ColorToneCurve.drawnTable([:])
     private let curveTexture: any MTLTexture
 
     /// The contour mask's lobes, re-filled on every encode and always bound at
@@ -352,6 +353,12 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
             referenceColorTemperatureKelvin: request.referenceColorTemperatureKelvin)
         encoder.setBytes(&params, length: MemoryLayout<ColorParams>.stride, index: 0)
         encoder.setBuffer(lobeBuffer, offset: 0, index: 1)
+        // Always bound; read only when `drawnCurve` is 1.
+        let drawn = sliders.toneCurves.isEmpty
+            ? straightTable : ColorToneCurve.drawnTable(sliders.toneCurves)
+        drawn.withUnsafeBytes {
+            encoder.setBytes($0.baseAddress!, length: $0.count, index: 2)
+        }
         let dispatch = MetalContext.threadgroups(
             forWidth: width, height: height, pipeline: compositePipeline)
         encoder.dispatchThreadgroups(
@@ -508,6 +515,15 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
 struct ColorParams {
     var hslA: SIMD4<Float>
     var hslB: SIMD4<Float>
+    var hueA: SIMD4<Float>
+    var hueB: SIMD4<Float>
+    var luminanceA: SIMD4<Float>
+    var luminanceB: SIMD4<Float>
+    /// Per zone: the RGB to add at full weight, already scaled by saturation.
+    var tintShadows: SIMD4<Float>
+    var tintMidtones: SIMD4<Float>
+    var tintHighlights: SIMD4<Float>
+    var tintGlobal: SIMD4<Float>
     /// The "Nhiệt độ" slider's Bradford adaptation gain in linear sRGB, built by
     /// ``WhiteBalance/linearRGBGain(amount:neutralKelvin:)`` — the whole of the
     /// colour science is paid once per render here, and the kernel gets a 3×3.
@@ -530,6 +546,28 @@ struct ColorParams {
     /// branch off in the kernel. The three "Tạo khối" amounts are **not** here:
     /// each lobe already carries its region's amount in `strength`.
     var contourLobeCount: UInt32
+    var whites: Float
+    var blacks: Float
+    /// The luma exponent `gradeBalance` stands for.
+    var gradeGamma: Float
+    var drawnCurve: UInt32
+
+    /// How far a zone's tint moves a channel at saturation 100.
+    static let tintStrength = 0.5
+
+    /// The pure hue with its own luma taken out, so a tint colours without
+    /// brightening.
+    static func tint(_ tint: ZoneTint) -> SIMD4<Float> {
+        guard tint.saturation > 0 else { return .zero }
+        func ramp(_ offset: Double) -> Double {
+            let k = (offset + tint.hue / 60).truncatingRemainder(dividingBy: 6)
+            return 1 - min(max(min(k, 4 - k), 0), 1)
+        }
+        let rgb = SIMD3(ramp(5), ramp(3), ramp(1))
+        let luma = (rgb * SIMD3(0.2126, 0.7152, 0.0722)).sum()
+        let scaled = (rgb - luma) * tint.saturation / 100 * tintStrength
+        return SIMD4(Float(scaled.x), Float(scaled.y), Float(scaled.z), 0)
+    }
 
     init(
         _ sliders: ColorSliders, size: (Int, Int), analysisSize: SIMD2<UInt32>,
@@ -538,6 +576,21 @@ struct ColorParams {
         func amount(_ band: HueBand) -> Float { Float(sliders[band] / 100) }
         self.hslA = SIMD4<Float>(amount(.red), amount(.orange), amount(.yellow), amount(.green))
         self.hslB = SIMD4<Float>(amount(.aqua), amount(.blue), amount(.purple), amount(.magenta))
+        func bands(_ values: [Double], from start: Int) -> SIMD4<Float> {
+            SIMD4((0..<4).map { Float(values[start + $0] / 100) })
+        }
+        self.hueA = bands(sliders.hslHue, from: 0)
+        self.hueB = bands(sliders.hslHue, from: 4)
+        self.luminanceA = bands(sliders.hslLuminance, from: 0)
+        self.luminanceB = bands(sliders.hslLuminance, from: 4)
+        self.tintShadows = Self.tint(sliders.tints[0])
+        self.tintMidtones = Self.tint(sliders.tints[1])
+        self.tintHighlights = Self.tint(sliders.tints[2])
+        self.tintGlobal = Self.tint(sliders.tints[3])
+        self.whites = Float(sliders.whites / 100)
+        self.blacks = Float(sliders.blacks / 100)
+        self.gradeGamma = Float(exp2(-sliders.gradeBalance / 100))
+        self.drawnCurve = sliders.toneCurves.isEmpty ? 0 : 1
         self.wbMatrix = WhiteBalance.matrix(
             amount: sliders.wbTemperature / 100,
             neutralKelvin: WhiteBalance.neutralKelvin(referenceColorTemperatureKelvin))

@@ -33,6 +33,8 @@ enum SliderValueUnit: Equatable, Sendable {
     case kelvin(neutral: Double)
     /// An angle stored as tenths of a degree, because rows move in whole steps.
     case tenthDegrees
+    /// A hue on the colour wheel.
+    case degrees
 }
 
 /// One row's number, formatted and parsed.
@@ -61,6 +63,8 @@ struct SliderValueEntry: Equatable, Sendable {
             return "\(Int(kelvin(for: value).rounded()))K"
         case .tenthDegrees:
             return (value > 0 ? "+" : "") + String(format: "%.1f°", value / 10)
+        case .degrees:
+            return "\(Int(value.rounded()))°"
         }
     }
 
@@ -69,7 +73,7 @@ struct SliderValueEntry: Equatable, Sendable {
     /// the field round-trips if the user commits it untouched.
     func editText(for value: Double) -> String {
         switch unit {
-        case .amount: return "\(Int(value.rounded()))"
+        case .amount, .degrees: return "\(Int(value.rounded()))"
         case .kelvin: return "\(Int(kelvin(for: value).rounded()))"
         case .tenthDegrees: return String(format: "%.1f", value / 10)
         }
@@ -81,7 +85,7 @@ struct SliderValueEntry: Equatable, Sendable {
         switch unit {
         case .amount: return ""
         case .kelvin: return "K"
-        case .tenthDegrees: return "°"
+        case .tenthDegrees, .degrees: return "°"
         }
     }
 
@@ -94,7 +98,7 @@ struct SliderValueEntry: Equatable, Sendable {
     func parse(_ text: String) -> Double? {
         guard let number = Self.number(in: text) else { return nil }
         switch unit {
-        case .amount:
+        case .amount, .degrees:
             return clampToRange(number)
         case .kelvin(let neutral):
             let amount = WhiteBalance.amount(declaringKelvin: number, neutralKelvin: neutral)

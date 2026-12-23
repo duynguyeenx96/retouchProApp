@@ -153,6 +153,8 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// parameters" and "nothing to offer" were the same statement, and they are
     /// not any more.
     public let toggles: [PanelToggleDescriptor]
+    /// Drawn curves this panel owns next to its sliders (only "Màu" has any).
+    public let curves: [ToneCurve.Channel]
     /// `true` when the group's sliders need a detected face. With no face in the
     /// picture — or with the Core ML models absent — they cannot do anything,
     /// and the UI says so instead of offering a control that silently no-ops.
@@ -236,7 +238,8 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
         let sliders = parameters.reduce(into: 0) { count, parameter in
             if values.slider(parameter.key) != Slider.defaultValue { count += 1 }
         }
-        return toggles.reduce(into: sliders) { count, toggle in
+        let drawn = curves.filter { values.toneCurve($0) != nil }.count
+        return toggles.reduce(into: sliders + drawn) { count, toggle in
             if values[toggle.key]?.boolValue == true { count += 1 }
         }
     }
@@ -262,6 +265,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
         phase: String,
         parameters: [SliderParameter] = [],
         toggles: [PanelToggleDescriptor] = [],
+        curves: [ToneCurve.Channel] = [],
         plannedParameters: [String] = [],
         needsFace: Bool = false,
         notifiesFromNodeNamed: String? = nil,
@@ -270,6 +274,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
         self.notifiesFromNodeNamed = notifiesFromNodeNamed
         self.gatedBy = gatedBy
         self.toggles = toggles
+        self.curves = curves
         self.key = key
         self.storageKey = storageKey ?? key
         self.title = title
@@ -737,17 +742,48 @@ public enum SliderPanelLayout {
                     ColorSliders.Key.wbTint: ("Sắc độ", "+ ngả magenta · − ngả lục"),
                     ColorSliders.Key.vibrance: ("Rực rỡ", "+ đậm · − nhạt, mạnh nhất ở màu nhạt"),
                     ColorSliders.Key.saturation: ("Bão hoà", "+ đậm đều · − nhạt đều (−100 = trắng đen)"),
-                    ColorSliders.Key.curves: ("Curves", "đường cong film rõ hơn (chỉ một chiều)"),
+                    ColorSliders.Key.curves: (
+                        "Đường cong film", "đường cong film rõ hơn (chỉ một chiều)"
+                    ),
+                    ColorSliders.Key.whites: ("Điểm trắng", "+ trắng sáng hơn · − trắng dịu lại"),
+                    ColorSliders.Key.blacks: ("Điểm đen", "+ đen nhạt ra · − đen sâu hơn"),
+                    GradeZone.balanceKey: (
+                        "Cân bằng hai vùng", "+ nghiêng về màu vùng sáng · − nghiêng về màu vùng tối"
+                    ),
                     ColorSliders.Key.autoDodgeBurn: (
                         "Dodge & Burn tự động", "đều sáng tối hơn (chỉ một chiều)"
                     ),
                 ].merging(
                     Dictionary(
-                        uniqueKeysWithValues: HueBand.allCases.map {
-                            ($0.key, ("HSL · \($0.vietnameseName)", "+ đậm · − nhạt ở dải màu này"))
+                        uniqueKeysWithValues: HueBand.allCases.flatMap { band in
+                            let name = "HSL · \(band.vietnameseName)"
+                            return [
+                                (band.key, (name, "+ đậm · − nhạt ở dải màu này")),
+                                (
+                                    band.hueKey,
+                                    ("\(name) · Tông", "+ và − xoay dải màu này sang hai màu kế bên")
+                                ),
+                                (
+                                    band.luminanceKey,
+                                    ("\(name) · Sáng", "+ sáng · − tối ở dải màu này")
+                                ),
+                            ]
                         }
+                            + GradeZone.allCases.flatMap { zone in
+                                [
+                                    (
+                                        zone.hueKey,
+                                        ("\(zone.title) · màu", "màu phủ lên \(zone.title.lowercased())")
+                                    ),
+                                    (
+                                        zone.saturationKey,
+                                        ("\(zone.title) · độ đậm", "phủ màu đậm nhất (chỉ một chiều)")
+                                    ),
+                                ]
+                            }
                     ), uniquingKeysWith: { a, _ in a })
             ),
+            curves: ToneCurve.Channel.allCases,
             needsFace: false
         ),
         SliderSectionDescriptor(
@@ -844,6 +880,7 @@ public enum SliderPanelLayout {
             guard !section.isLocked else { return true }
             return section.parameters.contains { values.values[$0.key] != nil }
                 || section.toggles.contains { values.values[$0.key] != nil }
+                || section.curves.contains { values.toneCurve($0) != nil }
         }
     }
 
@@ -883,5 +920,56 @@ extension HueBand {
         case .purple: "purple"
         case .magenta: "magenta"
         }
+    }
+}
+
+extension GradeZone {
+    var title: String {
+        switch self {
+        case .shadows: "Vùng tối"
+        case .midtones: "Vùng giữa"
+        case .highlights: "Vùng sáng"
+        case .global: "Toàn ảnh"
+        }
+    }
+}
+
+/// The headings the "Màu" panel folds its sliders under.
+enum ColorPanelGroup: String, CaseIterable {
+    case light, colour, curve, hsl, grade, effects
+
+    var title: String {
+        switch self {
+        case .light: "Ánh sáng"
+        case .colour: "Màu sắc"
+        case .curve: "Đường cong"
+        case .hsl: "HSL theo từng màu"
+        case .grade: "Phối màu theo vùng"
+        case .effects: "Hiệu ứng"
+        }
+    }
+
+    /// The sliders under this heading. Every `ColorSliders.Key` is under one.
+    var keys: [String] {
+        typealias Key = ColorSliders.Key
+        switch self {
+        case .light:
+            return [
+                Key.exposure, Key.contrast, Key.highlights, Key.shadows, Key.whites, Key.blacks,
+            ]
+        case .colour: return [Key.wbTemperature, Key.wbTint, Key.vibrance, Key.saturation]
+        case .curve: return [Key.curves]
+        case .hsl: return HueBand.allCases.flatMap { [$0.hueKey, $0.key, $0.luminanceKey] }
+        case .grade:
+            return GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] }
+                + [GradeZone.balanceKey]
+        case .effects: return [Key.autoDodgeBurn]
+        }
+    }
+
+    func isActive(in state: EditState) -> Bool {
+        let values = state[section: EditState.SectionKey.color]
+        return keys.contains { values.slider($0) != 0 }
+            || (self == .curve && ToneCurve.Channel.allCases.contains { values.toneCurve($0) != nil })
     }
 }

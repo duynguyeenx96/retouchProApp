@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import RPCore
 
 @testable import RPEngine
 
@@ -363,6 +364,31 @@ enum ColorReference {
     static let dodgeGamma = 0.8091
     static let burnGamma = 1.2199
 
+    static let whitesMax = 0.15
+    static let blacksMax = 0.10
+    static let hslHueMax = 30.0
+    static let hslLuminanceMax = 0.75
+    static let hslLuminanceChroma = 0.30
+    static let tintStrength = 0.5
+
+    /// The hue turned by `degrees` at the same value and saturation, then moved
+    /// back to the luma it had.
+    static func rotated(_ c: (Double, Double, Double), degrees: Double) -> (Double, Double, Double) {
+        let hi = max(c.0, max(c.1, c.2))
+        let lo = min(c.0, min(c.1, c.2))
+        guard hi > 0 else { return c }
+        let turned = hsvToRGB(hue: hue(c) + degrees, s: (hi - lo) / hi, v: hi)
+        let back = luminance(c) - luminance(turned)
+        return (turned.0 + back, turned.1 + back, turned.2 + back)
+    }
+
+    static func tint(_ t: ZoneTint, weight: Double) -> (Double, Double, Double) {
+        let pure = hsvToRGB(hue: t.hue, s: 1, v: 1)
+        let k = weight * t.saturation / 100 * tintStrength
+        let y = luminance(pure)
+        return ((pure.0 - y) * k, (pure.1 - y) * k, (pure.2 - y) * k)
+    }
+
     static let lumaWeights = (r: 0.2126, g: 0.7152, b: 0.0722)
 
     static func luminance(_ c: (Double, Double, Double)) -> Double {
@@ -432,6 +458,10 @@ enum ColorReference {
         var wbTemperature = 0.0, wbTint = 0.0, vibrance = 0.0, saturation = 0.0
         var curves = 0.0, autoDodgeBurn = 0.0
         var hsl: [Double] = []
+        var whites = 0.0, blacks = 0.0, balance = 0.0
+        var hslHue: [Double] = [], hslLuminance: [Double] = []
+        var tints: [ZoneTint] = []
+        var curves3: [ToneCurve.Channel: ToneCurve] = [:]
         /// The photograph's own neutral (docs/ADR-0023). `RenderRequest`
         /// carries it; D65 when it carries nothing.
         var neutralKelvin = 6500.0
@@ -449,6 +479,13 @@ enum ColorReference {
             curves = sliders.curves / 100
             autoDodgeBurn = sliders.autoDodgeBurn / 100
             hsl = sliders.hsl.map { $0 / 100 }
+            whites = sliders.whites / 100
+            blacks = sliders.blacks / 100
+            balance = sliders.gradeBalance / 100
+            hslHue = sliders.hslHue.map { $0 / 100 }
+            hslLuminance = sliders.hslLuminance.map { $0 / 100 }
+            tints = sliders.tints
+            curves3 = sliders.toneCurves
         }
 
         /// **Absolute**, matching the kernel: with signed bands a plain sum
@@ -473,7 +510,9 @@ enum ColorReference {
         let active =
             abs(a.exposure) + abs(a.contrast) + abs(a.highlights) + abs(a.shadows)
             + abs(a.wbTemperature) + abs(a.wbTint) + abs(a.vibrance) + abs(a.saturation)
-            + a.curves + a.autoDodgeBurn + a.hslAbsoluteTotal
+            + a.curves + a.autoDodgeBurn + a.hslAbsoluteTotal + abs(a.whites) + abs(a.blacks)
+            + (a.hslHue + a.hslLuminance).reduce(0) { $0 + abs($1) }
+            + a.tints.reduce(0) { $0 + $1.saturation } + Double(a.curves3.count)
         guard active > 0 || !contourLobes.isEmpty else { return out }
 
         // Uniform over the frame, exactly as ColorParams computes it once per
@@ -542,6 +581,16 @@ enum ColorReference {
                     c = mix(c, powEach(c, g), abs(a.shadows) * w)
                 }
 
+                // 4b. Whites and Blacks.
+                if a.whites != 0 || a.blacks != 0 {
+                    func ends(_ v: Double) -> Double {
+                        let x = clamp01(v)
+                        return clamp01(
+                            v + a.whites * whitesMax * pow(x, 3) + a.blacks * blacksMax * pow(1 - x, 3))
+                    }
+                    c = (ends(c.0), ends(c.1), ends(c.2))
+                }
+
                 // 5. Contrast — a negative amount extrapolates away from the
                 //    S-curve, i.e. flattens toward mid-grey.
                 if a.contrast != 0 {
@@ -563,6 +612,15 @@ enum ColorReference {
                     c = mix(c, f, a.curves)
                 }
 
+                // 6b. The drawn curves, evaluated exactly rather than sampled.
+                if !a.curves3.isEmpty {
+                    func drawn(_ v: Double, _ channel: ToneCurve.Channel) -> Double {
+                        let shared = a.curves3[.rgb]?.value(at: clamp01(v) * 255) ?? clamp01(v) * 255
+                        return (a.curves3[channel]?.value(at: shared) ?? shared) / 255
+                    }
+                    c = (drawn(c.0, .red), drawn(c.1, .green), drawn(c.2, .blue))
+                }
+
                 // 7. Vibrance.
                 if a.vibrance != 0 {
                     let hi = max(c.0, max(c.1, c.2))
@@ -582,18 +640,41 @@ enum ColorReference {
                 }
 
                 // 9. HSL bands. The branch test is absolute; `amountSum` is not.
-                if a.hslAbsoluteTotal > 0 {
+                if a.hslAbsoluteTotal > 0 || (a.hslHue + a.hslLuminance).contains(where: { $0 != 0 }) {
                     let h = hue(c)
                     var weightSum = 0.0
                     var amountSum = 0.0
+                    var hueSum = 0.0
+                    var luminanceSum = 0.0
                     for band in HueBand.allCases {
                         let w = bandWeight(
                             hue: h, centre: band.centreDegrees, halfWidth: hslBandHalfWidth)
                         weightSum += w
                         amountSum += w * a.hsl[band.rawValue]
+                        hueSum += w * a.hslHue[band.rawValue]
+                        luminanceSum += w * a.hslLuminance[band.rawValue]
                     }
                     if weightSum > 0 {
+                        c = rotated(c, degrees: hueSum / weightSum * hslHueMax)
                         c = saturation(c, (amountSum / weightSum) * hslSatMax)
+                        let chroma = max(c.0, max(c.1, c.2)) - min(c.0, min(c.1, c.2))
+                        let y = min(max(luminance(c), 1e-4), 1)
+                        let stops =
+                            luminanceSum / weightSum * hslLuminanceMax
+                            * smoothstep(0, hslLuminanceChroma, chroma)
+                        let gain = pow(y, pow(2, -stops)) / y
+                        c = (c.0 * gain, c.1 * gain, c.2 * gain)
+                    }
+                }
+
+                // 10. Zone tints.
+                if a.tints.contains(where: { $0.saturation > 0 }) {
+                    let y = clamp01(luminance(c))
+                    let t = pow(y, pow(2, -a.balance))
+                    let envelope = 1 - pow(2 * y - 1, 4)
+                    for (zone, weight) in zip(a.tints, [(1 - t) * (1 - t), 2 * t * (1 - t), t * t, 1]) {
+                        let add = tint(zone, weight: weight * envelope)
+                        c = (c.0 + add.0, c.1 + add.1, c.2 + add.2)
                     }
                 }
 

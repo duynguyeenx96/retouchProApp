@@ -52,13 +52,22 @@ public enum Slider {
     /// RPEngine, so `ColorRenderNodeTests.rangesAreScopedToTheColorGroup` pins
     /// the two lists together.
     public static let oneDirectionalParameters: [String: Set<String>] = [
-        EditState.SectionKey.color: ["curves", "autoDodgeBurn"],
-        EditState.SectionKey.look: ["curves", "autoDodgeBurn"],
+        EditState.SectionKey.color: oneDirectionalColour,
+        EditState.SectionKey.look: oneDirectionalColour,
     ]
+
+    private static let oneDirectionalColour = Set(
+        ["curves", "autoDodgeBurn"] + GradeZone.allCases.map(\.saturationKey))
+
+    /// A hue, in degrees. 0 is still the default; it is only read next to a
+    /// saturation, which is what makes it neutral (docs/ADR-0032).
+    public static let hueRange: ClosedRange<Double> = 0...360
+    private static let hueParameters = Set(GradeZone.allCases.map(\.hueKey))
 
     /// The range one parameter of one section accepts.
     public static func range(for parameter: String, in section: String) -> ClosedRange<Double> {
         guard bidirectionalSections.contains(section) else { return range }
+        guard !hueParameters.contains(parameter) else { return hueRange }
         guard oneDirectionalParameters[section]?.contains(parameter) != true else { return range }
         return signedRange
     }
