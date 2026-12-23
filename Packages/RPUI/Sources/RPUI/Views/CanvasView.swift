@@ -531,13 +531,17 @@ struct CanvasView: View {
     }
 
     /// The photo pixel under a click on either pane, or `nil` off the picture.
+    /// On the edited one a reshaped face has moved, so the click is traced back.
     private func photoPixel(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) -> CGPoint? {
         guard let layout else { return nil }
-        return BlemishBrush.imagePoint(
+        let point = BlemishBrush.imagePoint(
             viewPoint: viewPoint, paneWidth: paneSize.width,
             afterPaneOriginX: paneOriginX(in: size), imageSize: layout.size,
             frame: layoutFrame(layout, in: paneSize)
         ).map(layout.imagePoint)
+        guard let point, viewPoint.x >= paneOriginX(in: size), let warp = model.live?.warpMap
+        else { return point }
+        return warp.original(point)
     }
 
     /// Existing spots, faint, and the brush circle under the pointer — only
@@ -553,12 +557,14 @@ struct CanvasView: View {
             let longSide = max(original.pixelSize.width, original.pixelSize.height)
             let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
             let spots = model.blemishSpots
+            let warp = spots.isEmpty ? nil : model.live?.warpMap
             ZStack(alignment: .topLeading) {
-                ForEach(Array(origins.enumerated()), id: \.offset) { _, originX in
+                ForEach(Array(origins.enumerated()), id: \.offset) { index, originX in
                     ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
+                        let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
+                        let shown = index == origins.count - 1 ? warp?.edited(point) : nil
                         let centre = ManualMaskBrushGeometry.viewPoint(
-                            maskPoint: layout.outputPoint(
-                                ofImage: CGPoint(x: spot.x * longSide, y: spot.y * longSide)),
+                            maskPoint: layout.outputPoint(ofImage: shown ?? point),
                             imageSize: imageSize, frame: frame)
                         let r = ManualMaskBrushGeometry.viewLength(
                             maskLength: spot.radius * Double(longSide), imageSize: imageSize,

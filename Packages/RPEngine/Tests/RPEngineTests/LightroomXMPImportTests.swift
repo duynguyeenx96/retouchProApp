@@ -184,4 +184,29 @@ struct LightroomXMPImportTests {
                     "gradeBalance": -33, "toneCurve": [[0, 53], [54, 62], [255, 224]],
                 ]))
     }
+
+    @Test("Camera calibration and the parametric curve arrive; the curve runs before the drawn one")
+    func readsCalibration() throws {
+        func section(_ attributes: String, _ body: String = "") throws -> EditSection {
+            let text = """
+                <rdf:RDF xmlns:rdf="r"><rdf:Description xmlns:crs="c" \(attributes)>\(body)
+                </rdf:Description></rdf:RDF>
+                """
+            return try LightroomXMPSettings.parse(Data(text.utf8)).colorSection()
+        }
+        let calibrated = try section(
+            #"crs:ShadowTint="-5" crs:RedHue="+25" crs:GreenSaturation="0" crs:BlueSaturation="-32""#)
+        #expect(
+            calibrated
+                == EditSection(values: ["calShadowTint": -5, "calRedHue": 25, "calBlueSat": -32]))
+
+        let regions = #"crs:ParametricShadows="43" crs:ParametricShadowSplit="29""#
+        let curve = try #require(try section(regions).toneCurve(.rgb))
+        #expect(curve.value(at: 50) > 55)
+        let both = try section(
+            regions,
+            "<crs:ToneCurvePV2012><rdf:Seq><rdf:li>0, 0</rdf:li><rdf:li>255, 200</rdf:li></rdf:Seq></crs:ToneCurvePV2012>")
+        let expected = curve.value(at: 60) * 200 / 255
+        #expect(abs(try #require(both.toneCurve(.rgb)).value(at: 60) - expected) < 1)
+    }
 }

@@ -273,6 +273,24 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
             cache: silhouettes)
     }
 
+    /// The same move as ``encode(into:source:destination:request:)`` for single
+    /// points, without a GPU; `nil` when the request moves nothing.
+    public static func pointMap(for request: RenderRequest, imageSize: CGSize) -> WarpPointMap? {
+        var control: MLSDeformation.ControlPoints?
+        if headSlidersEnabled(for: request) {
+            control = HeadReshape.controlPoints(
+                faces: request.faces, face: FaceSliders(request.editState),
+                head: HeadSliders(request.editState), imageSize: imageSize,
+                cache: HeadReshape.SilhouetteCache())?.control
+        }
+        if control == nil, !FaceSliders(request.editState).isIdentity {
+            control = FaceReshape.controlPoints(
+                faces: request.faces, sliders: FaceSliders(request.editState),
+                imageSize: imageSize)?.control
+        }
+        return WarpPointMap(control: control, quality: request.quality, imageSize: imageSize)
+    }
+
     /// How many hair masks this node has actually traced. Internal; the
     /// regression test for "a slider drag does not re-trace" reads it.
     var debugTraceCount: Int {

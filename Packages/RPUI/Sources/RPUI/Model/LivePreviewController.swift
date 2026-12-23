@@ -647,6 +647,29 @@ public final class LivePreviewController {
         return request
     }
 
+    /// Where the "Mặt" and "Đầu" sliders move each point of the open photo, in
+    /// ``sourceSize`` pixels; `nil` when they move nothing. Solved once per edit.
+    public var warpMap: WarpPointMap? {
+        let key = SolvedWarp.Key(
+            version: version, contentHash: openContentHash, faces: faces.count, size: sourceSize)
+        if let solvedWarp, solvedWarp.key == key { return solvedWarp.map }
+        let map = WarpRenderNode.pointMap(for: renderRequest, imageSize: sourceSize)
+        solvedWarp = SolvedWarp(key: key, map: map)
+        return map
+    }
+
+    private struct SolvedWarp {
+        struct Key: Equatable {
+            var version: Int
+            var contentHash: String?
+            var faces: Int
+            var size: CGSize
+        }
+        var key: Key
+        var map: WarpPointMap?
+    }
+    @ObservationIgnored private var solvedWarp: SolvedWarp?
+
     /// The whole-frame masks ``renderRequest`` renders with, as CPU values the
     /// export can carry (`RPEngine.ExportMasks`), or `nil` when `contentHash`
     /// is not the open shot.

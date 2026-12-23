@@ -49,7 +49,7 @@ struct ColorRenderNodeTests {
         toneCurves: [
             .rgb: ToneCurve([.init(0, 12), .init(60, 52), .init(190, 200), .init(255, 240)]),
             .blue: ToneCurve([.init(0, 0), .init(50, 30), .init(128, 131), .init(255, 255)]),
-        ])
+        ], calibration: [.redHue: 25, .greenHue: 40, .greenSaturation: -20, .blueHue: -30, .blueSaturation: 25, .shadowTint: 15])
 
     /// The same idea on the **negative** side (docs/ADR-0016): every slider that
     /// went bidirectional, mixed in sign so a signed sum would cancel several of
@@ -67,7 +67,7 @@ struct ColorRenderNodeTests {
         toneCurves: [
             .rgb: ToneCurve([.init(0, 12), .init(60, 52), .init(190, 200), .init(255, 240)]),
             .blue: ToneCurve([.init(0, 0), .init(50, 30), .init(128, 131), .init(255, 255)]),
-        ])
+        ], calibration: [.redHue: -25, .redSaturation: 30, .greenHue: -40, .greenSaturation: 20, .blueHue: 30, .blueSaturation: -25, .shadowTint: -15])
 
     /// One case per key, at 100, for the per-slider isolation level.
     static let singleSliderCases: [(String, ColorSliders)] = [
@@ -106,6 +106,7 @@ struct ColorRenderNodeTests {
     /// Whites, Blacks and the per-band hue and luminance at one value.
     static func signedGradingCases(_ value: Double) -> [(String, ColorSliders)] {
         [("whites", ColorSliders(whites: value)), ("blacks", ColorSliders(blacks: value))]
+            + CalibrationAxis.allCases.map { ($0.key, ColorSliders(calibration: [$0: value])) }
             + HueBand.allCases.flatMap { band in
                 let one = HueBand.allCases.map { $0 == band ? value : 0 }
                 return [
@@ -150,8 +151,9 @@ struct ColorRenderNodeTests {
     func parameterStructsMatchShaderLayout() {
         // 2 x float4 (32) + float3x3 (48, three 16-byte columns) + 2 x uint2 (16)
         // + 10 floats (40) + 2 uint (8) = 144, already a multiple of the float4
-        // alignment of 16. docs/ADR-0032 added 8 x float4 (128) and four scalars.
-        #expect(MemoryLayout<ColorParams>.stride == 288)
+        // alignment of 16. docs/ADR-0032 added 8 x float4 (128) and four scalars,
+        // docs/ADR-0035 a float3x3 (48) and a uint, which rounds up to 16.
+        #expect(MemoryLayout<ColorParams>.stride == 352)
         #expect(MemoryLayout<simd_float3x3>.size == 48)
         #expect(MemoryLayout<ColorAnalysisParams>.stride == 16)
         #expect(MemoryLayout<ColorBoxParams>.stride == 16)
@@ -911,7 +913,7 @@ struct ColorRenderNodeTests {
             #expect(Slider.range(for: key, in: color) == expected, "\(key)")
             if expected.lowerBound < 0 { signed += 1 }
         }
-        #expect(signed == 16 + 2 + 16 + 1)
+        #expect(signed == 16 + 2 + 16 + 1 + 7)
 
         // The other three groups are untouched, keys and all.
         for key in SkinSliders.Key.all {
@@ -1077,8 +1079,8 @@ struct ColorRenderNodeTests {
         ColorSliders().write(into: &zeroed)
         #expect(zeroed.isDefault)
         // Every key the group owns is distinct and accounted for.
-        #expect(ColorSliders.Key.all.count == 45)
-        #expect(Set(ColorSliders.Key.all).count == 45)
+        #expect(ColorSliders.Key.all.count == 52)
+        #expect(Set(ColorSliders.Key.all).count == 52)
     }
 
     @Test("Which work each slider needs")

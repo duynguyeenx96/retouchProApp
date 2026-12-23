@@ -186,6 +186,8 @@ public struct ColorSliders: Sendable, Equatable {
     public var gradeBalance: Double = 0
     /// Only the curves that are not a straight line.
     public private(set) var toneCurves: [ToneCurve.Channel: ToneCurve]
+    /// ``CalibrationAxis`` order, −100…100 (docs/ADR-0035).
+    public private(set) var calibration: [Double]
 
     public init(
         exposure: Double = 0, contrast: Double = 0, highlights: Double = 0, shadows: Double = 0,
@@ -193,7 +195,8 @@ public struct ColorSliders: Sendable, Equatable {
         saturation: Double = 0, curves: Double = 0, autoDodgeBurn: Double = 0,
         hsl: [Double] = [], whites: Double = 0, blacks: Double = 0, hslHue: [Double] = [],
         hslLuminance: [Double] = [], tints: [GradeZone: ZoneTint] = [:], gradeBalance: Double = 0,
-        toneCurves: [ToneCurve.Channel: ToneCurve] = [:]
+        toneCurves: [ToneCurve.Channel: ToneCurve] = [:],
+        calibration: [CalibrationAxis: Double] = [:]
     ) {
         self.exposure = Self.clamp(exposure, Key.exposure)
         self.contrast = Self.clamp(contrast, Key.contrast)
@@ -225,6 +228,9 @@ public struct ColorSliders: Sendable, Equatable {
         }
         self.gradeBalance = Self.clamp(gradeBalance, GradeZone.balanceKey)
         self.toneCurves = toneCurves.filter { !$0.value.isIdentity }
+        self.calibration = CalibrationAxis.allCases.map {
+            Self.clamp(calibration[$0] ?? 0, $0.key)
+        }
     }
 
     /// Clamps one value to the range RPCore gives this key **in the color
@@ -266,6 +272,7 @@ public struct ColorSliders: Sendable, Equatable {
             ] + HueBand.allCases.map(\.key) + [whites, blacks] + HueBand.allCases.map(\.hueKey)
             + HueBand.allCases.map(\.luminanceKey)
             + GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] } + [GradeZone.balanceKey]
+            + CalibrationAxis.allCases.map(\.key)
     }
 
     public init(_ state: EditState) {
@@ -301,6 +308,9 @@ public struct ColorSliders: Sendable, Equatable {
             gradeBalance: section.slider(GradeZone.balanceKey),
             toneCurves: ToneCurve.Channel.allCases.reduce(into: [:]) {
                 $0[$1] = section.toneCurve($1)
+            },
+            calibration: CalibrationAxis.allCases.reduce(into: [:]) {
+                $0[$1] = section.slider($1.key)
             })
     }
 
@@ -329,6 +339,9 @@ public struct ColorSliders: Sendable, Equatable {
             state.setSlider(zone.saturationKey, in: section, to: tint.saturation)
         }
         state.setSlider(GradeZone.balanceKey, in: section, to: gradeBalance)
+        for axis in CalibrationAxis.allCases {
+            state.setSlider(axis.key, in: section, to: calibration[axis.rawValue])
+        }
         var values = state[section: section]
         for channel in ToneCurve.Channel.allCases {
             values.setToneCurve(toneCurves[channel], channel)
@@ -345,6 +358,7 @@ public struct ColorSliders: Sendable, Equatable {
             && (hsl + hslHue + hslLuminance).allSatisfy { $0 == 0 }
             // A hue or a balance with no saturation tints nothing.
             && tints.allSatisfy { $0.saturation == 0 } && toneCurves.isEmpty
+            && calibration.allSatisfy { $0 == 0 }
     }
 
     /// Does the composite need the two-scale luminance analysis?
@@ -357,7 +371,11 @@ public struct ColorSliders: Sendable, Equatable {
     /// Does anything need the linear-light round trip (two `pow` per channel
     /// each way)? Exposure and both white-balance axes do; nothing else does.
     /// `!= 0`, not `> 0`: a slider at −40 is as much work as one at +40.
-    var needsLinearLight: Bool { exposure != 0 || wbTemperature != 0 || wbTint != 0 }
+    var needsLinearLight: Bool {
+        exposure != 0 || wbTemperature != 0 || wbTint != 0 || movesPrimaries
+    }
+
+    var movesPrimaries: Bool { calibration.prefix(6).contains { $0 != 0 } }
 
     /// Total **absolute** HSL band amount, so the kernel and the reference can
     /// skip the whole band evaluation on the common "no HSL" document.

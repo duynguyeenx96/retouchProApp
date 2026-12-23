@@ -188,6 +188,7 @@ struct ColorParams {
     /// *cheaper* than the three per-pixel `pow()` calls it replaces
     /// (docs/ADR-0016 filed that hoist as "a known move, not a discovery").
     float3x3 wbMatrix;
+    float3x3 calibration;  // moves the primaries, keeps white (docs/ADR-0035)
     uint2 size;
     uint2 analysisSize;
     float exposure;        // -1…1
@@ -211,6 +212,7 @@ struct ColorParams {
     float blacks;          // -1…1
     float gradeGamma;      // exp2(-balance)
     uint drawnCurve;       // 1 = buffer 2 holds the user's curves
+    uint movesPrimaries;   // 1 = `calibration` is not the identity
 };
 
 /// One soft ellipse of the contour mask, in image pixels. Must match
@@ -457,7 +459,7 @@ kernel void rp_color_composite(
                  + fabs(prm.vibrance) + fabs(prm.saturation)
                  + prm.curves + prm.autoDodgeBurn + hslTotal
                  + fabs(prm.whites) + fabs(prm.blacks) + hueTotal + luminanceTotal
-                 + tintTotal + float(prm.drawnCurve);
+                 + tintTotal + float(prm.drawnCurve) + float(prm.movesPrimaries);
     // Bit-exact passthrough with every slider at 0. Each step below is already
     // the identity at 0, but the final clamp is not, and "slider at 0 changes
     // nothing" has to hold for out-of-range inputs too.
@@ -512,7 +514,8 @@ kernel void rp_color_composite(
     //    light that reached the sensor, so both belong here and not in the
     //    display-referred space the rest of this file works in; doing them
     //    together pays for the transfer function once.
-    if (prm.exposure != 0.0 || prm.wbTemperature != 0.0 || prm.wbTint != 0.0) {
+    if (prm.exposure != 0.0 || prm.wbTemperature != 0.0 || prm.wbTint != 0.0
+        || prm.movesPrimaries != 0u) {
         float3 lin = rp_color_to_linear(c);
         lin *= exp2(prm.exposure * kRPExposureStops);
         // Temperature: the CPU-built Bradford adaptation matrix (see wbMatrix
@@ -529,6 +532,8 @@ kernel void rp_color_composite(
         // linear values, which is what they are for.
         float3 white = (prm.wbMatrix * float3(1.0)) * tint;
         adapted /= max(dot(white, kRPLuma), 1e-4);
+        // Calibration: a colour of the photograph, so after its light is right.
+        if (prm.movesPrimaries != 0u) { adapted = prm.calibration * adapted; }
         c = rp_color_to_srgb(adapted);
     }
 

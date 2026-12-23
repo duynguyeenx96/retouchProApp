@@ -59,7 +59,7 @@ struct ContourRenderTests {
         // nothing. The 144 is docs/ADR-0023's `wbMatrix` (a `float3x3`, 48 B)
         // arriving later — `ColorRenderNodeTests.parameterStructsMatchShaderLayout`
         // owns that number; this row only has to move with it.
-        #expect(MemoryLayout<ColorParams>.stride == 288)
+        #expect(MemoryLayout<ColorParams>.stride == 352)
         #expect(ContourMask.lobesPerFace * MemoryLayout<ContourLobe>.stride <= 512)
     }
 

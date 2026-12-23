@@ -9,7 +9,7 @@ struct ColorRowStyle {
     var unit: SliderValueUnit?
 }
 
-/// The "Màu" sliders under six headings that fold (docs/ADR-0032). Which
+/// The "Màu" sliders under headings that fold (docs/ADR-0032, 0035). Which
 /// headings are open is remembered between photos and launches.
 struct ColorGroupList<Row: View>: View {
     @Bindable var model: EditorModel

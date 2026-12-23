@@ -791,6 +791,9 @@ public enum SliderPanelLayout {
                                 ),
                             ]
                         }
+                            + CalibrationAxis.allCases.map { axis in
+                                (axis.key, axis.panelLabel)
+                            }
                             + GradeZone.allCases.flatMap { zone in
                                 [
                                     (
@@ -956,9 +959,23 @@ extension GradeZone {
     }
 }
 
+extension CalibrationAxis {
+    var panelLabel: (String, String) {
+        switch self {
+        case .redHue: ("Đỏ · Tông", "+ ngả vàng · − ngả hồng")
+        case .redSaturation: ("Đỏ · Độ đậm", "+ đậm · − nhạt")
+        case .greenHue: ("Lục · Tông", "+ ngả xanh ngọc · − ngả vàng")
+        case .greenSaturation: ("Lục · Độ đậm", "+ đậm · − nhạt")
+        case .blueHue: ("Lam · Tông", "+ ngả tím · − ngả xanh ngọc")
+        case .blueSaturation: ("Lam · Độ đậm", "+ đậm · − nhạt")
+        case .shadowTint: ("Sắc độ vùng tối", "+ ngả magenta · − ngả lục")
+        }
+    }
+}
+
 /// The headings the "Màu" panel folds its sliders under.
 enum ColorPanelGroup: String, CaseIterable {
-    case light, colour, curve, hsl, grade, effects
+    case light, colour, curve, hsl, grade, calibration, effects
 
     var title: String {
         switch self {
@@ -967,6 +984,7 @@ enum ColorPanelGroup: String, CaseIterable {
         case .curve: "Đường cong"
         case .hsl: "HSL theo từng màu"
         case .grade: "Phối màu theo vùng"
+        case .calibration: "Màu gốc (Calibration)"
         case .effects: "Hiệu ứng"
         }
     }
@@ -985,6 +1003,7 @@ enum ColorPanelGroup: String, CaseIterable {
         case .grade:
             return GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] }
                 + [GradeZone.balanceKey]
+        case .calibration: return CalibrationAxis.allCases.map(\.key)
         case .effects: return [Key.autoDodgeBurn]
         }
     }

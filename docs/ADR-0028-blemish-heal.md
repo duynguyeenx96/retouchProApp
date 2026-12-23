@@ -137,10 +137,8 @@ restored from a backup afterwards.
 
 ## Known limits
 
-* **Warp interaction.** Spots are original-image coordinates and are healed
-  before the warp. With "Mặt"/"Đầu" reshape active, the "Sau" pane shows warped
-  pixels, so a click there lands a few pixels off where the warp moved things.
-  Correct fix: invert the warp for the click (or map through the mesh); not done.
+* **Warp interaction.** Fixed 2026-12-23: clicks on the edited side are traced
+  back through the reshape (ADR-0035).
 * **Large spots** (≫ pore scale) rely on one donor patch; a spot on an edge
   (eyelid, lip line, hairline) can pull a mismatched structure. That is the case
   LaMa was deferred for.

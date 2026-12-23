@@ -1,6 +1,7 @@
 import Foundation
 import RPCore
 import Testing
+import simd
 
 @testable import RPEngine
 
@@ -96,5 +97,56 @@ struct ColorGradingTests {
         #expect(abs(all[0].0 - 0.2) < 0.001 && abs(all[0].2 - 0.2) < 0.001)
         let red = try graded(ColorSliders(toneCurves: [.red: lift]), greys)
         #expect(abs(red[0].0 - 0.2) < 0.001 && red[0].1 == 0)
+    }
+
+    @Test("Calibration turns its own primary, and every grey stays")
+    func calibration() throws {
+        let blue = ColorReference.hsvToRGB(hue: 220, s: 0.6, v: 0.6)
+        let out = try graded(ColorSliders(calibration: [.blueHue: -100]), [blue] + greys)
+        #expect(ColorReference.hue(out[0]) < ColorReference.hue(blue) - 5, "towards aqua")
+        for (before, after) in zip(greys, out.dropFirst()) {
+            #expect(abs(after.0 - before.0) < 0.001 && abs(after.2 - before.0) < 0.001)
+        }
+        // Magenta in the dark tones, little in the bright ones.
+        let tinted = try graded(ColorSliders(calibration: [.shadowTint: 100]), greys)
+        #expect(tinted[4].0 - tinted[4].1 > 0.04)
+        #expect(tinted[17].0 - tinted[17].1 < (tinted[4].0 - tinted[4].1) / 4)
+    }
+
+    @Test("No setting of the calibration sliders turns a primary inside out")
+    func calibrationCorners() {
+        for corner in 0..<729 {
+            var rest = corner
+            var values = [Double](repeating: 0, count: 7)
+            for axis in 0..<6 {
+                values[axis] = Double(rest % 3 - 1) * 100
+                rest /= 3
+            }
+            let m = ColorCalibration.matrix(values)
+            #expect((0..<3).allSatisfy { m[$0][$0] > 0.1 } && m.determinant > 0.02, "\(values)")
+            let white = m * SIMD3<Double>(repeating: 1)
+            #expect(abs(white - 1).max() < 1e-9)
+        }
+    }
+
+    @Test("Lightroom's four regions make a curve that keeps its ends and never turns down")
+    func parametric() {
+        #expect(ParametricCurve().toneCurve.isIdentity)
+        #expect(ParametricCurve(shadows: 50).value(at: 0.18) > 0.2)
+        #expect(ParametricCurve(highlights: -50).value(at: 0.8) < 0.79)
+        for corner in 0..<81 {
+            var rest = corner
+            var v = [Double](repeating: 0, count: 4)
+            for region in 0..<4 {
+                v[region] = Double(rest % 3 - 1) * 100
+                rest /= 3
+            }
+            let points = ParametricCurve(
+                shadows: v[0], darks: v[1], lights: v[2], highlights: v[3], shadowSplit: 10,
+                midtoneSplit: 41, highlightSplit: 68
+            ).toneCurve.points
+            #expect(points.first?.y == 0 && points.last?.y == 255)
+            #expect(zip(points, points.dropFirst()).allSatisfy { $0.y <= $1.y }, "\(v)")
+        }
     }
 }

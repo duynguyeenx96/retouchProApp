@@ -7,8 +7,8 @@ import RPCore
 /// Only fields that have a real counterpart in ``ColorSliders`` are parsed:
 /// the tone sliders, white balance, Vibrance/Saturation, the three HSL sliders
 /// of each band, colour grading and the point curves (docs/ADR-0032).
-/// Everything else a Lightroom sidecar can carry — Texture, Clarity, Dehaze,
-/// the parametric curve, camera calibration, grain, vignette, sharpening,
+/// Camera calibration and the parametric curve too (docs/ADR-0035).
+/// Everything else a Lightroom sidecar can carry — Texture, Clarity, Dehaze, grain, vignette, sharpening,
 /// noise reduction, crop, lens corrections, masks — has nothing to land on
 /// here, so it is left unparsed rather than approximated onto something it
 /// does not mean.
@@ -41,6 +41,9 @@ public struct LightroomXMPSettings: Sendable, Equatable {
     public var gradeBalance: Double?
     /// `ToneCurvePV2012` and its Red / Green / Blue.
     public var toneCurves: [ToneCurve.Channel: ToneCurve] = [:]
+    public var calibration: [CalibrationAxis: Double] = [:]
+    /// Runs before ``toneCurves``.
+    var parametric = ParametricCurve()
 
     public init(
         exposure2012: Double? = nil, contrast2012: Double? = nil, highlights2012: Double? = nil,
@@ -69,6 +72,7 @@ public struct LightroomXMPSettings: Sendable, Equatable {
             && saturationAdjustment.isEmpty && hueAdjustment.isEmpty
             && luminanceAdjustment.isEmpty && whites2012 == nil && blacks2012 == nil
             && tintSaturation.isEmpty && toneCurves.isEmpty
+            && calibration.isEmpty && parametric.isIdentity
     }
 }
 
@@ -212,7 +216,19 @@ extension LightroomXMPSettings {
             case "ColorGradeMidtoneSat": settings.tintSaturation[.midtones] = number
             case "ColorGradeGlobalHue": settings.tintHue[.global] = number
             case "ColorGradeGlobalSat": settings.tintSaturation[.global] = number
-            default: applyBand(localName, number)
+            case "ParametricShadows": settings.parametric.shadows = number
+            case "ParametricDarks": settings.parametric.darks = number
+            case "ParametricLights": settings.parametric.lights = number
+            case "ParametricHighlights": settings.parametric.highlights = number
+            case "ParametricShadowSplit": settings.parametric.shadowSplit = number
+            case "ParametricMidtoneSplit": settings.parametric.midtoneSplit = number
+            case "ParametricHighlightSplit": settings.parametric.highlightSplit = number
+            default:
+                if let axis = CalibrationAxis.allCases.first(where: { $0.lightroomName == localName }) {
+                    settings.calibration[axis] = number
+                } else {
+                    applyBand(localName, number)
+                }
             }
         }
 
@@ -295,6 +311,7 @@ extension LightroomXMPSettings {
                 overrides[key] = Slider.clamp(value, to: range)
             }
         }
+        for (axis, value) in calibration { overrides[axis.key] = Slider.clamp(value, to: range) }
         return overrides
     }
 
@@ -304,6 +321,11 @@ extension LightroomXMPSettings {
         var section = EditSection(
             sliders: colorSliderOverrides(), in: EditState.SectionKey.color)
         for (channel, curve) in toneCurves { section.setToneCurve(curve, channel) }
+        if !parametric.isIdentity {
+            let regions = parametric.toneCurve
+            section.setToneCurve(
+                toneCurves[.rgb]?.applied(after: regions) ?? regions, .rgb)
+        }
         return section
     }
 }

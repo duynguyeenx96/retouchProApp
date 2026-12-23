@@ -529,6 +529,8 @@ struct ColorParams {
     /// colour science is paid once per render here, and the kernel gets a 3×3.
     /// Exactly `identity` at `wbTemperature == 0` (docs/ADR-0023).
     var wbMatrix: simd_float3x3
+    /// ``ColorCalibration/matrix(_:)``, read when `movesPrimaries` is 1.
+    var calibration: simd_float3x3
     var size: SIMD2<UInt32>
     var analysisSize: SIMD2<UInt32>
     var exposure: Float
@@ -551,6 +553,7 @@ struct ColorParams {
     /// The luma exponent `gradeBalance` stands for.
     var gradeGamma: Float
     var drawnCurve: UInt32
+    var movesPrimaries: UInt32
 
     /// How far a zone's tint moves a channel at saturation 100.
     static let tintStrength = 0.5
@@ -583,7 +586,8 @@ struct ColorParams {
         self.hueB = bands(sliders.hslHue, from: 4)
         self.luminanceA = bands(sliders.hslLuminance, from: 0)
         self.luminanceB = bands(sliders.hslLuminance, from: 4)
-        self.tintShadows = Self.tint(sliders.tints[0])
+        self.tintShadows =
+            Self.tint(sliders.tints[0]) + Self.tint(ColorCalibration.shadowTint(sliders.calibration))
         self.tintMidtones = Self.tint(sliders.tints[1])
         self.tintHighlights = Self.tint(sliders.tints[2])
         self.tintGlobal = Self.tint(sliders.tints[3])
@@ -591,6 +595,11 @@ struct ColorParams {
         self.blacks = Float(sliders.blacks / 100)
         self.gradeGamma = Float(exp2(-sliders.gradeBalance / 100))
         self.drawnCurve = sliders.toneCurves.isEmpty ? 0 : 1
+        self.movesPrimaries = sliders.movesPrimaries ? 1 : 0
+        let primaries = ColorCalibration.matrix(sliders.calibration)
+        self.calibration = simd_float3x3(
+            SIMD3<Float>(primaries.columns.0), SIMD3<Float>(primaries.columns.1),
+            SIMD3<Float>(primaries.columns.2))
         self.wbMatrix = WhiteBalance.matrix(
             amount: sliders.wbTemperature / 100,
             neutralKelvin: WhiteBalance.neutralKelvin(referenceColorTemperatureKelvin))

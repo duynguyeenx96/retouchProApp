@@ -52,7 +52,7 @@ struct LivePreviewWiringTests {
             let section = try #require(SliderPanelLayout.section(forKey: key))
             #expect(section.parameters.map(\.key) == keys, "\(key)")
         }
-        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 45 + 1)
+        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 52 + 1)
     }
 
     @Test("Every working slider has a label and a stated direction")
@@ -361,6 +361,37 @@ struct LivePreviewWiringTests {
 
     /// The selection narrows what the graph is asked to render, and nothing
     /// else: `RenderRequest.faces` is the only thing that changes.
+    @Test("A click on the reshaped picture can be traced back, for the edit on screen")
+    func warpMapFollowsTheEdit() async throws {
+        guard let context = MetalContext.shared else { return }
+        let controller = LivePreviewController(
+            renderer: try LivePreviewRenderer(context: context),
+            faceProvider: CountingFaceProvider(faces: [
+                // A whole mesh: the reshape ignores a face without one.
+                FaceRenderInput(
+                    landmarks: (0..<478).map {
+                        let (angle, radius) = (Double($0) * 2.4, 45 * (Double($0) / 478).squareRoot())
+                        return CGPoint(x: 128 + radius * cos(angle), y: 128 + radius * sin(angle))
+                    }, faceWidth: 90)
+            ]))
+        let url = try TempProject.writePNG(
+            at: URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("rpui-live-\(UUID().uuidString).png"),
+            size: 256)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let decoded = try ImageDecoder.decode(contentsOf: url, maxPixelSize: 2048)
+        await controller.open(decoded, contentHash: "h", editState: EditState())
+        #expect(controller.warpMap == nil)
+
+        var state = EditState()
+        state.setSlider(FaceSliders.Key.eyeSize, in: EditState.SectionKey.face, to: 100)
+        controller.update(editState: state)
+        #expect(controller.warpMap != nil)
+
+        controller.update(editState: EditState())
+        #expect(controller.warpMap == nil, "not the last edit's")
+    }
+
     @Test("The render request carries only the selected face")
     func requestCarriesTheSelectedFace() async throws {
         guard let context = MetalContext.shared else { return }

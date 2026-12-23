@@ -355,7 +355,7 @@ struct SliderPanelLayoutTests {
                 }
             }
         }
-        #expect(bidirectional == 35)
+        #expect(bidirectional == 42)
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
         let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)

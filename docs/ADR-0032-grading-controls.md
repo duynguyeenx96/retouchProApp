@@ -40,7 +40,8 @@ Every new value is neutral at 0, and a document without them renders as before.
 - **An absolute Temperature / Tint is no longer imported.** It is the light one
   raw file was shot in, so it is a correction and not a look. Incremental values
   still come over.
-- Not read: parametric curve, camera calibration, Clarity / Texture / Dehaze,
+- Read since ADR-0035: parametric curve, camera calibration.
+- Not read: Clarity / Texture / Dehaze,
   grain, vignette, noise reduction, lens correction.
 
 The formulas are this app's own. Adobe does not publish theirs, so an imported

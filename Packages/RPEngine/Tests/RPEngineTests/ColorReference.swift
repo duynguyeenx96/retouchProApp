@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import simd
 import RPCore
 
 @testable import RPEngine
@@ -462,6 +463,7 @@ enum ColorReference {
         var hslHue: [Double] = [], hslLuminance: [Double] = []
         var tints: [ZoneTint] = []
         var curves3: [ToneCurve.Channel: ToneCurve] = [:]
+        var calibration: [Double] = []
         /// The photograph's own neutral (docs/ADR-0023). `RenderRequest`
         /// carries it; D65 when it carries nothing.
         var neutralKelvin = 6500.0
@@ -485,6 +487,7 @@ enum ColorReference {
             hslHue = sliders.hslHue.map { $0 / 100 }
             hslLuminance = sliders.hslLuminance.map { $0 / 100 }
             tints = sliders.tints
+            calibration = sliders.calibration
             curves3 = sliders.toneCurves
         }
 
@@ -513,11 +516,15 @@ enum ColorReference {
             + a.curves + a.autoDodgeBurn + a.hslAbsoluteTotal + abs(a.whites) + abs(a.blacks)
             + (a.hslHue + a.hslLuminance).reduce(0) { $0 + abs($1) }
             + a.tints.reduce(0) { $0 + $1.saturation } + Double(a.curves3.count)
+            + a.calibration.reduce(0) { $0 + abs($1) }
         guard active > 0 || !contourLobes.isEmpty else { return out }
 
         // Uniform over the frame, exactly as ColorParams computes it once per
         // render on the CPU.
         let wb = whiteBalanceMatrix(amount: a.wbTemperature, neutralKelvin: a.neutralKelvin)
+
+        let primaries = ColorCalibration.matrix(a.calibration)
+        let shadowTint = ColorCalibration.shadowTint(a.calibration)
 
         for y in 0..<height {
             for x in 0..<width {
@@ -548,7 +555,9 @@ enum ColorReference {
                 }
 
                 // 2. Exposure + White Balance, in linear light.
-                if a.exposure != 0 || a.wbTemperature != 0 || a.wbTint != 0 {
+                if a.exposure != 0 || a.wbTemperature != 0 || a.wbTint != 0
+                    || a.calibration.prefix(6).contains(where: { $0 != 0 })
+                {
                     var lin = (toLinear(c.0), toLinear(c.1), toLinear(c.2))
                     let e = pow(2, a.exposure * exposureStops)
                     lin = (lin.0 * e, lin.1 * e, lin.2 * e)
@@ -561,10 +570,9 @@ enum ColorReference {
                     var white = apply(wb, (1.0, 1.0, 1.0))
                     white = (white.0 * tint.0, white.1 * tint.1, white.2 * tint.2)
                     let norm = max(luminance(white), 1e-4)
-                    c = (
-                        toSRGB(adapted.0 / norm), toSRGB(adapted.1 / norm),
-                        toSRGB(adapted.2 / norm)
-                    )
+                    let moved =
+                        primaries * SIMD3(adapted.0 / norm, adapted.1 / norm, adapted.2 / norm)
+                    c = (toSRGB(moved.x), toSRGB(moved.y), toSRGB(moved.z))
                 }
 
                 // 3/4. Highlights and Shadows.
@@ -668,11 +676,14 @@ enum ColorReference {
                 }
 
                 // 10. Zone tints.
-                if a.tints.contains(where: { $0.saturation > 0 }) {
+                if a.tints.contains(where: { $0.saturation > 0 }) || shadowTint.saturation > 0 {
                     let y = clamp01(luminance(c))
                     let t = pow(y, pow(2, -a.balance))
                     let envelope = 1 - pow(2 * y - 1, 4)
-                    for (zone, weight) in zip(a.tints, [(1 - t) * (1 - t), 2 * t * (1 - t), t * t, 1]) {
+                    for (zone, weight) in zip(
+                        a.tints + [shadowTint],
+                        [(1 - t) * (1 - t), 2 * t * (1 - t), t * t, 1, (1 - t) * (1 - t)])
+                    {
                         let add = tint(zone, weight: weight * envelope)
                         c = (c.0 + add.0, c.1 + add.1, c.2 + add.2)
                     }
