@@ -141,6 +141,8 @@ struct ExportRendererTests {
         let fixture = try Self.Fixture(width: 192, height: 128, context: context)
         defer { fixture.cleanUp() }
 
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         try renderer.prewarm()
         let result = try renderer.export(
@@ -173,6 +175,8 @@ struct ExportRendererTests {
         let fixture = try Self.Fixture(width: 256, height: 128, context: context)
         defer { fixture.cleanUp() }
 
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         let result = try renderer.export(
             ExportJob(
@@ -193,6 +197,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let fixture = try Self.Fixture(width: 128, height: 128, context: context)
         defer { fixture.cleanUp() }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
 
         #expect(ExportSettings().sharpen == 0)
@@ -215,6 +221,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let fixture = try Self.Fixture(width: 96, height: 96, context: context)
         defer { fixture.cleanUp() }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
 
         for format in ExportSettings.Format.allCases {
@@ -247,6 +255,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let fixture = try Self.Fixture(width: 64, height: 64, context: context)
         defer { fixture.cleanUp() }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         let result = try renderer.export(
             ExportJob(
@@ -275,6 +285,8 @@ struct ExportRendererTests {
         let raw = fixture.directory.appendingPathComponent("DSC05123.ARW")
         try FileManager.default.copyItem(at: fixture.sourceURL, to: raw)
 
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         let result = try renderer.export(
             ExportJob(sourceURL: raw, destinationDirectory: fixture.directory))
@@ -291,6 +303,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let fixture = try Self.Fixture(width: 64, height: 64, context: context)
         defer { fixture.cleanUp() }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         let job = ExportJob(
             sourceURL: fixture.sourceURL, destinationDirectory: fixture.directory)
@@ -310,6 +324,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let fixture = try Self.Fixture(width: 64, height: 64, context: context)
         defer { fixture.cleanUp() }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         var job = ExportJob(sourceURL: fixture.sourceURL, destinationDirectory: fixture.directory)
         let first = try renderer.export(job)
@@ -354,6 +370,8 @@ struct ExportRendererTests {
             ] as [CFString: Any] as CFDictionary)
         #expect(CGImageDestinationFinalize(destination))
 
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let result = try ExportRenderer(context: context).export(
             ExportJob(
                 sourceURL: sourceURL, settings: ExportSettings(format: format),
@@ -441,6 +459,8 @@ struct ExportRendererTests {
         guard let context = SpikeS3Support.context else { return }
         let directory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         #expect(throws: (any Error).self) {
             try renderer.export(

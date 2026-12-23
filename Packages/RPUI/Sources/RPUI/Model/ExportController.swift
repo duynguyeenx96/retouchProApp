@@ -732,24 +732,20 @@ public final class ExportController {
 extension ExportOptions {
     /// The four pill rows, translated into what `ExportRenderer` takes.
     ///
-    /// Two choices the pills do not offer and this makes for them:
+    /// One choice the pills do not offer and this makes for them:
     ///
     /// * **Bit depth follows the container.** There is no depth row in the
     ///   mockup, and the only format that can hold 16 bits *and* is chosen for
     ///   that reason is TIFF. JPEG is 8 bits by definition; HEIF stays 8 because
     ///   a 16-bit request there is not honoured by the encoder anyway and would
     ///   only produce a note saying so.
-    /// * **Output sharpening is off.** `ExportSettings.sharpen` defaults to 0 and
-    ///   nothing here raises it: the constants behind it have no measured number
-    ///   (working rule 1), so it stays a parameter the API exposes and the UI
-    ///   does not.
     public var engineSettings: ExportSettings {
         ExportSettings(
             format: engineFormat,
             bitDepth: engineFormat == .tiff ? .sixteen : .eight,
             quality: quality.rawValue,
             resize: engineResize,
-            sharpen: 0,
+            sharpen: Double(sharpen.rawValue),
             colorProfile: colorSpace == .displayP3 ? .displayP3 : .sRGB,
             namingTemplate: ExportNaming.defaultTemplate)
     }
@@ -767,6 +763,7 @@ extension ExportOptions {
         case .original: .original
         case .long4000: .longestEdge(4000)
         case .long2048: .longestEdge(2048)
+        case .long1080: .longestEdge(1080)
         }
     }
 }

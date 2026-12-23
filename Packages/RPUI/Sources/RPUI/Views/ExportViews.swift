@@ -6,7 +6,7 @@ import SwiftUI
 #endif
 
 /// The option rows shared by screen 2b (iPhone sheet) and 2d (macOS
-/// dialog): Định dạng / Chất lượng / Kích thước / Không gian màu, and
+/// dialog): Định dạng / Chất lượng / Kích thước / Làm nét / Không gian màu, and
 /// what to do with an earlier export of a photo that changed since.
 ///
 /// The pills are `ExportOptions`, and `ExportOptions.engineSettings` turns them
@@ -32,6 +32,11 @@ struct ExportOptionRows: View {
             row("Kích thước") {
                 ForEach(ExportOptions.Size.allCases, id: \.self) { value in
                     pill(value.title, options.size == value) { options.size = value }
+                }
+            }
+            row("Làm nét") {
+                ForEach(ExportOptions.Sharpen.allCases, id: \.self) { value in
+                    pill(value.title, options.sharpen == value) { options.sharpen = value }
                 }
             }
             row("Không gian màu") {

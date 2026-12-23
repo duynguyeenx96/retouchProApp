@@ -596,18 +596,6 @@ struct MacLibraryView: View {
                 .padding(.horizontal, 8)
 
             Spacer(minLength: 12)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tethering qua cáp")
-                    .font(RPTheme.text(11))
-                    .foregroundStyle(RPTheme.textTertiary)
-                Text("Phase 4 · chưa bật")
-                    .font(RPTheme.text(11))
-                    .foregroundStyle(RPTheme.textMuted)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 10))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 14)

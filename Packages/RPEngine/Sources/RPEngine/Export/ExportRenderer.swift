@@ -422,7 +422,9 @@ public final class ExportRenderer: @unchecked Sendable {
         _ image: CGImage, to outputSize: CGSize, settings: ExportSettings, bits: Int
     ) throws -> CGImage {
         let ciContext = try makeCIContext()
-        var ci = CIImage(cgImage: image)
+        // Edge pixels continue past the border: both filters below would
+        // otherwise mix in the transparent outside and darken the last row.
+        var ci = CIImage(cgImage: image).clampedToExtent()
         if outputSize != CGSize(width: image.width, height: image.height) {
             let scale = outputSize.width / CGFloat(image.width)
             let filter = CIFilter(name: "CILanczosScaleTransform")

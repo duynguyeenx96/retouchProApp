@@ -127,17 +127,14 @@ struct ExportWiringTests {
         #expect(options.engineSettings.resize == .original)
     }
 
-    @Test("Output sharpening stays off — no pill raises it")
-    func sharpenStaysOff() {
-        for format in ExportOptions.Format.allCases {
-            for size in ExportOptions.Size.allCases {
-                var options = ExportOptions()
-                options.format = format
-                options.size = size
-                #expect(options.engineSettings.sharpen == 0)
-                #expect(!options.engineSettings.sharpensOutput)
-            }
-        }
+    @Test("The sharpening pills and the 1080 size reach the engine; off is the default")
+    func sharpenAndSmallSize() {
+        var options = ExportOptions()
+        #expect(!options.engineSettings.sharpensOutput)
+        options.sharpen = .medium
+        options.size = .long1080
+        #expect(options.engineSettings.sharpen == 60)
+        #expect(options.engineSettings.resize == .longestEdge(1080))
     }
 
     // MARK: - The default destination

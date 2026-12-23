@@ -12,10 +12,9 @@ import UniformTypeIdentifiers
 ///
 /// ### What is and is not "taste" here
 /// `quality`, `resize` and `colorProfile` are the user's choice and come
-/// straight from the export sheet. `sharpen` **defaults to 0 (off)**, which is
-/// the "measure before ship" rule applied to the one genuinely new image
-/// operation in this file: output sharpening has no number attached yet, so it
-/// cannot be on by default. The order it runs in (after the resize, never
+/// straight from the export sheet. So is `sharpen`, which **defaults to 0
+/// (off)**: how much a picture wants depends on where it is going. What each
+/// level does to an edge is measured in `ExportSharpenTests`. The order it runs in (after the resize, never
 /// before) is fixed by ``ExportPipeline/stageOrder`` and pinned by a test.
 public struct ExportSettings: Sendable, Equatable, Codable {
 

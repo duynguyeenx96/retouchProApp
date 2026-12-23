@@ -322,12 +322,27 @@ public struct ExportOptions: Hashable, Sendable {
     }
 
     public enum Size: String, CaseIterable, Hashable, Sendable {
-        case original, long4000, long2048
+        case original, long4000, long2048, long1080
         public var title: String {
             switch self {
             case .original: "Gốc"
             case .long4000: "Dài 4000px"
             case .long2048: "Dài 2048px"
+            case .long1080: "Dài 1080px"
+            }
+        }
+    }
+
+    /// Output sharpening, after the resize. The number is
+    /// ``RPEngine/ExportSettings/sharpen``.
+    public enum Sharpen: Int, CaseIterable, Hashable, Sendable {
+        case off = 0, light = 30, medium = 60, strong = 100
+        public var title: String {
+            switch self {
+            case .off: "Tắt"
+            case .light: "Nhẹ"
+            case .medium: "Vừa"
+            case .strong: "Mạnh"
             }
         }
     }
@@ -343,8 +358,9 @@ public struct ExportOptions: Hashable, Sendable {
     }
 
     public var format: Format = .jpeg
-    public var quality: Quality = .low
+    public var quality: Quality = .standard
     public var size: Size = .original
+    public var sharpen: Sharpen = .off
     public var colorSpace: ColorSpace = .sRGB
     /// Which photos the button exports: the filmstrip selection (the open
     /// photo alone unless more are selected) or the whole project.

@@ -127,6 +127,8 @@ struct CropPassTests {
         defer { fixture.cleanUp() }
         var state = EditState()
         state.crop = crop(turns: 1)
+        let flags = RPEngineTestFlags.enter {}  // ExportRenderer reads the flags
+        defer { flags.leave {} }
         let renderer = try ExportRenderer(context: context)
         func export(_ settings: ExportSettings) throws -> ExportResult {
             try renderer.export(

@@ -1005,6 +1005,12 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Canvas, thumbnail và file xuất dùng chung một phép đổi toạ độ; tẩy vết, cọ và khung mặt vẫn đúng chỗ trên ảnh đã cắt.
 - Chưa có: công cụ cắt trên iPhone.
 
+**Cập nhật (2026-12-23) — xuất ảnh**
+
+- Thêm hàng "Làm nét" (Tắt / Nhẹ / Vừa / Mạnh, mặc định Tắt) và cỡ "Dài 1080px"; JPEG mặc định chất lượng 92.
+- Sửa lỗi viền: ảnh xuất có thu nhỏ bị sẫm hàng điểm ảnh ngoài cùng (lệch tới 16/255), giờ còn dưới 0,2/255.
+- Bỏ ô "Tethering qua cáp" ở thanh bên của thư viện.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

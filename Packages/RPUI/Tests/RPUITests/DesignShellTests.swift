@@ -117,11 +117,12 @@ struct DesignShellTests {
         #expect(chrome.subject == .female)
     }
 
-    @Test("Export options default to the mockup's first pill in every row")
+    @Test("Export defaults: full-size JPEG at quality 92, no sharpening")
     func exportDefaults() {
         let options = ExportOptions()
         #expect(options.format == .jpeg)
-        #expect(options.quality == .low)  // "80"
+        #expect(options.quality == .standard)
+        #expect(options.sharpen == .off)
         #expect(options.size == .original)
         #expect(options.colorSpace == .sRGB)
         // The folder row used to show "~/Pictures/RetouchPro", which was the
