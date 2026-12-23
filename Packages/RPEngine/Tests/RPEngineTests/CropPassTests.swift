@@ -39,12 +39,19 @@ struct CropPassTests {
 
     @Test("Every output pixel is the photo's value where the crop says it comes from",
         arguments: [(0, 0.0), (1, 0), (2, 0), (3, 0), (0, 3.7), (1, 3.7), (3, -20)],
-        [nil, -1, 0.6] as [Double?])
+        [nil, -1, 0.6, -2, 2] as [Double?])
     func values(placed: (turns: Int, angle: Double), distortion: Double?) throws {
         let context = try #require(SpikeS3Support.context)
         let size = CGSize(width: 240, height: 160)
         let crop = crop(turns: placed.turns, angle: placed.angle)
-        let lens = distortion.flatMap { LensWarp(profile: [], manual: $0, imageSize: size) }
+        let lens = distortion.flatMap {
+            // Beyond ±1: that distortion with a perspective.
+            LensWarp(
+                profile: [], manual: abs($0) > 1 ? 0.5 : $0,
+                perspective: abs($0) > 1
+                    ? LensPerspective(vertical: $0 / 2, horizontal: 0.5, aspect: 0.4)
+                    : LensPerspective(), imageSize: size)
+        }
         #expect((lens == nil) == (distortion == nil))
         let out = try CropPass.render(
             try smoothTexture(size, context), crop: crop, lens: lens, context: context)
@@ -84,12 +91,19 @@ struct CropPassTests {
     }
 
     @Test("The canvas shows what the file will hold",
-        arguments: [(0, 0.0), (1, 0), (3, 6.5)], [nil, -1, 1] as [Double?])
+        arguments: [(0, 0.0), (1, 0), (3, 6.5)], [nil, -1, 1, -2] as [Double?])
     func canvasMatchesFile(placed: (turns: Int, angle: Double), distortion: Double?) throws {
         let context = try #require(SpikeS3Support.context)
         let size = CGSize(width: 240, height: 160)
         let crop = crop(turns: placed.turns, angle: placed.angle)
-        let lens = distortion.flatMap { LensWarp(profile: [], manual: $0, imageSize: size) }
+        let lens = distortion.flatMap {
+            // Beyond ±1: that distortion with a perspective.
+            LensWarp(
+                profile: [], manual: abs($0) > 1 ? 0.5 : $0,
+                perspective: abs($0) > 1
+                    ? LensPerspective(vertical: $0 / 2, horizontal: 0.5, aspect: 0.4)
+                    : LensPerspective(), imageSize: size)
+        }
         let source = try smoothTexture(size, context)
         let file = try CropPass.render(source, crop: crop, lens: lens, context: context)
         let frame = CropFrame.cropped(crop, imageSize: size, lens: lens)

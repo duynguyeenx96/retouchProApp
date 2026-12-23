@@ -52,9 +52,12 @@ public struct LensSettings: Hashable, Sendable {
         public static let midpoint = "vignetteMidpoint"
         public static let defringePurple = "defringePurple"
         public static let defringeGreen = "defringeGreen"
-        public static let sliders = [
-            distortion, vignette, midpoint, defringePurple, defringeGreen,
-        ]
+        public static let vertical = "perspectiveVertical"
+        public static let horizontal = "perspectiveHorizontal"
+        public static let aspect = "perspectiveAspect"
+        public static let perspective = [vertical, horizontal, aspect]
+        public static let sliders =
+            [distortion, vignette, midpoint, defringePurple, defringeGreen] + perspective
     }
 
     public var usesProfile: Bool
@@ -63,6 +66,8 @@ public struct LensSettings: Hashable, Sendable {
     public var midpoint: Double
     public var defringePurple: Double
     public var defringeGreen: Double
+    /// For the photo as stored.
+    public var perspective: LensPerspective
 
     public init(_ state: EditState) {
         let section = state[section: EditState.SectionKey.lens]
@@ -75,13 +80,17 @@ public struct LensSettings: Hashable, Sendable {
         midpoint = value(Key.midpoint)
         defringePurple = value(Key.defringePurple)
         defringeGreen = value(Key.defringeGreen)
+        perspective = LensPerspective(
+            vertical: value(Key.vertical) / 100, horizontal: value(Key.horizontal) / 100,
+            aspect: value(Key.aspect) / 100
+        ).onPhoto(turned: state.crop.quarterTurns)
     }
 
     /// How the photo is bent straight, or `nil` when it stays as it is.
     public func warp(profile: LensProfile?, imageSize: CGSize) -> LensWarp? {
         LensWarp(
             profile: usesProfile ? profile?.distortion ?? [] : [], manual: distortion / 100,
-            imageSize: imageSize)
+            perspective: perspective, imageSize: imageSize)
     }
 }
 
@@ -91,8 +100,9 @@ extension EditState.SectionKey {
     public static let lens = "lens"
 }
 
-/// Straightens what a lens bends: a radial stretch around the middle of the
-/// photo. The result has the photo's own size and no empty edges.
+/// Straightens what a lens bends, a radial stretch around the middle of the
+/// photo, and on top of that the perspective. The result has the photo's own size
+/// and no empty edges.
 public struct LensWarp: Hashable, Sendable {
     /// Entries of ``table``. Must match `kRPLensSteps` in PreviewShaders.metal.
     public static let steps = 65
@@ -102,10 +112,28 @@ public struct LensWarp: Hashable, Sendable {
     /// By distance from the middle, 0 to the corner: how many times further out
     /// the point lies on the photo.
     public let table: [Double]
+    /// A point of the picture → the picture ``table`` is about, both from the
+    /// middle in half diagonals. `nil`: the same point.
+    public let perspective: [Double]?
+    private let back: [Double]?
 
-    public init?(profile: [Double], manual: Double, imageSize: CGSize) {
+    /// ``table``, then nine numbers of ``perspective``: what the shaders read.
+    public var values: [Double] { table + (perspective ?? [1, 0, 0, 0, 1, 0, 0, 0, 1]) }
+
+    public init?(
+        profile: [Double], manual: Double, perspective: LensPerspective = LensPerspective(),
+        imageSize: CGSize
+    ) {
         let diagonal = hypot(imageSize.width, imageSize.height)
-        guard diagonal > 0, manual != 0 || profile.contains(where: { $0 != 1 }) else { return nil }
+        let bends = manual != 0 || profile.contains { $0 != 1 }
+        guard diagonal > 0, bends || !perspective.isIdentity else { return nil }
+        self.perspective =
+            perspective.isIdentity ? nil : perspective.matrix(imageSize: imageSize)
+        back = self.perspective.map(LensPerspective.inverse)
+        guard bends else {
+            table = Array(repeating: 1, count: Self.steps)
+            return
+        }
         /// Where a point of the straight picture lies on the photo.
         func source(_ radius: Double) -> Double {
             let bent = radius * (1 - Self.manualStrength * manual * radius * radius)
@@ -135,11 +163,11 @@ public struct LensWarp: Hashable, Sendable {
 
     /// A point of the straight picture → the photo as stored.
     public func toPhoto(_ point: CGPoint, imageSize: CGSize) -> CGPoint {
-        scaled(point, imageSize: imageSize) { factor(at: $0) }
+        scaled(turned(point, perspective, imageSize), imageSize: imageSize) { factor(at: $0) }
     }
 
     public func fromPhoto(_ point: CGPoint, imageSize: CGSize) -> CGPoint {
-        scaled(point, imageSize: imageSize) { photo in
+        let straight = scaled(point, imageSize: imageSize) { photo in
             var straight = photo / factor(at: photo)
             for _ in 0..<12 {
                 let next = photo / factor(at: straight)
@@ -148,6 +176,15 @@ public struct LensWarp: Hashable, Sendable {
             }
             return 1 / factor(at: straight)
         }
+        return turned(straight, back, imageSize)
+    }
+
+    private func turned(_ point: CGPoint, _ matrix: [Double]?, _ imageSize: CGSize) -> CGPoint {
+        guard let matrix else { return point }
+        let half = hypot(imageSize.width, imageSize.height) / 2
+        let (x, y) = (imageSize.width / 2, imageSize.height / 2)
+        let p = LensPerspective.apply(matrix, (point.x - x) / half, (point.y - y) / half)
+        return CGPoint(x: x + p.x * half, y: y + p.y * half)
     }
 
     private func scaled(

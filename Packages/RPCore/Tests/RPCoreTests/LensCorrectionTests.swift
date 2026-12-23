@@ -89,6 +89,87 @@ struct LensCorrectionTests {
         }
     }
 
+    // MARK: - Perspective (docs/ADR-0047)
+
+    private static let perspectives = [
+        LensPerspective(vertical: -1), LensPerspective(vertical: 1), LensPerspective(horizontal: 0.6),
+        LensPerspective(aspect: 1), LensPerspective(aspect: -1),
+        LensPerspective(vertical: -1, horizontal: 1, aspect: 1),
+        LensPerspective(vertical: 0.4, horizontal: -1, aspect: -0.5),
+    ]
+
+    @Test("Perspective: no empty edge, none wasted, the middle stays, and back again",
+        arguments: sizes, perspectives)
+    func perspective(size: CGSize, perspective: LensPerspective) throws {
+        for (profile, manual) in [([], 0.0), (Self.pincushion, 0.7), ([], -1)] {
+            let warp = try #require(
+                LensWarp(profile: profile, manual: manual, perspective: perspective, imageSize: size))
+            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+            #expect(near(warp.toPhoto(middle, imageSize: size), middle))
+            var gap = Double.infinity
+            for step in 0...200 {
+                let t = Double(step) / 200
+                for edge in [
+                    CGPoint(x: size.width * t, y: 0), CGPoint(x: size.width * t, y: size.height),
+                    CGPoint(x: 0, y: size.height * t), CGPoint(x: size.width, y: size.height * t),
+                ] {
+                    let p = warp.toPhoto(edge, imageSize: size)
+                    let inside = min(p.x, p.y, size.width - p.x, size.height - p.y)
+                    #expect(inside > -0.5, "\(edge) \(p)")
+                    gap = min(gap, inside)
+                    #expect(near(warp.fromPhoto(p, imageSize: size), edge))
+                }
+            }
+            if manual == 0 { #expect(gap < 1, "\(gap) px wasted") }
+        }
+    }
+
+    @Test("Minus on Dọc opens the top out, plus on Ngang the right, plus on Tỉ lệ makes taller")
+    func perspectiveDirections() throws {
+        let size = Self.sizes[0]
+        func width(_ p: LensPerspective, atY y: Double) -> Double {
+            let warp = LensWarp(profile: [], manual: 0, perspective: p, imageSize: size)!
+            return warp.toPhoto(CGPoint(x: 6000, y: y), imageSize: size).x
+                - warp.toPhoto(CGPoint(x: 0, y: y), imageSize: size).x
+        }
+        // Less of the photo over the same width: larger.
+        #expect(width(LensPerspective(vertical: -1), atY: 0) < 0.8 * width(LensPerspective(vertical: -1), atY: 4000))
+        #expect(width(LensPerspective(vertical: 1), atY: 0) > 1.2 * width(LensPerspective(vertical: 1), atY: 4000))
+        func height(atX x: Double) -> Double {
+            let warp = LensWarp(
+                profile: [], manual: 0, perspective: LensPerspective(horizontal: 1), imageSize: size)!
+            return warp.toPhoto(CGPoint(x: x, y: 4000), imageSize: size).y
+                - warp.toPhoto(CGPoint(x: x, y: 0), imageSize: size).y
+        }
+        #expect(height(atX: 6000) < 0.8 * height(atX: 0))
+        // + narrower: the whole width of the photo, but not the whole height.
+        #expect(abs(width(LensPerspective(aspect: 1), atY: 0) - 6000) < 1)
+    }
+
+    @Test("A turned photo is corrected the way it stands on screen", arguments: 0..<4)
+    func perspectiveOnTurnedPhoto(turns: Int) throws {
+        var state = EditState()
+        state.crop.quarterTurns = turns
+        state.setSlider(LensSettings.Key.vertical, in: EditState.SectionKey.lens, to: -80)
+        state.setSlider(LensSettings.Key.horizontal, in: EditState.SectionKey.lens, to: 30)
+        state.setSlider(LensSettings.Key.aspect, in: EditState.SectionKey.lens, to: 50)
+        let shown = CGSize(width: 6000, height: 4000)
+        let stored = turns % 2 == 0 ? shown : CGSize(width: 4000, height: 6000)
+        let frame = CropFrame.cropped(
+            state.crop, imageSize: stored,
+            lens: LensSettings(state).warp(profile: nil, imageSize: stored))
+        let wanted = LensWarp(
+            profile: [], manual: 0,
+            perspective: LensPerspective(vertical: -0.8, horizontal: 0.3, aspect: 0.5),
+            imageSize: shown)!
+        for point in [CGPoint(x: 100, y: 200), CGPoint(x: 5900, y: 300), CGPoint(x: 2000, y: 3900)] {
+            let photo = frame.imagePoint(point)
+            let onScreen = photo.applying(frame.toImage.inverted())
+            #expect(near(onScreen, wanted.toPhoto(point, imageSize: shown), 0.5))
+        }
+        #expect(LensSettings(state.withoutCrop).perspective.isIdentity)
+    }
+
     @Test("The box around a face holds all of it")
     func box() throws {
         let size = Self.sizes[0]

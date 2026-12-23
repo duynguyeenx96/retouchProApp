@@ -54,9 +54,9 @@ enum CropPass {
 }
 
 extension MTLComputeCommandEncoder {
-    /// `RPCore.LensWarp.table`, or ones: the shader's argument must be bound.
+    /// `RPCore.LensWarp.values`, or ones: the shader's argument must be bound.
     func setLensTable(_ lens: LensWarp?, index: Int) {
-        let table = lens?.table.map(Float.init) ?? Array(repeating: 1, count: LensWarp.steps)
+        let table = lens?.values.map(Float.init) ?? Array(repeating: 1, count: LensWarp.steps + 9)
         setBytes(table, length: table.count * MemoryLayout<Float>.stride, index: index)
     }
 }

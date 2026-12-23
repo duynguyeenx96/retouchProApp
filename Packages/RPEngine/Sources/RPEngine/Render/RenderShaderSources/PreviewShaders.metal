@@ -39,12 +39,18 @@ static inline float rp_lens_factor(constant float *table, float radius)
 }
 
 /// A point of the straight picture to the photo as the lens drew it, in pixels
-/// (docs/ADR-0043).
+/// (docs/ADR-0043). The nine numbers after the table are the perspective
+/// (docs/ADR-0047).
 static inline float2 rp_lens_bend(constant float *table, float2 point, float2 size)
 {
     float2 middle = size * 0.5f;
-    float2 out = point - middle;
-    return middle + out * rp_lens_factor(table, length(out) / length(middle));
+    float reach = length(middle);
+    constant float *turn = table + kRPLensSteps;
+    float3 at = float3((point - middle) / reach, 1.0f);
+    float2 out = float2(
+        turn[0] * at.x + turn[1] * at.y + turn[2], turn[3] * at.x + turn[4] * at.y + turn[5]);
+    out *= reach / (turn[6] * at.x + turn[7] * at.y + turn[8]);
+    return middle + out * rp_lens_factor(table, length(out) / reach);
 }
 
 struct RPPreviewPresentParams {

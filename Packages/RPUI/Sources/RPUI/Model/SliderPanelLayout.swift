@@ -935,6 +935,13 @@ public enum SliderPanelLayout {
                     LensSettings.Key.defringeGreen: (
                         "Viền xanh lá", "bớt viền xanh lá ở mép sáng tối"
                     ),
+                    LensSettings.Key.vertical: (
+                        "Dọc", "− mở phần trên (toà nhà chụp ngước lên) · + mở phần dưới"
+                    ),
+                    LensSettings.Key.horizontal: (
+                        "Ngang", "− mở bên trái · + mở bên phải"
+                    ),
+                    LensSettings.Key.aspect: ("Tỉ lệ", "− rộng ngang ra · + cao và hẹp lại"),
                 ]),
             toggles: [
                 PanelToggleDescriptor(

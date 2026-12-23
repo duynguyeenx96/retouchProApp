@@ -111,7 +111,9 @@ extension EditState {
     public var withoutCrop: EditState {
         var state = self
         state.perImage[Self.cropKey] = nil
-        state.setSlider(LensSettings.Key.distortion, in: SectionKey.lens, to: 0)
+        for key in [LensSettings.Key.distortion] + LensSettings.Key.perspective {
+            state.setSlider(key, in: SectionKey.lens, to: 0)
+        }
         return state
     }
 }

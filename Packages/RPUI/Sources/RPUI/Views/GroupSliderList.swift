@@ -111,7 +111,14 @@ struct GroupSliderList: View {
                             unit: style.unit)
                     }
                 } else {
-                    ForEach(section.parameters) { row($0) }
+                    ForEach(section.parameters) { parameter in
+                        if parameter.key == LensSettings.Key.perspective.first {
+                            RPSectionLabel(title: "Phối cảnh")
+                                .padding(.top, 14)
+                                .padding(.bottom, 4)
+                        }
+                        row(parameter)
+                    }
                 }
             }
         }
