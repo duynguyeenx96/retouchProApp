@@ -47,6 +47,10 @@ extension EditorModel {
         for url in urls {
             let name = url.deletingPathExtension().lastPathComponent
                 .trimmingCharacters(in: .whitespaces)
+            // A file picked on its own carries its own grant; one out of a picked
+            // folder is covered by the folder's.
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do {
                 if url.pathExtension.lowercased() == "cube" {
                     let table = try ColorTable(cube: Data(contentsOf: url))
