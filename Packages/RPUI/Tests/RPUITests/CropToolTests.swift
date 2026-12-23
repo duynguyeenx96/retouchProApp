@@ -157,8 +157,12 @@ struct CropToolTests {
             #expect(CGImageDestinationFinalize(file))
         }
 
-        /// Draws a view without putting a window on the screen.
-        private func draw(_ view: some View, size: CGSize) async throws -> Drawing {
+        /// Draws a view without putting a window on the screen. With `isReady` it
+        /// keeps drawing until that holds: how long the canvas takes to load its
+        /// photo depends on what else the machine is doing.
+        private func draw(
+            _ view: some View, size: CGSize, isReady: ((Drawing) -> Bool)? = nil
+        ) async throws -> Drawing {
             let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
             host.frame = CGRect(origin: .zero, size: size)
             let window = NSWindow(
@@ -168,8 +172,22 @@ struct CropToolTests {
                 host.layoutSubtreeIfNeeded()
                 try await Task.sleep(for: .milliseconds(25))
             }
-            let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: bitmap)
+            func snapshot() throws -> NSBitmapImageRep {
+                let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                return bitmap
+            }
+            var bitmap = try snapshot()
+            if let isReady {
+                let deadline = ContinuousClock.now + .seconds(20)
+                while try !isReady(Drawing(#require(bitmap.cgImage), size: size)),
+                    ContinuousClock.now < deadline
+                {
+                    try await Task.sleep(for: .milliseconds(50))
+                    host.layoutSubtreeIfNeeded()
+                    bitmap = try snapshot()
+                }
+            }
             if let folder = ProcessInfo.processInfo.environment["RP_SNAPSHOT_DIR"] {
                 try bitmap.representation(using: .png, properties: [:])?.write(
                     to: URL(fileURLWithPath: folder).appendingPathComponent(
@@ -223,7 +241,9 @@ struct CropToolTests {
             model.setCrop(crop)
             let size = CGSize(width: 400, height: 300)
             let bitmap = try await draw(
-                CanvasView(model: model, cache: PreviewImageCache()), size: size)
+                CanvasView(model: model, cache: PreviewImageCache()), size: size,
+                // The photo's blue is 128 everywhere, the canvas is near black.
+                isReady: { abs($0.colour(size.width / 2, size.height / 2).blue - 0.5) < 0.05 })
 
             let layout = CropFrame.cropped(crop, imageSize: CGSize(width: 300, height: 200))
             let shown = CanvasViewport().imageFrame(imageSize: layout.size, viewSize: size)

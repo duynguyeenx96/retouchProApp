@@ -12,6 +12,12 @@ extension EditorModel {
 
     public var autoBlemishes: AutoBlemishes? { AutoBlemishes.read(activeEditState) }
 
+    /// Photos searched side by side. Each one decodes a RAW at full size, about
+    /// 1 GB while it lasts, and that decoding is where the time goes
+    /// (docs/ADR-0034).
+    private static let blemishSearchWidth =
+        ProcessInfo.processInfo.physicalMemory >= 16 << 30 ? 3 : 2
+
     /// Stops a search. Nothing has been written yet.
     public func stopBlemishSearch() { blemishProgress?.isStopping = true }
 
@@ -31,20 +37,26 @@ extension EditorModel {
         var found: [ShotID: [DetectedBlemish]] = [:]
         var clean = 0
         var unread: [String] = []
-        for id in targets {
-            guard blemishProgress?.isStopping != true else {
-                blemishMessage = "Đã dừng, chưa ảnh nào bị thay đổi."
-                return
+        await withTaskGroup(of: (ShotID, [DetectedBlemish]?).self) { group in
+            var waiting = targets.compactMap { project.shot(id: $0) }.makeIterator()
+            for _ in 0..<Self.blemishSearchWidth {
+                guard let shot = waiting.next() else { break }
+                group.addTask { (shot.id, await self.searchBlemishes(on: shot)) }
             }
-            if let shot = project.shot(id: id) {
-                if let blemishes = await searchBlemishes(on: shot) {
-                    found[id] = blemishes
-                    if blemishes.isEmpty { clean += 1 }
-                } else {
-                    unread.append(shot.originalFileName)
-                }
+            for await (id, blemishes) in group {
+                found[id] = blemishes
+                if blemishes?.isEmpty == true { clean += 1 }
+                blemishProgress?.done += 1
+                guard blemishProgress?.isStopping != true, let shot = waiting.next() else { continue }
+                group.addTask { (shot.id, await self.searchBlemishes(on: shot)) }
             }
-            blemishProgress?.done += 1
+        }
+        guard blemishProgress?.isStopping != true else {
+            blemishMessage = "Đã dừng, chưa ảnh nào bị thay đổi."
+            return
+        }
+        for id in targets where found[id] == nil {
+            if let shot = project.shot(id: id) { unread.append(shot.originalFileName) }
         }
 
         let answers = found

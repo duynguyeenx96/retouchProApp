@@ -113,6 +113,23 @@ struct AutoBlemishTests {
         #expect(try temp.store.loadEditState(for: id).isDefault)
     }
 
+    @Test("Dừng leaves every photo as it was")
+    func stop() async throws {
+        let temp = try project()
+        defer { temp.cleanUp() }
+        guard let model = try await open(temp, faces: [Self.face()]) else { return }
+        await model.selectAllShots()
+        let search = Task { await model.findBlemishes() }
+        while model.blemishProgress == nil { await Task.yield() }
+        model.stopBlemishSearch()
+        await search.value
+        #expect(model.blemishMessage?.hasPrefix("Đã dừng") == true)
+        #expect(model.blemishProgress == nil && !model.isPastingSettings)
+        for shot in temp.project.shots {
+            #expect(try temp.store.loadEditState(for: shot.id).isDefault)
+        }
+    }
+
     @Test("Says so when no photo has a face, and changes nothing")
     func noFace() async throws {
         let temp = try project()

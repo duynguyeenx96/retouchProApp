@@ -226,7 +226,7 @@ public enum RailPresentation: Hashable, Sendable {
 /// place, "Mịn da"/"Kiềm dầu" sharing a glyph *and* a panel. Rather than patch a
 /// fourth pair, the structure is now **body part → sub-feature**:
 ///
-/// * **Mặt** → Hình dáng mặt · Mắt · Răng · Đầu · Tạo khối · Căng mọng · Mụn
+/// * **Mặt** → Hình dáng mặt · Mắt · Răng · Đầu · Tạo khối · Căng mọng
 /// * **Da** → Mịn da · Kiềm dầu · Sửa da
 /// * **Cơ thể** → Thu gọn · Săn chắc
 /// * everything else stays a top-level leaf, in the relative order it already
@@ -333,12 +333,9 @@ public enum RailLayout {
         // 2026-09-18), so it sits here rather than under "Cơ thể". The label is
         // still the canvas's literal (cross-cutting rule 6); it is locked.
         RailItemDescriptor(id: "plump", label: "Căng mọng", systemImage: "drop"),
-        RailItemDescriptor(
-            id: "acne", label: "Mụn", systemImage: "circle.dotted",
-            sectionKey: SliderPanelLayout.PanelKey.acne),
     ]
 
-    /// The three sub-features of the skin — **not** filed under "Mặt", because
+    /// The four sub-features of the skin — **not** filed under "Mặt", because
     /// skin is a whole-body concept (user's correction, 2026-09-18). Today's
     /// engine only applies the two working panels through a face mask, and the
     /// third child is precisely the switch that lifts that limit.
@@ -349,6 +346,11 @@ public enum RailLayout {
         RailItemDescriptor(
             id: "smooth", label: "Mịn da", systemImage: "sparkles",
             sectionKey: SliderPanelLayout.PanelKey.smooth),
+        // Moved here from the end of "Mặt" on 2026-12-23 (user's call): there it
+        // was the seventh child, out of sight until the strip was scrolled.
+        RailItemDescriptor(
+            id: "acne", label: "Mụn", systemImage: "circle.dotted",
+            sectionKey: SliderPanelLayout.PanelKey.acne),
         // The eighth: "Khử bóng dầu", alone, under its own icon.
         RailItemDescriptor(
             id: "shine", label: "Kiềm dầu", systemImage: "humidity",

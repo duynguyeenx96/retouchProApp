@@ -1093,10 +1093,10 @@ Thiết kế (3 bước, cùng dùng 1 kernel heal; làm tuần tự, mỗi bư�
   "Sau"), undo/redo, click pane "Trước" để gỡ, mở lại project giữ nguyên vết. Còn nghi: (1) có Mặt/Đầu warp thì
   click ở "Sau" lệch vài px (vết là toạ độ trước warp); (2) preview và export có thể chọn patch khác nhau cho
   cùng vết; (3) chưa có ảnh mụn thật nên chất lượng heal trên mụn thật chưa đo; (4) tool chỉ có trên Mac.
-- **Trạng thái 2026-12-23 — M3 xong trên Mac** (docs/ADR-0034): panel "Mụn" có nút "Tìm mụn" (chạy trên các ảnh đang
+- **Trạng thái 2026-12-23 — M3 xong trên Mac** (docs/ADR-0034): panel "Mụn" (rail Da) có nút "Tìm mụn" (chạy trên các ảnh đang
   chọn), thanh "Mụn" 0–100 và công tắc "Xoá cả nốt ruồi". Đo trên 11 ảnh RAW của user ở mức mặc định: 41 nốt, 2 nốt
   sai, thấy 33/36 nốt đã dán nhãn. Không dùng cờ `blemishAuto` vì chưa bấm nút thì không có gì chạy. Còn thiếu: ảnh
-  mụn nặng (mụn mọc thành cụm chưa được đo), chưa đo trên iPhone, mỗi ảnh RAW 33 MP mất 3–6 giây vì phải giải mã hai lần.
+  mụn nặng (mụn mọc thành cụm chưa được đo), chưa đo trên iPhone, 11 ảnh RAW tìm hết 19,8 giây (chạy 3 ảnh một lúc).
   Đã click thật trên bản Mac ngày 2026-12-23.
 - **Cần user (đã có 11 ảnh, đa số da sạch)**: 5–10 ảnh chân dung **có mụn thật** vào `Research/data/acne/` để chỉnh ngưỡng detector M3 (đánh nhãn
   tay vài ảnh, đo precision/recall, "measure before ship"). M1/M2 không cần — thử được trên ảnh a6300 sẵn có.

@@ -60,9 +60,9 @@ struct RailLayoutTests {
     /// than a top-level odd one out.
     private static let expectedChildren: [String: [String]] = [
         "Mặt": [
-            "Hình dáng mặt", "Mắt", "Răng", "Đầu", "Tạo khối", "Căng mọng", "Mụn",
+            "Hình dáng mặt", "Mắt", "Răng", "Đầu", "Tạo khối", "Căng mọng",
         ],
-        "Da": ["Mịn da", "Kiềm dầu", "Sửa da"],
+        "Da": ["Mịn da", "Mụn", "Kiềm dầu", "Sửa da"],
         "Cơ thể": ["Thu gọn", "Săn chắc"],
     ]
 
@@ -159,7 +159,7 @@ struct RailLayoutTests {
         #expect(face?.children?.contains { $0.id == "smooth" } == false)
         #expect(skin?.opensPanel(SliderPanelLayout.PanelKey.smooth) == true)
         #expect(skin?.opensPanel(SliderPanelLayout.PanelKey.shine) == true)
-        #expect(skin?.children?.map(\.id) == ["smooth", "shine", "skinFix"])
+        #expect(skin?.children?.map(\.id) == ["smooth", "acne", "shine", "skinFix"])
         #expect(!RailLayout.items.contains { $0.id == "skinFix" })
     }
 
