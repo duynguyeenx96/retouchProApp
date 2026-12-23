@@ -163,6 +163,9 @@ public final class EditorChrome {
     public var flagFilter: ShotFlag?
     public var isShowingExport = false
     public var export = ExportOptions()
+    /// The export folder picked before that is not there now, for the line the
+    /// dialog shows under its folder row (`ExportFolderMemory`).
+    var missingExportFolderName: String?
     /// Tab, as in Lightroom: the panels on both sides away, the photo on the
     /// whole window (docs/ADR-0041).
     var hidesSidePanels = false
@@ -433,8 +436,9 @@ public struct ExportOptions: Hashable, Sendable {
     public var scope: ExportScope = .selection
     /// A photo exported before and changed since: keep both files or overwrite.
     public var repeatPolicy: ExportRepeatPolicy = .keepBoth
-    /// The macOS dialog's destination folder row. `nil` until the user picks
-    /// one, in which case the export lands in
+    /// The macOS dialog's destination folder row, brought back on the next
+    /// launch (`ExportFolderMemory`). `nil` until the user picks one, in which
+    /// case the export lands in
     /// ``ExportDestination/defaultDirectory(fileManager:)``.
     public var destinationFolder: URL?
 

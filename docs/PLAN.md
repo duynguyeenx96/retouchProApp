@@ -1491,6 +1491,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-23) — Nhớ thư mục xuất**
+
+- Thư mục chọn trong hộp thoại Xuất được giữ lại cho lần mở app sau, kể cả khi thư mục đã đổi tên hay chuyển chỗ.
+- Ổ rời chưa cắm hoặc thư mục đã xoá: hộp thoại nói rõ là không thấy và xuất vào thư mục riêng của app. Cắm ổ lại rồi mở
+  hộp thoại là thư mục cũ quay về.
+- Chưa bấm thử trên app thật.
+
 **Cập nhật (2026-12-23) — Giữ để xem ảnh gốc**
 
 - Thanh công cụ có nút "Xem gốc": giữ thì hiện ảnh gốc, thả thì về ảnh đang sửa. Phím `\` cũng giữ và thả như vậy

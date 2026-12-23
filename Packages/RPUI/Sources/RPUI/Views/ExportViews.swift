@@ -377,6 +377,15 @@ struct MacExportDialog: View {
                 }
                 .padding(.vertical, 12)
 
+                if let name = chrome.missingExportFolderName {
+                    Text("Không thấy thư mục “\(name)” đã chọn lần trước, nên ảnh sẽ vào thư mục riêng của app.")
+                        .font(RPTheme.text(11.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.bottom, 12)
+                }
+
                 if let progress {
                     VStack(spacing: 8) {
                         HStack {
@@ -468,6 +477,9 @@ struct MacExportDialog: View {
             RoundedRectangle(cornerRadius: 14).strokeBorder(RPTheme.hairlineDialog, lineWidth: 1)
         }
         .shadow(color: .black.opacity(0.6), radius: 40, y: 30)
+        #if os(macOS)
+            .onAppear { chrome.recallExportFolder() }
+        #endif
     }
 
     private var canExport: Bool {
@@ -581,7 +593,8 @@ struct MacExportDialog: View {
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
             panel.prompt = "Chọn"
-            if panel.runModal() == .OK { chrome.export.destinationFolder = panel.url }
+            panel.directoryURL = chrome.export.destinationFolder
+            if panel.runModal() == .OK, let folder = panel.url { chrome.pickExportFolder(folder) }
         #endif
     }
 }
