@@ -103,7 +103,7 @@ extension EditorModel {
 
         let state: EditState
         if reference.id == activeShot?.id {
-            state = activeEditState
+            state = activeEditState.visible
         } else {
             let store = self.store
             let id = reference.id
@@ -112,7 +112,7 @@ extension EditorModel {
                 lightMessage = "Không đọc được chỉnh sửa của ảnh mẫu \(reference.originalFileName)."
                 return
             }
-            state = saved
+            state = saved.visible
         }
         let anchor = colorAnchor
         isPastingSettings = true

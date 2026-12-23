@@ -241,9 +241,10 @@ extension EditorModel {
         let preset = clipboard.preset
         let rawSource = keepingCorrection ? nil : clipboard.correctsInRAW
         return await changeEdits(
-            of: targets, label: "Dán thiết lập", rawSource: rawSource
+            of: targets, label: "Dán thiết lập", rawSource: rawSource, showsHidden: false
         ) { _, state in
             let pasted = state.applying(preset, mode: .replace)
+                .keepingPhotoOnlyHiddenGroups(of: state)
             return keepingCorrection ? pasted.withCorrection(of: state) : pasted
         }
     }

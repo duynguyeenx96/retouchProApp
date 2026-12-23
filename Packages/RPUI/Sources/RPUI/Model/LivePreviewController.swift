@@ -288,6 +288,7 @@ public final class LivePreviewController {
         rawURL: URL? = nil, raw: RAWDeveloper? = nil
     ) async {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
+        let editState = editState.visible
         self.editState = editState.withoutCrop
         vignetteCrop = Self.vignetteCrop(of: editState)
         guard openContentHash != contentHash || sourceSize != image.pixelSize else {
@@ -363,7 +364,7 @@ public final class LivePreviewController {
     public func rawDeveloper(
         for url: URL, image: PreviewImage, editState: EditState
     ) async -> RAWDeveloper? {
-        guard RAWDevelopment(editState, url: url) != nil else { return nil }
+        guard RAWDevelopment(editState.visible, url: url) != nil else { return nil }
         return await RAWDeveloper.warmed(
             url: url, size: image.pixelSize, context: renderer.context)
     }
@@ -621,8 +622,12 @@ public final class LivePreviewController {
     /// The new document to render. Cheap — it only bumps ``version``; the graph
     /// runs on the next draw.
     public func update(editState: EditState) {
+        let editState = editState.visible
         let vignetteCrop = Self.vignetteCrop(of: editState)
-        let editState = editState.withoutCrop
+        update(rendering: editState.withoutCrop, vignetteCrop: vignetteCrop)
+    }
+
+    private func update(rendering editState: EditState, vignetteCrop: PhotoCrop) {
         guard editState != self.editState || vignetteCrop != self.vignetteCrop else { return }
         self.editState = editState
         self.vignetteCrop = vignetteCrop
@@ -692,7 +697,7 @@ public final class LivePreviewController {
         }
         request.skinRegion = skinRegion?.coverage
         request.showsSkinArea = showsSkinArea
-        request.skinPaint = skinPaint?.coverage
+        request.skinPaint = editState.hides(EditState.skinPaint) ? nil : skinPaint?.coverage
         request.showsSkinPaint = showsSkinPaint
         return request
     }

@@ -229,7 +229,7 @@ final class ExportMaskResolver: @unchecked Sendable {
                 skin, width: width, height: height, context: context)
             resolved.applied.append("skinRegion")
         }
-        if RPEngineFeatureFlags.manualMask,
+        if RPEngineFeatureFlags.manualMask, !editState.hides(EditState.skinPaint),
             let paint = try SkinPaintCoverage.rasterize(
                 masks.brushStrokes, width: width, height: height, context: context)
         {

@@ -24,6 +24,32 @@ struct ExportMasksTests {
             values: [UInt8](repeating: fill, count: width * height), maskToImage: .identity)
     }
 
+    /// docs/ADR-0046.
+    @Test("A group that is switched off is not exported, nor are its strokes")
+    func switchedOffGroups() throws {
+        var state = EditState()
+        state.setSlider(ColorSliders.Key.exposure, in: EditState.SectionKey.color, to: 40)
+        state.hide("color", ["color"])
+        let job = ExportJob(
+            sourceURL: URL(fileURLWithPath: "/x/a.png"), editState: state,
+            destinationDirectory: URL(fileURLWithPath: "/x"))
+        #expect(job.editState.slider(ColorSliders.Key.exposure, in: "color") == 0)
+
+        let context = try #require(SpikeS3Support.context)
+        let flags = RPEngineTestFlags.enter { RPEngineFeatureFlags.manualMask = true }
+        defer { flags.leave { RPEngineFeatureFlags.manualMask = false } }
+        let stroke = BrushStroke(
+            radius: 10, hardness: 0.5, flow: 1, mode: .add,
+            points: [BrushPoint(location: CGPoint(x: 32, y: 32))]
+        ).normalized(imageSize: CGSize(width: 64, height: 64), target: .smooth)
+        let masks = ExportMasks(
+            referenceSize: CGSize(width: 64, height: 64), brushStrokes: [stroke])
+        let resolver = ExportMaskResolver(context: context)
+        #expect(try resolver.resolve(masks, editState: state, width: 64, height: 64).skinPaint != nil)
+        state.hide("smooth", [EditState.skinPaint])
+        #expect(try resolver.resolve(masks, editState: state, width: 64, height: 64).skinPaint == nil)
+    }
+
     @Test("Masks built on a 2048 px preview land on the 6000×4000 frame, per axis")
     func scalesPerAxisFromTheStatedReference() throws {
         // What ImageIO's thumbnailer actually returns for a 6000×4000 a6300 frame.

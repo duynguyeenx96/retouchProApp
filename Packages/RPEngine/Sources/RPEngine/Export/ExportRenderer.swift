@@ -63,7 +63,7 @@ public struct ExportJob: Sendable {
         replacing: URL? = nil
     ) {
         self.sourceURL = sourceURL
-        self.editState = editState
+        self.editState = editState.visible
         self.faces = faces
         self.faceReferenceSize = faceReferenceSize
         self.masks = masks

@@ -207,7 +207,7 @@ struct CanvasView: View {
     private var layout: CropFrame? {
         guard let original else { return nil }
         let size = original.pixelSize
-        let lens = LensSettings(model.activeEditState).warp(
+        let lens = LensSettings(model.activeEditState.visible).warp(
             profile: model.live?.lensProfile, imageSize: size)
         return isCropping
             ? .whole(model.crop, imageSize: size, lens: lens)
@@ -441,6 +441,7 @@ struct CanvasView: View {
             let settings = chrome.brushInHand
             if let target = chrome.skinPaint {
                 strokeTarget = target
+                model.showSkinPaint()
                 live.beginSkinPaint(at: point, painting: target, settings: settings)
             } else if let mode = chrome.skinBrush {
                 strokeTarget = .skin

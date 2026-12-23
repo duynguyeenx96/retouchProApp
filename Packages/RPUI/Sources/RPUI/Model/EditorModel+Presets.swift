@@ -299,7 +299,7 @@ extension EditorModel {
             }
             state[section: sectionName] = section
         }
-        return state
+        return state.showingGroups(changedSince: baseline)
     }
 
     /// Every slider parameter a section can hold — RPEngine's own key list for

@@ -82,6 +82,12 @@ extension EditState {
     /// their amounts are added, which is close to and not the same as rendering
     /// one after the other.
     public var flattenedForPreset: EditState {
+        // A preset is what is seen, so without the groups that are switched off.
+        guard hiddenGroups.isEmpty else {
+            var seen = visible
+            seen.sections[SectionKey.hidden] = nil
+            return seen.flattenedForPreset
+        }
         var result = self
         let own = self[section: SectionKey.color]
         let look = scaledLook

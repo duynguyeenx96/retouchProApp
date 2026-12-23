@@ -62,12 +62,13 @@ extension EditorModel {
     /// a copy has to look like it (docs/ADR-0033).
     func changeEdits(
         of targets: [ShotID], label: String, also: [ShotID: EditChange] = [:],
-        rawSource: Bool? = nil,
+        rawSource: Bool? = nil, showsHidden: Bool = true,
         _ edit: @escaping @Sendable (ShotID, EditState) -> EditState
     ) async -> BatchEditResult {
         let rawIDs = Set(targets.filter(isRAWDeveloped))
         let change: @Sendable (ShotID, EditState) -> EditState = { id, state in
-            let edited = edit(id, state)
+            var edited = edit(id, state)
+            if showsHidden { edited = edited.showingGroups(changedSince: state) }
             guard rawIDs.contains(id) else { return edited }
             var marked = edited.markingRAWCorrection(after: state, replacing: true)
             if let rawSource, marked.hasCorrection { marked.correctsInRAW = rawSource }

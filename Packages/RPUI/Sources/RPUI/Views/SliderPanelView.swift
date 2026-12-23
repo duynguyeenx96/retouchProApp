@@ -105,6 +105,7 @@ struct SliderPanelView: View {
                         thumbSize: RPTheme.Metrics.macSliderThumb,
                         showsCaption: section.key != EditState.SectionKey.color, chrome: chrome
                     )
+                    .opacity(model.isHidden(section) ? 0.5 : 1)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
                 }
@@ -126,6 +127,7 @@ struct SliderPanelView: View {
                     .foregroundStyle(RPTheme.textPrimary)
             }
             Spacer()
+            if !section.hiddenContents.isEmpty { GroupEyeButton(model: model, section: section) }
             Button {
                 // The panel, not its namespace: "Đặt lại" on Răng must not clear
                 // the three eye sliders it shares `eyesTeeth` with.
@@ -199,5 +201,38 @@ struct SliderPanelView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// Leaves the group's edits out of the picture until it is pressed again, or
+/// until one of its sliders is moved (docs/ADR-0046).
+struct GroupEyeButton: View {
+    @Bindable var model: EditorModel
+    let section: SliderSectionDescriptor
+
+    var body: some View {
+        let isHidden = model.isHidden(section)
+        let isEnabled = isHidden || model.hasEdits(in: section)
+        Button {
+            model.setHidden(!isHidden, section)
+        } label: {
+            Image(systemName: isHidden ? "eye.slash" : "eye")
+                .font(.system(size: 12))
+                .foregroundStyle(isHidden ? RPTheme.accent : RPTheme.textTertiary)
+                .frame(width: 28, height: 22)
+                .background(
+                    isHidden ? RPTheme.accentSoft : RPTheme.fillNeutralSoft,
+                    in: RoundedRectangle(cornerRadius: 6)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.5)
+        .help(
+            isHidden
+                ? "Bật lại nhóm \(section.title)"
+                : "Tắt tạm nhóm \(section.title) để so sánh, các thanh trượt vẫn giữ nguyên số")
+        .accessibilityLabel(isHidden ? "Bật lại nhóm \(section.title)" : "Tắt tạm nhóm \(section.title)")
     }
 }

@@ -271,6 +271,20 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
             : activeParameterCount(in: state) == 0
     }
 
+    /// What the eye in the header leaves out of the picture
+    /// (`RPCore/HiddenGroups.swift`). Empty: the panel has no eye.
+    public var hiddenContents: [String] {
+        if isTool || isLocked { return [] }
+        if isPerImage { return ["perImage.\(AutoBlemishes.key)"] }
+        switch key {
+        case EditState.SectionKey.color: return [key, EditState.SectionKey.look]
+        case EditState.SectionKey.lens: return [key]
+        default:
+            let own = (parameters.map(\.key) + toggles.map(\.key)).map { "\(storageKey).\($0)" }
+            return key == SliderPanelLayout.PanelKey.smooth ? own + [EditState.skinPaint] : own
+        }
+    }
+
     public init(
         key: String,
         storageKey: String? = nil,

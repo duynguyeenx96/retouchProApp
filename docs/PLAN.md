@@ -1491,6 +1491,11 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-23) — Con mắt: tắt tạm từng nhóm (ADR-0046)**
+
+- Nút con mắt ở đầu mỗi panel tắt tạm nhóm đó mà vẫn giữ số. Ảnh, thumbnail và file xuất đều theo. Kéo lại thanh của
+  nhóm thì nhóm tự bật.
+
 **Cập nhật (2026-12-23) — Bật "Đầu" và "Tạo khối" trên Mac (ADR-0045)**
 
 - "Đầu": nhận đủ đỉnh đầu và mũ nhờ một lượt nhận diện khung rộng riêng cho tóc. "Thu nhỏ đầu" không còn kéo theo vai,

@@ -59,6 +59,10 @@ weakest point of the band is 0.9 of the peak on 22 faces. The limit is 256 lobes
 
 A head slider renders in about 1.2 ms at 2048 px (M1 Pro).
 
+The second parsing run adds 6 to 15 ms to the one analysis per photo (8 photos with one
+face each, Release, M1 Pro: 23–39 ms without it, 31–54 ms with it). The jaw band was
+looked at on four of those photos at 50 and 100 and is one line.
+
 ## Left open
 
 * A shaved head has no hair to trace: the panel says so and the sliders do nothing.

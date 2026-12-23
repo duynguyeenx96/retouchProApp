@@ -95,6 +95,13 @@ struct PhoneEditorView: View {
                 Button("Ảnh trước") { Task { await model.selectPreviousShot() } }
                 Button("Ảnh sau") { Task { await model.selectNextShot() } }
                 Divider()
+                if !chrome.activeSection.hiddenContents.isEmpty {
+                    let isHidden = model.isHidden(chrome.activeSection)
+                    Button(
+                        "\(isHidden ? "Bật lại" : "Tắt tạm") nhóm \(chrome.activeSection.title)"
+                    ) { model.setHidden(!isHidden, chrome.activeSection) }
+                    .disabled(!isHidden && !model.hasEdits(in: chrome.activeSection))
+                }
                 Button("Đặt lại nhóm \(chrome.activeSection.title)") {
                     model.resetSection(chrome.activeSection)
                 }

@@ -90,6 +90,12 @@ struct SkinPaintWiringTests {
             let version = live.version
             live.setManualMaskStrokes([stored])
             #expect(live.version == version)
+            var off = EditState()
+            off.hide("smooth", [EditState.skinPaint])
+            live.update(editState: off)
+            #expect(live.renderRequest.skinPaint == nil)
+            live.update(editState: EditState())
+            #expect(live.renderRequest.skinPaint != nil)
             live.setManualMaskStrokes([])
             #expect(live.renderRequest.skinPaint == nil)
             live.setManualMaskStrokes([stored])

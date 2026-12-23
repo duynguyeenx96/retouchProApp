@@ -308,6 +308,7 @@ public final class EditorModel {
     /// mid-drag loses the drag, which is the same guarantee every editor gives.
     public func setSlider(_ name: String, in section: String, to value: Double) {
         activeEditState.setSlider(name, in: section, to: value)
+        activeEditState.showGroup(hiding: name, in: section)
         if section == EditState.SectionKey.color, EditState.correctionParameters.contains(name) {
             markRAWCorrection()
         }
@@ -339,6 +340,7 @@ public final class EditorModel {
         var section = activeEditState[section: EditState.SectionKey.color]
         section.setToneCurve(curve, channel)
         activeEditState[section: EditState.SectionKey.color] = section
+        activeEditState.showGroup(hiding: channel.rawValue, in: EditState.SectionKey.color)
         live?.update(editState: activeEditState)
     }
 
@@ -360,6 +362,7 @@ public final class EditorModel {
         var values = activeEditState[section: section]
         values[name] = isOn ? .bool(true) : nil
         activeEditState[section: section] = values
+        activeEditState.showGroup(hiding: name, in: section)
         live?.update(editState: activeEditState)
         Task { await commitEditState() }
     }
@@ -386,6 +389,7 @@ public final class EditorModel {
     /// touched from this panel.
     public func resetSection(_ section: SliderSectionDescriptor) {
         guard !section.isLocked else { return resetSection(section.storageKey) }
+        activeEditState.show(section.key)
         if section.isPerImage {
             Task { await clearAutoBlemishes() }
             return
@@ -510,11 +514,20 @@ public final class EditorModel {
     ) {
         guard activeShot != nil, !stroke.isEmpty else { return }
         activeStrokes.append(stroke.normalized(imageSize: maskSize, target: target))
+        if target.retouches { showSkinPaint() }
         history.record(.removeLastStroke)
         live?.setManualMaskStrokes(activeStrokes)
         // History first: the undo step lands before the change it undoes.
         persistHistory()
         persistStrokes()
+    }
+
+    /// Painting with a brush whose group is off switches the group on.
+    func showSkinPaint() {
+        guard activeEditState.hides(EditState.skinPaint) else { return }
+        activeEditState.showGroups { $0 == EditState.skinPaint }
+        live?.update(editState: activeEditState)
+        Task { await commitEditState() }
     }
 
     /// "Xoá mask": every stroke goes, **undoably** — the whole list is the one
@@ -632,8 +645,33 @@ public final class EditorModel {
     /// contract — memory and GPU now, disk on the caller's
     /// ``commitEditState()``.
     func replaceActiveEditState(_ state: EditState) {
-        activeEditState = state
+        activeEditState = state.showingGroups(changedSince: activeEditState)
         live?.update(editState: activeEditState)
+    }
+
+    // MARK: - The eye: one group on and off (docs/ADR-0046)
+
+    /// `true` when the open photo has something of this panel to switch off.
+    public func hasEdits(in section: SliderSectionDescriptor) -> Bool {
+        section.activeParameterCount(in: activeEditState) > 0
+            || (section.hiddenContents.contains(EditState.skinPaint)
+                && activeStrokes.contains { $0.target.retouches })
+            || (section.hiddenContents.contains(EditState.SectionKey.look) && activeEditState.hasLook)
+    }
+
+    public func isHidden(_ section: SliderSectionDescriptor) -> Bool {
+        activeEditState.isHidden(section.key)
+    }
+
+    /// Leaves a panel's edits out of the picture, or puts them back. One undo step.
+    public func setHidden(_ isHidden: Bool, _ section: SliderSectionDescriptor) {
+        if isHidden {
+            activeEditState.hide(section.key, section.hiddenContents)
+        } else {
+            activeEditState.show(section.key)
+        }
+        live?.update(editState: activeEditState)
+        Task { await commitEditState() }
     }
 
     // MARK: - "Đã chỉnh" index (library filter)
@@ -657,6 +695,7 @@ public final class EditorModel {
     }
 
     nonisolated static func colourOnly(_ state: EditState) -> EditState? {
+        let state = state.visible
         var colour = EditState()
         for name in [
             EditState.SectionKey.color, EditState.SectionKey.look, EditState.SectionKey.lens,
