@@ -6,11 +6,12 @@ import Foundation
 ///
 /// ## Two ranges, scoped per (section, parameter)
 ///
-/// * ``range`` — `0...100`, one direction. Every "Da", "Mặt" and "Mắt / Răng"
-///   slider, and two of the "Color" ones. Unchanged since Phase 1.
-/// * ``signedRange`` — `-100...100`, centred on 0. The "Color" group only
-///   (docs/ADR-0016): a photograph arriving already over-processed needs
-///   *less* exposure / contrast / saturation than it has, not only more.
+/// * ``range`` — `0...100`, one direction. Every "Da" and "Mắt / Răng" slider,
+///   and two of the "Color" ones.
+/// * ``signedRange`` — `-100...100`, centred on 0. "Color" (docs/ADR-0016): a
+///   photograph arriving already over-processed needs *less* exposure / contrast
+///   / saturation than it has, not only more. And the fifteen "Mặt" sliders
+///   (docs/ADR-0044): a thin face is filled out where a full one is slimmed.
 ///
 /// Widening the range does **not** touch the "absent == neutral" contract that
 /// makes an empty `EditState` a bit-exact passthrough: 0 is still the default and
@@ -19,13 +20,13 @@ import Foundation
 /// temperature centred at 50 — and that is still not allowed anywhere.
 ///
 /// The lookup is deliberately per **(section, parameter)** rather than global:
-/// widening ``range`` itself would silently let a "Mặt" reshape slider take
-/// −100, which has no meaning in `FaceReshape` (`SliderRangeScopeTests`).
+/// widening ``range`` itself would silently let skin smoothing take −100, which
+/// means nothing in `SkinRenderNode` (`SliderRangeScopeTests`).
 public enum Slider {
     /// The one-directional range: the project default, and what every group
-    /// except "Color" uses.
+    /// except "Color" and "Mặt" uses.
     public static let range: ClosedRange<Double> = 0...100
-    /// The bidirectional range, used by the "Color" group.
+    /// The bidirectional range.
     public static let signedRange: ClosedRange<Double> = -100...100
     public static let defaultValue: Double = 0
 
@@ -37,6 +38,19 @@ public enum Slider {
     /// (docs/ADR-0016).
     public static let bidirectionalSections: Set<String> = [
         EditState.SectionKey.color, EditState.SectionKey.look, EditState.SectionKey.lens,
+    ]
+
+    /// Bidirectional parameters of a section that is otherwise `0...100`. "Mặt"
+    /// is listed key by key because "Đầu" and "Tạo khối" write to the same
+    /// section and stay one-directional. The strings are RPEngine's
+    /// `FaceSliders.Key` values, pinned by `FaceReshapeTests`.
+    public static let bidirectionalParameters: [String: Set<String>] = [
+        EditState.SectionKey.face: [
+            "slim", "cheekbone", "jaw", "chin", "forehead", "temple",
+            "noseShrink", "noseBridge", "noseTip",
+            "eyeSize", "eyeSpacing", "eyeTilt",
+            "mouthSize", "mouthSmile", "lipFullness",
+        ]
     ]
 
     /// Parameters that stay `0...100` even inside a bidirectional section,
@@ -70,6 +84,7 @@ public enum Slider {
 
     /// The range one parameter of one section accepts.
     public static func range(for parameter: String, in section: String) -> ClosedRange<Double> {
+        if bidirectionalParameters[section]?.contains(parameter) == true { return signedRange }
         guard bidirectionalSections.contains(section) else { return range }
         guard !hueParameters.contains(parameter) else { return hueRange }
         guard oneDirectionalParameters[section]?.contains(parameter) != true else { return range }

@@ -338,10 +338,10 @@ struct SliderPanelLayoutTests {
     }
 
     /// docs/ADR-0016. The panel does not decide the range — it reads it from
-    /// `RPCore.Slider` — so this checks the reading, and that only the "Màu"
-    /// group got the wider one.
-    @Test("Only the Màu and Ống kính sliders span −100…100")
-    func onlyTheColorGroupIsBidirectional() throws {
+    /// `RPCore.Slider` — so this checks the reading, and which
+    /// groups got the wider one.
+    @Test("Only the Màu, Ống kính and Mặt sliders span −100…100")
+    func bidirectionalGroups() throws {
         var bidirectional = 0
         for section in SliderPanelLayout.sections {
             for parameter in section.parameters {
@@ -350,8 +350,10 @@ struct SliderPanelLayoutTests {
                 if parameter.isBidirectional {
                     bidirectional += 1
                     #expect(
-                        [EditState.SectionKey.color, EditState.SectionKey.lens]
-                            .contains(section.key), "\(parameter.key)")
+                        [
+                            EditState.SectionKey.color, EditState.SectionKey.lens,
+                            EditState.SectionKey.face,
+                        ].contains(section.key), "\(parameter.key)")
                     #expect(parameter.range == -100...100)
                 } else {
                     let isHue = GradeZone.allCases.map(\.hueKey).contains(parameter.key)
@@ -361,7 +363,7 @@ struct SliderPanelLayoutTests {
                 }
             }
         }
-        #expect(bidirectional == 48 + 3)
+        #expect(bidirectional == 48 + 3 + 15)
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
         let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)
@@ -414,6 +416,11 @@ struct SliderPanelLayoutTests {
             } else if parameter.range == 0...100 {
                 #expect(parameter.direction.contains("một chiều"), "\(parameter.key)")
             }
+        }
+        let face = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.face))
+        for parameter in face.parameters {
+            #expect(parameter.direction.hasPrefix("+ "), "\(parameter.key)")
+            #expect(parameter.direction.contains(" · − "), "\(parameter.key)")
         }
     }
 }

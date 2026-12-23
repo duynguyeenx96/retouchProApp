@@ -8,7 +8,7 @@ import RPCore
 ///
 /// docs/PLAN.md Phase 2: *Bóp mặt, Gò má, Hàm, Cằm, Trán, Thái dương,
 /// Mũi (thu nhỏ/sống/đầu), Mắt (to/khoảng cách/nghiêng), Miệng (to/cười),
-/// Môi đầy.* Fifteen sliders, 0–100, default 0, exact no-ops at 0.
+/// Môi đầy.* Fifteen sliders, −100…100, default 0, exact no-ops at 0.
 ///
 /// ## Structure
 /// One MLS solve and one mesh draw, both from spike S3's verified kernel:

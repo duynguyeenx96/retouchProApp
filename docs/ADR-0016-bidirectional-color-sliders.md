@@ -10,6 +10,7 @@ say "+1 EV (2.0×)", "R×1.22, B×0.78" or "WB ±60 round-trips" are stale and a
 marked in place. Everything this ADR actually decides — the per-(section,
 parameter) range lookup, `fabs()` skip tests, 0 as the bit-exact identity, the
 two one-directional exceptions — is unchanged.
+**Amended 2026-12-23 by docs/ADR-0044**: the "Mặt" sliders are −100…100 too.
 Scope: Phase 2 of `docs/PLAN.md` §3. Amends **ADR-0012**'s "one direction each"
 decision for the "Màu" group only, and the `Slider` range contract in
 `RPCore/EditState.swift` that made it a project-wide rule. The "Da" (ADR-0009),

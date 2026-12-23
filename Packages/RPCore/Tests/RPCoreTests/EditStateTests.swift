@@ -213,16 +213,16 @@ struct IdentifierTests {
     }
 }
 
-/// docs/ADR-0016 widened the **"Color" group only** to −100…100. These are the
-/// tests that say the widening is scoped: a "Da" / "Mặt" / "Mắt & Răng" slider
-/// still refuses a negative value, and the two "Color" sliders that stayed
-/// one-directional still refuse one too.
+/// docs/ADR-0016 widened "Color" to −100…100 and docs/ADR-0044 the fifteen "Mặt"
+/// sliders. These are the tests that say the widening is scoped: a "Da" or "Mắt &
+/// Răng" slider still refuses a negative value, and so do "Đầu" and "Tạo khối",
+/// which share the "Mặt" section, and two "Color" sliders.
 @Suite("Slider range scope")
 struct SliderRangeScopeTests {
-    /// The three face groups. Named here rather than derived, so widening a
+    /// Every other group. Named here rather than derived, so widening a
     /// range in RPCore cannot quietly widen them as well.
     static let oneDirectionalSections = [
-        EditState.SectionKey.skin, EditState.SectionKey.face, EditState.SectionKey.eyesTeeth,
+        EditState.SectionKey.skin, EditState.SectionKey.eyesTeeth,
         EditState.SectionKey.makeup, EditState.SectionKey.hair,
     ]
 
@@ -237,7 +237,7 @@ struct SliderRangeScopeTests {
     }
 
     @Test(
-        "Every group except Color still clamps to 0…100",
+        "Every group except Color and Mặt still clamps to 0…100",
         arguments: oneDirectionalSections)
     func otherGroupsStayOneDirectional(section: String) {
         for parameter in ["smooth", "chin", "eyeBrighten", "exposure", "anything"] {
@@ -252,6 +252,22 @@ struct SliderRangeScopeTests {
         #expect(state.slider("smooth", in: section) == 40)
         state.setSlider("smooth", in: section, to: 400)
         #expect(state.slider("smooth", in: section) == 100)
+    }
+
+    @Test("Mặt goes both ways; Đầu and Tạo khối, in the same section, do not")
+    func faceIsBidirectional() {
+        let face = EditState.SectionKey.face
+        #expect(Slider.range(for: "slim", in: face) == -100...100)
+        for parameter in ["headSize", "contourJaw", "anything"] {
+            #expect(Slider.range(for: parameter, in: face) == 0...100, "\(parameter)")
+        }
+        var state = EditState()
+        state.setSlider("slim", in: face, to: -40)
+        #expect(state.slider("slim", in: face) == -40)
+        state.setSlider("slim", in: face, to: -400)
+        #expect(state.slider("slim", in: face) == -100)
+        state.setSlider("slim", in: face, to: 0)
+        #expect(state.isDefault)
     }
 
     @Test("Color sliders take −100…100 and keep the key on the negative side")

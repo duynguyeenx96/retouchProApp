@@ -53,7 +53,7 @@ struct FaceReshapeTests {
 
     // MARK: - EditState contract
 
-    @Test("Every Mặt slider round-trips through EditState and clamps to 0…100")
+    @Test("Every Mặt slider round-trips through EditState and clamps to −100…100")
     func slidersRoundTripThroughEditState() {
         let sliders = Self.allSliders
         var state = EditState()
@@ -64,7 +64,9 @@ struct FaceReshapeTests {
         #expect(sliders.values.count == 15)
 
         #expect(FaceSliders(slim: 400).slim == 100)
-        #expect(FaceSliders(slim: -10).slim == 0)
+        #expect(FaceSliders(slim: -10).slim == -10)
+        #expect(FaceSliders(slim: -400).slim == -100)
+        #expect(Slider.bidirectionalParameters[EditState.SectionKey.face] == Set(FaceSliders.Key.all))
         #expect(FaceSliders(slim: .nan).slim == 0)
 
         // A zeroed slider leaves no key behind (EditSection.setSlider's contract),
@@ -95,6 +97,9 @@ struct FaceReshapeTests {
             state.setSlider(
                 FaceSliders.Key.all[offset], in: EditState.SectionKey.face, to: 1)
             #expect(!FaceSliders(state).isIdentity, "\(FaceSliders.Key.all[offset])")
+            state.setSlider(
+                FaceSliders.Key.all[offset], in: EditState.SectionKey.face, to: -1)
+            #expect(!Self.handles(FaceSliders(state)).isEmpty, "\(FaceSliders.Key.all[offset])")
         }
     }
 
@@ -365,6 +370,114 @@ struct FaceReshapeTests {
         #expect(
             Self.handle(smile, FaceMesh.mouthCornerLeft)!.displacement
                 > Self.handle(smile, 0)!.displacement * 4)
+    }
+
+    // MARK: - The negative half (docs/ADR-0044)
+
+    static func sliders(_ values: [String: Double]) -> FaceSliders {
+        var state = EditState()
+        for (key, value) in values {
+            state.setSlider(key, in: EditState.SectionKey.face, to: value)
+        }
+        return FaceSliders(state)
+    }
+
+    /// Below zero every slider is the same move the other way. Three are not an
+    /// exact mirror: a rotation, a capped pull toward the midline, and a lip that
+    /// is thinned from its inner edge.
+    @Test("At −100 every slider moves its region the other way", arguments: FaceSliders.Key.all)
+    func negativeIsTheOppositeMove(key: String) {
+        let plus = Self.handles(Self.sliders([key: 100]))
+        let minus = Self.handles(Self.sliders([key: -100]))
+        #expect(Self.touched(plus) == Self.touched(minus))
+        #expect(!Self.moved(minus).isEmpty)
+        for (a, b) in zip(plus, minus) {
+            let (ax, ay) = (a.destination.x - a.source.x, a.destination.y - a.source.y)
+            let (bx, by) = (b.destination.x - b.source.x, b.destination.y - b.source.y)
+            if [FaceSliders.Key.eyeTilt, FaceSliders.Key.lipFullness].contains(key) {
+                #expect(ax * bx + ay * by <= 1e-9, "\(key) \(a.index)")
+            } else {
+                #expect(abs(ax + bx) < 1e-9 && abs(ay + by) < 1e-9, "\(key) \(a.index)")
+            }
+        }
+    }
+
+    /// A smile with the teeth showing has lips thinner than the gap between them.
+    @Test("Thinning the lips never pulls the outer edge through the inner one")
+    func thinLipsKeepTheirOrder() throws {
+        let meshes = [Self.landmarks] + FaceLandmarkFixtures.a6300.map(\.landmarks)
+        for landmarks in meshes {
+            let handles = Self.handles(FaceSliders(lipFullness: -100), landmarks: landmarks)
+            let frame = try #require(
+                FaceMeshFrame(
+                    landmarks: landmarks, faceWidth: SyntheticFaceMesh.faceWidth(of: landmarks)))
+            for (outer, inner) in zip(FaceMesh.lipsOuter, FaceMesh.lipsInner) {
+                let handle = try #require(Self.handle(handles, outer))
+                let before = frame.t(handle.source) - frame.t(landmarks[inner])
+                let after = frame.t(handle.destination) - frame.t(landmarks[inner])
+                #expect(before * after >= 0 && abs(after) <= abs(before) + 1e-12, "lip \(outer)")
+                #expect(abs(after) >= abs(before) * 0.7, "lip \(outer)")
+            }
+        }
+    }
+
+    /// A mesh cell that turns inside out shows as a crease in the skin.
+    @Test("No slider at −100, nor a mix of both signs at half, folds the picture")
+    func theNegativeHalfDoesNotFold() async {
+        var cases = FaceSliders.Key.all.map { ($0, Self.sliders([$0: -100])) }
+        cases.append(
+            ("full face", FaceSliders(slim: -100, cheekbone: -100, jaw: -100, temple: 100)))
+        cases.append(("everything", Self.sliders(
+            Dictionary(uniqueKeysWithValues: FaceSliders.Key.all.map { ($0, -100) }))))
+        for pattern in [0b010101010101010, 0b001100110011001, 0b000111000111000, 0b011011011011011] {
+            for flip in [1.0, -1] {
+                let values = FaceSliders.Key.all.enumerated().map { offset, key in
+                    (key, (pattern >> offset & 1 == 1 ? 50 : -50) * flip)
+                }
+                cases.append(
+                    ("mix \(pattern) \(flip)", Self.sliders(Dictionary(uniqueKeysWithValues: values))))
+            }
+        }
+        var faces = [(Self.face, CGSize(width: 1800, height: 1400))]
+        // Real ones, with an open and a closed mouth, where the fixture exists.
+        for mesh in FaceLandmarkFixtures.a6300.prefix(5) {
+            faces.append((FaceLandmarkFixtures.renderInput(mesh), mesh.imageSize))
+        }
+        await withTaskGroup(of: (String, Double).self) { group in
+            for (name, sliders) in cases {
+                for (face, size) in faces {
+                    group.addTask { (name, Self.smallestCell(face, sliders, size)) }
+                }
+            }
+            for await (name, area) in group { #expect(area > 0.1, "\(name): \(area)") }
+        }
+    }
+
+    /// The smallest signed triangle of the preview lattice, 1 being an unmoved one.
+    static func smallestCell(_ face: FaceRenderInput, _ sliders: FaceSliders, _ size: CGSize)
+        -> Double
+    {
+        guard
+            let built = FaceReshape.controlPoints(faces: [face], sliders: sliders, imageSize: size)
+        else { return 0 }
+        let options = FaceReshape.options(for: .preview)
+        let side = options.gridWidth
+        let points = MLSDeformation.grid(
+            control: built.control, options: options, imageSize: size)
+        let unit = Double(size.width * size.height) / Double((side - 1) * (side - 1))
+        func area(_ a: Int, _ b: Int, _ c: Int) -> Double {
+            let (p, q, r) = (points[a], points[b], points[c])
+            return Double((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)) / unit
+        }
+        var smallest = Double.infinity
+        for y in 0..<(side - 1) {
+            for x in 0..<(side - 1) {
+                let i = y * side + x
+                smallest = min(
+                    smallest, area(i, i + 1, i + side), area(i + 1, i + side + 1, i + side))
+            }
+        }
+        return smallest
     }
 
     /// The iris rings are assigned by distance, so a mesh whose iris points are

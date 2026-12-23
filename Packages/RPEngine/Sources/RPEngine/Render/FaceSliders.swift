@@ -5,19 +5,15 @@ import RPCore
 /// *Bóp mặt, Gò má, Hàm, Cằm, Trán, Thái dương, Mũi (thu nhỏ/sống/đầu),
 /// Mắt (to/khoảng cách/nghiêng), Miệng (to/cười), Môi đầy.*
 ///
-/// Fifteen sliders, all 0–100, all defaulting to 0, all exact no-ops at 0 — the
-/// same contract as ``SkinSliders``, and for the same reason:
-/// `EditSection.setSlider` *removes* a key set back to 0, so "absent" and "0"
-/// have to mean the same thing all the way down to the mesh.
+/// Fifteen sliders, all −100…100, all defaulting to 0, all exact no-ops at 0 —
+/// for the same reason as ``SkinSliders``: `EditSection.setSlider` *removes* a
+/// key set back to 0, so "absent" and "0" have to mean the same thing all the way
+/// down to the mesh.
 ///
-/// ## Why every slider is one-directional
-/// Several of these are naturally bidirectional in other editors ("eye distance"
-/// wider *or* narrower; "chin" longer *or* shorter). The project's fixed
-/// decision is `0–100, default 0`, so each slider here is the **one** direction
-/// a retoucher reaches for, named in its doc comment. The bidirectional version
-/// is a signed −100…100 range, which is a plan/UI change rather than a change to
-/// this file: ``FaceReshape`` would take the sign straight through, because
-/// every displacement it builds is already linear in the slider value.
+/// ## Two directions (docs/ADR-0044)
+/// The positive half is the direction each doc comment below names, and is what a
+/// document saved before the negative half existed means. The negative half is the
+/// same move the other way: a thin face filled out, a short chin made longer.
 ///
 /// ## Nothing here is a pixel count
 /// Each slider's magnitude at 100 is either a **fraction of face width**
@@ -96,21 +92,21 @@ public struct FaceSliders: Sendable, Equatable {
         eyeSize: Double = 0, eyeSpacing: Double = 0, eyeTilt: Double = 0,
         mouthSize: Double = 0, mouthSmile: Double = 0, lipFullness: Double = 0
     ) {
-        self.slim = Slider.clamp(slim)
-        self.cheekbone = Slider.clamp(cheekbone)
-        self.jaw = Slider.clamp(jaw)
-        self.chin = Slider.clamp(chin)
-        self.forehead = Slider.clamp(forehead)
-        self.temple = Slider.clamp(temple)
-        self.noseShrink = Slider.clamp(noseShrink)
-        self.noseBridge = Slider.clamp(noseBridge)
-        self.noseTip = Slider.clamp(noseTip)
-        self.eyeSize = Slider.clamp(eyeSize)
-        self.eyeSpacing = Slider.clamp(eyeSpacing)
-        self.eyeTilt = Slider.clamp(eyeTilt)
-        self.mouthSize = Slider.clamp(mouthSize)
-        self.mouthSmile = Slider.clamp(mouthSmile)
-        self.lipFullness = Slider.clamp(lipFullness)
+        self.slim = Slider.clamp(slim, to: Slider.signedRange)
+        self.cheekbone = Slider.clamp(cheekbone, to: Slider.signedRange)
+        self.jaw = Slider.clamp(jaw, to: Slider.signedRange)
+        self.chin = Slider.clamp(chin, to: Slider.signedRange)
+        self.forehead = Slider.clamp(forehead, to: Slider.signedRange)
+        self.temple = Slider.clamp(temple, to: Slider.signedRange)
+        self.noseShrink = Slider.clamp(noseShrink, to: Slider.signedRange)
+        self.noseBridge = Slider.clamp(noseBridge, to: Slider.signedRange)
+        self.noseTip = Slider.clamp(noseTip, to: Slider.signedRange)
+        self.eyeSize = Slider.clamp(eyeSize, to: Slider.signedRange)
+        self.eyeSpacing = Slider.clamp(eyeSpacing, to: Slider.signedRange)
+        self.eyeTilt = Slider.clamp(eyeTilt, to: Slider.signedRange)
+        self.mouthSize = Slider.clamp(mouthSize, to: Slider.signedRange)
+        self.mouthSmile = Slider.clamp(mouthSmile, to: Slider.signedRange)
+        self.lipFullness = Slider.clamp(lipFullness, to: Slider.signedRange)
     }
 
     /// Parameter names inside `EditState.SectionKey.face`.
@@ -200,12 +196,12 @@ public struct FaceSliders: Sendable, Equatable {
 
     /// Does any slider touch the face oval?
     var needsOval: Bool {
-        slim > 0 || cheekbone > 0 || jaw > 0 || chin > 0 || forehead > 0 || temple > 0
+        slim != 0 || cheekbone != 0 || jaw != 0 || chin != 0 || forehead != 0 || temple != 0
     }
     /// Does any slider touch the nose?
-    var needsNose: Bool { noseShrink > 0 || noseBridge > 0 || noseTip > 0 }
+    var needsNose: Bool { noseShrink != 0 || noseBridge != 0 || noseTip != 0 }
     /// Does any slider touch the eyes?
-    var needsEyes: Bool { eyeSize > 0 || eyeSpacing > 0 || eyeTilt > 0 }
+    var needsEyes: Bool { eyeSize != 0 || eyeSpacing != 0 || eyeTilt != 0 }
     /// Does any slider touch the lips?
-    var needsMouth: Bool { mouthSize > 0 || mouthSmile > 0 || lipFullness > 0 }
+    var needsMouth: Bool { mouthSize != 0 || mouthSmile != 0 || lipFullness != 0 }
 }

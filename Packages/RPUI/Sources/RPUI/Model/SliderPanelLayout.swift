@@ -31,9 +31,8 @@ public struct SliderParameter: Identifiable, Hashable, Sendable {
     /// The mockup's row has no room for a third line, so this is the macOS
     /// tooltip and the VoiceOver hint instead of a caption.
     public let direction: String
-    /// What the track spans. `0...100` for every group except "Màu", where
-    /// sixteen of the eighteen sliders are `-100...100` centred on 0
-    /// (docs/ADR-0016). Read from `RPCore.Slider.range(for:in:)` rather than
+    /// What the track spans: `0...100`, or `-100...100` centred on 0 for most of
+    /// "Màu" (docs/ADR-0016) and all of "Mặt" (docs/ADR-0044). Read from `RPCore.Slider.range(for:in:)` rather than
     /// written here, for the same reason ``key`` is read from the engine: the
     /// panel must not be able to offer a value the document would clamp away.
     public let range: ClosedRange<Double>
@@ -565,21 +564,51 @@ public enum SliderPanelLayout {
                 in: EditState.SectionKey.face,
                 keys: FaceSliders.Key.all,
                 labels: [
-                    FaceSliders.Key.slim: ("Bóp mặt", "mặt thon lại"),
-                    FaceSliders.Key.cheekbone: ("Gò má", "gò má hẹp lại"),
-                    FaceSliders.Key.jaw: ("Hàm", "hàm hẹp lại"),
-                    FaceSliders.Key.chin: ("Cằm", "cằm ngắn lại"),
-                    FaceSliders.Key.forehead: ("Trán", "trán thấp lại"),
-                    FaceSliders.Key.temple: ("Thái dương", "thái dương đầy ra"),
-                    FaceSliders.Key.noseShrink: ("Cánh mũi", "mũi nhỏ lại"),
-                    FaceSliders.Key.noseBridge: ("Sống mũi", "sống mũi thon lại"),
-                    FaceSliders.Key.noseTip: ("Đầu mũi", "đầu mũi hếch lên"),
-                    FaceSliders.Key.eyeSize: ("To mắt", "mắt to hơn"),
-                    FaceSliders.Key.eyeSpacing: ("Khoảng cách mắt", "hai mắt xa nhau hơn"),
-                    FaceSliders.Key.eyeTilt: ("Nghiêng mắt", "đuôi mắt nâng lên"),
-                    FaceSliders.Key.mouthSize: ("Rộng miệng", "miệng rộng hơn"),
-                    FaceSliders.Key.mouthSmile: ("Cười", "khoé miệng nâng lên"),
-                    FaceSliders.Key.lipFullness: ("Môi đầy", "môi dày hơn"),
+                    FaceSliders.Key.slim: (
+                        "Bóp mặt", "+ mặt thon lại · − mặt đầy ra"
+                    ),
+                    FaceSliders.Key.cheekbone: (
+                        "Gò má", "+ gò má hẹp lại · − gò má nở ra"
+                    ),
+                    FaceSliders.Key.jaw: (
+                        "Hàm", "+ hàm hẹp lại · − hàm nở ra"
+                    ),
+                    FaceSliders.Key.chin: (
+                        "Cằm", "+ cằm ngắn lại · − cằm dài ra"
+                    ),
+                    FaceSliders.Key.forehead: (
+                        "Trán", "+ trán thấp lại · − trán cao lên"
+                    ),
+                    FaceSliders.Key.temple: (
+                        "Thái dương", "+ thái dương đầy ra · − thái dương hẹp lại"
+                    ),
+                    FaceSliders.Key.noseShrink: (
+                        "Cánh mũi", "+ mũi nhỏ lại · − mũi to ra"
+                    ),
+                    FaceSliders.Key.noseBridge: (
+                        "Sống mũi", "+ sống mũi thon lại · − sống mũi rộng ra"
+                    ),
+                    FaceSliders.Key.noseTip: (
+                        "Đầu mũi", "+ đầu mũi hếch lên · − đầu mũi hạ xuống"
+                    ),
+                    FaceSliders.Key.eyeSize: (
+                        "To mắt", "+ mắt to hơn · − mắt nhỏ lại"
+                    ),
+                    FaceSliders.Key.eyeSpacing: (
+                        "Khoảng cách mắt", "+ hai mắt xa nhau hơn · − hai mắt gần lại"
+                    ),
+                    FaceSliders.Key.eyeTilt: (
+                        "Nghiêng mắt", "+ đuôi mắt nâng lên · − đuôi mắt hạ xuống"
+                    ),
+                    FaceSliders.Key.mouthSize: (
+                        "Rộng miệng", "+ miệng rộng hơn · − miệng nhỏ lại"
+                    ),
+                    FaceSliders.Key.mouthSmile: (
+                        "Cười", "+ khoé miệng nâng lên · − khoé miệng hạ xuống"
+                    ),
+                    FaceSliders.Key.lipFullness: (
+                        "Môi đầy", "+ môi dày hơn · − môi mỏng lại"
+                    ),
                 ]),
             needsFace: true
         ),
@@ -769,7 +798,7 @@ public enum SliderPanelLayout {
             // "HSL" as eight hue bands, the same way "Mũi" above ships as three.
             // See `RPEngine.ColorSliders` and docs/ADR-0012.
             //
-            // The only **bidirectional** group (docs/ADR-0016): sixteen of the
+            // **Bidirectional** (docs/ADR-0016): sixteen of the
             // eighteen span −100…100 with 0 in the middle of the track, so the
             // direction line names both ends. `Curves` and `Dodge & Burn tự
             // động` keep one end and say nothing about the other, because they

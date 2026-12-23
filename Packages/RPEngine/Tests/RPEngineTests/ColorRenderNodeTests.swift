@@ -897,8 +897,8 @@ struct ColorRenderNodeTests {
     /// The range table lives in `RPCore.Slider` (that is where the clamp
     /// happens) and is written with string literals, because RPCore cannot
     /// import RPEngine. This is the test that keeps the two lists honest — and
-    /// that says the other three groups did not get widened along the way.
-    @Test("The −100…100 range is scoped to the Color group's bidirectional keys")
+    /// that says the other groups did not get widened along the way.
+    @Test("The −100…100 range is scoped to Mặt and the Color group's bidirectional keys")
     func rangesAreScopedToTheColorGroup() {
         let color = EditState.SectionKey.color
         let oneDirectional = Set(
@@ -918,18 +918,17 @@ struct ColorRenderNodeTests {
         }
         #expect(signed == 16 + 2 + 16 + 1 + 7)
 
-        // The other three groups are untouched, keys and all.
+        // "Mặt" goes both ways too (docs/ADR-0044); the other two do not.
         for key in SkinSliders.Key.all {
             #expect(Slider.range(for: key, in: EditState.SectionKey.skin) == 0...100, "\(key)")
         }
         for key in FaceSliders.Key.all {
-            #expect(Slider.range(for: key, in: EditState.SectionKey.face) == 0...100, "\(key)")
+            #expect(Slider.range(for: key, in: EditState.SectionKey.face) == -100...100, "\(key)")
         }
         for key in EyesTeethSliders.Key.all {
             #expect(Slider.range(for: key, in: EditState.SectionKey.eyesTeeth) == 0...100, "\(key)")
         }
         #expect(SkinSliders(smooth: -50).smooth == 0)
-        #expect(FaceSliders(slim: -50).slim == 0)
         #expect(EyesTeethSliders(eyeBrighten: -50).eyeBrighten == 0)
     }
 

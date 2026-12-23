@@ -258,9 +258,10 @@ public struct FaceMeshFrame: Sendable {
 
     /// A displacement of `distance` pixels toward the midline for a point at
     /// lateral offset `u`. Never crosses the midline: capped at half the point's
-    /// own distance from it.
+    /// own distance from it. A negative `distance` moves away, under the same cap,
+    /// so the two sides of a point on the midline are not torn apart.
     public func towardMidline(u: CGFloat, distance: CGFloat) -> CGVector {
-        let capped = min(distance, abs(u) * 0.5)
+        let capped = min(max(distance, -abs(u) * 0.5), abs(u) * 0.5)
         let sign: CGFloat = u >= 0 ? -1 : 1
         return CGVector(dx: lateral.dx * sign * capped, dy: lateral.dy * sign * capped)
     }

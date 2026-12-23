@@ -30,7 +30,7 @@ import Foundation
 ///
 /// ## Every magnitude is relative to the face
 ///
-/// A slider's effect at 100 is either `fraction × faceWidth` or a dimensionless
+/// A slider's effect at ±100 is either `fraction × faceWidth` or a dimensionless
 /// gain on a landmark-derived distance. Neither carries a pixel constant, so
 /// `f(k · landmarks, k · faceWidth) == k · f(landmarks, faceWidth)` exactly —
 /// which is the property that lets a preset move between images and between a
@@ -47,7 +47,7 @@ import Foundation
 /// `Research/bench/p2-warp-*.json`.
 public enum FaceReshape {
 
-    // MARK: - Magnitudes at slider = 100
+    // MARK: - Magnitudes at slider = 100 (−100 is the same amount the other way)
 
     /// Bóp mặt: the jaw moves in by this fraction of face width.
     public static let slimFraction: CGFloat = 0.045
@@ -193,7 +193,7 @@ public enum FaceReshape {
 
         // --- Face outline ------------------------------------------------
 
-        if sliders.slim > 0 {
+        if sliders.slim != 0 {
             let amount = CGFloat(sliders.slim / 100) * slimFraction * frame.width
             for index in FaceMesh.faceOval {
                 let point = landmarks[index]
@@ -208,14 +208,14 @@ public enum FaceReshape {
                 move(index, frame.towardMidline(u: u, distance: amount * weight))
             }
         }
-        if sliders.cheekbone > 0 {
+        if sliders.cheekbone != 0 {
             narrowBand(
                 landmarks: landmarks, frame: frame,
                 centre: frame.tCheekLine, halfWidth: cheekboneBandHalfWidth,
                 amount: CGFloat(sliders.cheekbone / 100) * cheekboneFraction * frame.width,
                 outward: false, move: move)
         }
-        if sliders.jaw > 0 {
+        if sliders.jaw != 0 {
             let centre =
                 frame.tCheekLine + jawBandCentreFraction * (1 - frame.tCheekLine)
             narrowBand(
@@ -224,7 +224,7 @@ public enum FaceReshape {
                 amount: CGFloat(sliders.jaw / 100) * jawFraction * frame.width,
                 outward: false, move: move)
         }
-        if sliders.temple > 0 {
+        if sliders.temple != 0 {
             let centre = templeBandCentreFraction * frame.tEyeLine
             narrowBand(
                 landmarks: landmarks, frame: frame,
@@ -233,7 +233,7 @@ public enum FaceReshape {
                 amount: CGFloat(sliders.temple / 100) * templeFraction * frame.width,
                 outward: true, move: move)
         }
-        if sliders.chin > 0 {
+        if sliders.chin != 0 {
             // Starts a third of the way from the mouth line to the chin, so the
             // jaw corners are untouched and only the point of the chin rises.
             let start = frame.tMouthLine + chinBandStartFraction * (1 - frame.tMouthLine)
@@ -244,7 +244,7 @@ public enum FaceReshape {
                 move(index, frame.alongAxis(-amount * weight))
             }
         }
-        if sliders.forehead > 0 {
+        if sliders.forehead != 0 {
             let end = foreheadBandEndFraction * frame.tEyeLine  // roughly the brow line
             let amount = CGFloat(sliders.forehead / 100) * foreheadFraction * frame.width
             for index in FaceMesh.faceOval {
@@ -256,7 +256,7 @@ public enum FaceReshape {
 
         // --- Nose ----------------------------------------------------------
 
-        if sliders.noseShrink > 0 {
+        if sliders.noseShrink != 0 {
             let centre = centroid(of: FaceMesh.nose, in: landmarks)
             let gain = CGFloat(sliders.noseShrink / 100) * noseShrinkGain
             for index in FaceMesh.nose {
@@ -265,7 +265,7 @@ public enum FaceReshape {
                     dx: (centre.x - point.x) * gain, dy: (centre.y - point.y) * gain))
             }
         }
-        if sliders.noseBridge > 0 {
+        if sliders.noseBridge != 0 {
             let amount = CGFloat(sliders.noseBridge / 100) * noseBridgeFraction * frame.width
             for index in FaceMesh.nose {
                 let point = landmarks[index]
@@ -276,7 +276,7 @@ public enum FaceReshape {
                 move(index, frame.towardMidline(u: frame.u(point), distance: amount * weight))
             }
         }
-        if sliders.noseTip > 0 {
+        if sliders.noseTip != 0 {
             let start = (frame.tNasion + frame.tNoseTip) / 2
             let lift = CGFloat(sliders.noseTip / 100) * noseTipLiftFraction * frame.width
             let pinch = CGFloat(sliders.noseTip / 100) * noseTipPinchFraction * frame.width
@@ -297,7 +297,7 @@ public enum FaceReshape {
         // --- Eyes ----------------------------------------------------------
 
         for eye in eyes {
-            if sliders.eyeSize > 0 {
+            if sliders.eyeSize != 0 {
                 let gain = CGFloat(sliders.eyeSize / 100) * eyeSizeGain
                 for index in eye.indices {
                     let point = landmarks[index]
@@ -306,12 +306,12 @@ public enum FaceReshape {
                         dy: (point.y - eye.centre.y) * gain))
                 }
             }
-            if sliders.eyeSpacing > 0 {
+            if sliders.eyeSpacing != 0 {
                 let amount = CGFloat(sliders.eyeSpacing / 100) * eyeSpacingFraction * frame.width
                 let vector = frame.awayFromMidline(u: frame.u(eye.centre), distance: amount)
                 for index in eye.indices { move(index, vector) }
             }
-            if sliders.eyeTilt > 0 {
+            if sliders.eyeTilt != 0 {
                 let angle = CGFloat(sliders.eyeTilt / 100) * eyeTiltRadians * eye.liftSign
                 let (sine, cosine) = (sin(angle), cos(angle))
                 for index in eye.indices {
@@ -328,7 +328,7 @@ public enum FaceReshape {
         // --- Mouth ---------------------------------------------------------
 
         if let mouth {
-            if sliders.mouthSize > 0 {
+            if sliders.mouthSize != 0 {
                 let gain = CGFloat(sliders.mouthSize / 100) * mouthSizeGain
                 for index in mouth.indices {
                     let point = landmarks[index]
@@ -337,7 +337,7 @@ public enum FaceReshape {
                         dy: (point.y - mouth.centre.y) * gain))
                 }
             }
-            if sliders.mouthSmile > 0 {
+            if sliders.mouthSmile != 0 {
                 let lift =
                     CGFloat(sliders.mouthSmile / 100) * mouthSmileLiftFraction * frame.width
                 let spread =
@@ -357,15 +357,19 @@ public enum FaceReshape {
                     move(index, vector)
                 }
             }
-            if sliders.lipFullness > 0 {
+            if sliders.lipFullness != 0 {
                 let gain = CGFloat(sliders.lipFullness / 100) * lipFullnessGain
                 // Only the outer ring moves. The inner ring is already in
                 // `mouth.indices`, so it stays as an identity handle and the
                 // mouth opening does not grow with the lip.
-                for index in FaceMesh.lipsOuter {
+                for (index, inner) in zip(FaceMesh.lipsOuter, FaceMesh.lipsInner) {
                     let point = landmarks[index]
-                    let along = (point.x - mouth.centre.x) * frame.down.dx
-                        + (point.y - mouth.centre.y) * frame.down.dy
+                    // Thinner is measured from the inner ring, not from the
+                    // mouth's centre line: over an open mouth the outer edge would
+                    // otherwise be pulled through the inner one.
+                    let from = gain > 0 ? mouth.centre : landmarks[inner]
+                    let along = (point.x - from.x) * frame.down.dx
+                        + (point.y - from.y) * frame.down.dy
                     move(index, frame.alongAxis(along * gain))
                 }
             }

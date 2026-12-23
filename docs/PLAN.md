@@ -1485,6 +1485,12 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Thanh "Mặt" chạy hai chiều**
+
+- 15 thanh của nhóm Mặt chạy từ −100 đến 100, số 0 nằm giữa (docs/ADR-0044). Phía dương giữ nguyên như cũ, phía âm là
+  chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
+- "Đầu" và "Tạo khối" vẫn là 0 đến 100.
+
 **Cập nhật (2026-12-23) — Giữ để xem ảnh gốc**
 
 - Thanh công cụ có nút "Xem gốc": giữ thì hiện ảnh gốc, thả thì về ảnh đang sửa. Phím `\` cũng giữ và thả như vậy
