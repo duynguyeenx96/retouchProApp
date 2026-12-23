@@ -55,6 +55,16 @@ public struct FaceAnalyzerOptions: Sendable, Equatable, Hashable, Codable {
         /// frames (+41.5°, −19.7°) into one flat `skin` region — no nose, no brows,
         /// no eyes. With it, 10 of 11 frames parse completely instead of 9.
         public var rollNormalised: Bool = true
+        /// Side of a second, wider crop with the face at the same height, read for
+        /// hair and hats only (`AnalyzedFace.headParsing`). `nil`, the default,
+        /// skips it: it is a second run of the model, and only the "Đầu" sliders
+        /// read the answer.
+        ///
+        /// The CelebA framing cuts the hair above the brows on 22 of 22 faces;
+        /// 2.5 cuts it on 2, both hair blown sideways. At 2.8 and up the model
+        /// starts to call background hair or a hat (docs/ADR-0045).
+        public var headCropScale: CGFloat?
+        public static let measuredHeadCropScale: CGFloat = 2.5
 
         public init() {}
     }

@@ -101,7 +101,7 @@ struct HeadReshapeRenderTests {
     /// whose coverage is entirely below `HairBoundary.coverageThreshold`: a hat
     /// (BiSeNet keeps `hat` as its own class 18), a shaved head, a parsing miss.
     ///
-    /// Testing only `masks[.hair] = nil` was therefore false confidence — it
+    /// Testing only `masks[.headCover] = nil` was therefore false confidence — it
     /// exercised a shape the app cannot produce, and the shape it can produce
     /// scheduled the node and paid for a full-frame `encodeCopy` to return the
     /// picture unchanged.
@@ -113,12 +113,12 @@ struct HeadReshapeRenderTests {
 
         let node = try WarpRenderNode(context: context)
         var hatted = SyntheticHead.make()
-        let real = try #require(hatted.face.masks[.hair])
+        let real = try #require(hatted.face.masks[.headCover])
         // Present, correctly sized, correctly placed — and nothing in it reaches
         // the half-coverage isoline. 127 rather than 0 so this is a mask with
         // real content that simply never says "hair", which is what a feathered
         // parse of a hat looks like at the hairline.
-        hatted.face.masks[.hair] = RenderMask(
+        hatted.face.masks[.headCover] = RenderMask(
             width: real.width, height: real.height,
             values: [UInt8](repeating: HairBoundary.coverageThreshold - 1, count: real.values.count),
             maskToImage: real.maskToImage)
@@ -140,7 +140,7 @@ struct HeadReshapeRenderTests {
         // produce it — a `FaceRenderInput` built by hand (or by a future provider
         // that does not ask for `.hair`) must not crash or activate.
         var bald = SyntheticHead.make()
-        bald.face.masks[.hair] = nil
+        bald.face.masks[.headCover] = nil
         let baldRequest = SyntheticHead.request(Self.allHead, faces: [bald.face])
         #expect(!node.isActive(for: baldRequest))
         let (baldSource, baldOutput) = try Self.run(
@@ -171,9 +171,9 @@ struct HeadReshapeRenderTests {
             RPEngineFeatureFlags.headSliders = false
         }
         defer { flags.leave { RPEngineTestFlags.disableHeadAndWarp() } }
-        #expect(!RenderMaskRequirements.forEnabledGroups().contains(.hair))
+        #expect(!RenderMaskRequirements.forEnabledGroups().contains(.headCover))
         RPEngineFeatureFlags.headSliders = true
-        #expect(RenderMaskRequirements.forEnabledGroups().contains(.hair))
+        #expect(RenderMaskRequirements.forEnabledGroups().contains(.headCover))
     }
 
     @Test("Disabling the head group leaves the Mặt group's flags alone")
@@ -218,9 +218,9 @@ struct HeadReshapeRenderTests {
 
         // A different mask is a different answer.
         var other = head
-        var mask = try #require(other.face.masks[.hair])
+        var mask = try #require(other.face.masks[.headCover])
         mask.values[mask.values.count / 2] = mask.values[mask.values.count / 2] == 255 ? 0 : 255
-        other.face.masks[.hair] = mask
+        other.face.masks[.headCover] = mask
         _ = node.headControlPoints(
             for: SyntheticHead.request(Self.allHead, faces: [other.face]),
             imageSize: imageSize)

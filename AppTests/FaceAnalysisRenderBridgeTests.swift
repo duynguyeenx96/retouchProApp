@@ -213,6 +213,30 @@ struct FaceAnalysisRenderBridgeTests {
         #expect(mask.maskToImage == parsing.region.outputToImage)
     }
 
+    @Test("The head cover is hair and hat from the wide crop, and only from there")
+    func headCoverComesFromTheWideCrop() throws {
+        var face = try #require(Self.singleFace.faces.first)
+        #expect(
+            FaceAnalysisRenderBridge.renderInputs(
+                from: Self.analysis([face]), kinds: [.headCover])[0].masks.isEmpty)
+
+        var labels = Self.labels()
+        for x in 8..<56 { labels[2 * Self.maskSide + x] = FaceParsingClass.hat.rawValue }
+        let wide = CropRegion(
+            center: CGPoint(x: 2400, y: 1500), side: 640, rotation: 0, outputSide: Self.maskSide)
+        let head = ParsedFace(
+            mask: FaceParsingMask(width: Self.maskSide, height: Self.maskSide, labels: labels),
+            region: wide)
+        face.headParsing = head
+        let masks = FaceAnalysisRenderBridge.renderInputs(
+            from: Self.analysis([face]), kinds: [.headCover, .skin])[0].masks
+        let cover = try #require(masks[.headCover])
+        #expect(cover.values == head.feathered([.hair, .hat], radius: 2))
+        #expect(cover.values != head.feathered(.hair))
+        #expect(cover.maskToImage == wide.outputToImage)
+        #expect(masks[.skin]?.maskToImage == face.parsing?.region.outputToImage)
+    }
+
     /// The mask must be the **feathered** coverage, never `hardMask`.
     ///
     /// Spike S2 §4 measured eye IoU at 0.84 and proved it is the checkpoint's
@@ -318,11 +342,14 @@ struct FaceAnalysisRenderBridgeTests {
             FaceAnalysisRenderBridge.renderInputs(
                 from: analysis, kinds: Set(RenderMaskKind.allCases)
             ).first)
-        #expect(Set(all.masks.keys) == Set(RenderMaskKind.allCases))
-        // The bridge's table must stay total: every RenderMaskKind has a
+        // The head cover comes from the wide crop, which this face has not got
+        // (`headCoverComesFromTheWideCrop`).
+        let fromTheFaceCrop = Set(RenderMaskKind.allCases).subtracting([.headCover])
+        #expect(Set(all.masks.keys) == fromTheFaceCrop)
+        // The bridge's table must stay total: every other RenderMaskKind has a
         // FaceParsingGroup behind it, so no kind can be silently unfillable.
-        #expect(FaceAnalysisRenderBridge.groups.count == RenderMaskKind.allCases.count)
-        #expect(Set(FaceAnalysisRenderBridge.groups.map(\.1)) == Set(RenderMaskKind.allCases))
+        #expect(FaceAnalysisRenderBridge.groups.count == fromTheFaceCrop.count)
+        #expect(Set(FaceAnalysisRenderBridge.groups.map(\.1)) == fromTheFaceCrop)
     }
 
     @Test("A face with no parsing yields landmarks and no masks, not a dropped face")

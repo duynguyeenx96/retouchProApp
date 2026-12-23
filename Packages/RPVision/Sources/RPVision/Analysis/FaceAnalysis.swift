@@ -59,16 +59,21 @@ public struct AnalyzedFace: Sendable {
     public var landmarks: FaceLandmarks478
     /// 19-class parsing, `nil` when parsing was switched off in the options.
     public var parsing: ParsedFace?
+    /// The same model on a wider crop, for the outline of the hair or hat only:
+    /// `parsing` cuts the top of the head off, and this one is less exact inside
+    /// the face. `nil` when parsing or the wide crop is switched off.
+    public var headParsing: ParsedFace?
 
     public init(
         visionBox: CGRect, detectorRegion: CropRegion, detection: BlazeFaceDetection,
-        landmarks: FaceLandmarks478, parsing: ParsedFace?
+        landmarks: FaceLandmarks478, parsing: ParsedFace?, headParsing: ParsedFace? = nil
     ) {
         self.visionBox = visionBox
         self.detectorRegion = detectorRegion
         self.detection = detection
         self.landmarks = landmarks
         self.parsing = parsing
+        self.headParsing = headParsing
     }
 
     /// The mesh in image pixels, y down — the shape `RPEngine`'s MLS warp consumes

@@ -58,9 +58,17 @@ enum FaceAnalysisRenderBridge {
         kinds: Set<RenderMaskKind> = [.skin]
     ) -> [FaceRenderInput] {
         var inputs = analysis.faces.map { face in
-            FaceRenderInput(
+            var input = FaceRenderInput(
                 landmarks: face.imagePoints, faceWidth: face.faceWidth,
                 masks: face.parsing.map { masks(of: $0, kinds: kinds) } ?? [:])
+            if kinds.contains(.headCover), let head = face.headParsing {
+                input.masks[.headCover] = RenderMask(
+                    width: head.mask.width, height: head.mask.height,
+                    values: head.feathered(
+                        [.hair, .hat], radius: FaceParsingGroup.hair.recommendedFeatherRadius),
+                    maskToImage: head.region.outputToImage)
+            }
+            return input
         }
         if inputs.isEmpty, let skin = analysis.skinOnly {
             inputs = [

@@ -130,7 +130,7 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
 
     /// The masks this node reads. Empty until the "Đầu" group is on: the "Mặt"
     /// sliders are landmarks only.
-    public static let maskKinds: Set<RenderMaskKind> = [.hair]
+    public static let maskKinds: Set<RenderMaskKind> = [.headCover]
 
     public func isActive(for request: RenderRequest) -> Bool {
         let face = !FaceSliders(request.editState).isIdentity
@@ -149,11 +149,11 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
             // that is a question about the mask's contents, not about whether one
             // was attached.
             //
-            // Asking `masks[.hair] != nil` was wrong, and wrong in the direction
+            // Asking whether the mask was there at all was wrong, and wrong in the direction
             // that never shows up in a unit test: `FaceAnalysisRenderBridge`
-            // attaches a `.hair` mask for **every** face whose parsing succeeded
+            // attaches a `.headCover` mask for **every** face whose parsing succeeded
             // and for every requested kind, so in production the key is always
-            // present — including for a subject in a hat, a shaved head, or a
+            // present — including for a shaved head or a
             // parsing miss, where the mask is real and its coverage is all below
             // `HairBoundary.coverageThreshold`. The node would then be scheduled,
             // find no silhouette inside `encode`, and fall back to
@@ -210,7 +210,7 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
     /// Memoised through the node's own ``HeadReshape/SilhouetteCache``, so this
     /// is the *same* trace `encode` needs rather than a second one.
     private func hasUsableSilhouette(_ input: FaceRenderInput) -> Bool {
-        guard let hair = input.masks[.hair] else { return false }
+        guard let hair = input.masks[.headCover] else { return false }
         silhouetteLock.lock()
         defer { silhouetteLock.unlock() }
         return silhouettes.silhouette(

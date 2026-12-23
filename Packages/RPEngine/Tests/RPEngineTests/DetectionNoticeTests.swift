@@ -260,8 +260,8 @@ struct DetectionNoticeTests {
 
         // A hat / a shaved head / a parsing miss.
         var hatted = SyntheticHead.make()
-        let real = try #require(hatted.face.masks[.hair])
-        hatted.face.masks[.hair] = RenderMask(
+        let real = try #require(hatted.face.masks[.headCover])
+        hatted.face.masks[.headCover] = RenderMask(
             width: real.width, height: real.height,
             values: [UInt8](
                 repeating: HairBoundary.coverageThreshold - 1, count: real.values.count),
@@ -273,7 +273,7 @@ struct DetectionNoticeTests {
 
         // No `.hair` key at all, and no face at all: both are "nothing to act on".
         var bald = SyntheticHead.make()
-        bald.face.masks[.hair] = nil
+        bald.face.masks[.headCover] = nil
         #expect(
             node.detectionNotice(for: SyntheticHead.request(sliders, faces: [bald.face]))
                 == WarpRenderNode.noHairBoundaryNotice)
@@ -298,8 +298,8 @@ struct DetectionNoticeTests {
 
         let node = try WarpRenderNode(context: context)
         var hatted = SyntheticHead.make()
-        let real = try #require(hatted.face.masks[.hair])
-        hatted.face.masks[.hair] = RenderMask(
+        let real = try #require(hatted.face.masks[.headCover])
+        hatted.face.masks[.headCover] = RenderMask(
             width: real.width, height: real.height,
             values: [UInt8](
                 repeating: HairBoundary.coverageThreshold - 1, count: real.values.count),
@@ -347,7 +347,7 @@ struct DetectionNoticeTests {
 
         // The control: the frame's real hair mask, which really is traceable.
         let real = HairMaskFixtures.renderInput(frame)
-        #expect(real.masks[.hair]?.values.contains(255) == true)
+        #expect(real.masks[.headCover]?.values.contains(255) == true)
         #expect(graph.detectionNotices(for: SyntheticHead.request(sliders, faces: [real])).isEmpty)
 
         // The same frame, the same 512² plane and the same affine — read out of
@@ -355,7 +355,7 @@ struct DetectionNoticeTests {
         var hatted = real
         var hatMask = frame.mask
         hatMask.values = frame.labels.map { $0 == 18 ? 255 : 0 }
-        hatted.masks[.hair] = hatMask
+        hatted.masks[.headCover] = hatMask
         #expect(hatMask.width == frame.mask.width && hatMask.height == frame.mask.height)
         #expect(hatMask.maskToImage == frame.mask.maskToImage)
         // The premise, measured rather than assumed: nothing in this plane
@@ -400,7 +400,7 @@ struct DetectionNoticeTests {
 
         let node = try WarpRenderNode(context: context)
         var bald = SyntheticHead.make()
-        bald.face.masks[.hair] = nil
+        bald.face.masks[.headCover] = nil
         let request = SyntheticHead.request(
             HeadReshapeRenderTests.allHead, faces: [bald.face])
         #expect(node.detectionNotice(for: request) == nil)

@@ -61,11 +61,23 @@ final class FaceAnalyzerFaceInputProvider: FaceInputProviding {
         }
     }
 
+    /// The whole head is parsed only in a build whose "Đầu" sliders are on.
+    static func options() -> FaceAnalyzerOptions {
+        var options = FaceAnalyzerOptions()
+        if RPEngineFeatureFlags.headSliders {
+            options.parsing?.headCropScale =
+                FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale
+        }
+        return options
+    }
+
     /// Builds one if the flags are on and the models were found.
     static func standard(models: FaceAnalyzer.Models?) -> Outcome {
         guard let models else { return .noModels }
         do {
-            return .ready(FaceAnalyzerFaceInputProvider(analyzer: try FaceAnalyzer(models: models)))
+            return .ready(
+                FaceAnalyzerFaceInputProvider(
+                    analyzer: try FaceAnalyzer(models: models, options: options())))
         } catch {
             return .analyzerFailed(error)
         }

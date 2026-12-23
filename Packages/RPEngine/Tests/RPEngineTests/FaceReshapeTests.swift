@@ -460,10 +460,13 @@ struct FaceReshapeTests {
         guard
             let built = FaceReshape.controlPoints(faces: [face], sliders: sliders, imageSize: size)
         else { return 0 }
+        return smallestCell(built.control, size)
+    }
+
+    static func smallestCell(_ control: MLSDeformation.ControlPoints, _ size: CGSize) -> Double {
         let options = FaceReshape.options(for: .preview)
         let side = options.gridWidth
-        let points = MLSDeformation.grid(
-            control: built.control, options: options, imageSize: size)
+        let points = MLSDeformation.grid(control: control, options: options, imageSize: size)
         let unit = Double(size.width * size.height) / Double((side - 1) * (side - 1))
         func area(_ a: Int, _ b: Int, _ c: Int) -> Double {
             let (p, q, r) = (points[a], points[b], points[c])

@@ -63,6 +63,9 @@ public struct RenderMask: Sendable, Equatable {
 /// mask that nothing can produce.
 public enum RenderMaskKind: String, Sendable, CaseIterable, Codable {
     case skin, hair, eyes, brows, lips, mouth, neck, nose, eyeglasses, ears
+    /// Hair and hat together, from a crop wide enough for the whole head
+    /// (docs/ADR-0045). For the outline of the head: ``hair`` is cut off at the top.
+    case headCover
 }
 
 /// One face as the render graph sees it: geometry in image pixels, plus the

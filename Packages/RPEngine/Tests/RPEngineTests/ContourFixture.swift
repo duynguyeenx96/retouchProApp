@@ -100,7 +100,7 @@ enum ContourFixture {
             CGPoint(x: CGFloat(lobes[index].centre.x), y: CGFloat(lobes[index].centre.y))
         }
         // Build order (ContourMask.lobes): cheek highlight L, cheek shadow L,
-        // cheek highlight R, cheek shadow R, nose, then six jaw segments starting
+        // cheek highlight R, cheek shadow R, nose, then the jaw segments starting
         // on the subject's right.
         disc(centre(2), .cheekHighlight)
         disc(centre(3), .cheekShadow)

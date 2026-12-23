@@ -138,6 +138,37 @@ struct FaceAnalyzerTests {
         #expect(analysis.timings.landmarkMs > 0)
     }
 
+    /// docs/ADR-0045: the face crop ends below the top of the hair.
+    @Test("The wide crop, when asked for, sees the top of the hair")
+    func theWideCropSeesTheWholeHead() async throws {
+        let models = try #require(Self.models, "Phase 2 / spike models missing")
+        try #require(models.parsing != nil)
+        let image = try #require(Self.testImage(), "spike S2 fixture missing")
+        enableFlags()
+        defer { disableFlags() }
+
+        let plain = try await FaceAnalyzer(models: models)
+            .analyze(image, visionBoxes: [Self.standInFaceBox])
+        #expect(plain.faces.first?.headParsing == nil)
+
+        var options = FaceAnalyzerOptions()
+        options.parsing?.headCropScale = FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale
+        let face = try #require(
+            try await FaceAnalyzer(models: models, options: options)
+                .analyze(image, visionBoxes: [Self.standInFaceBox]).faces.first)
+        let near = try #require(face.parsing)
+        let head = try #require(face.headParsing)
+        #expect(near == plain.faces.first?.parsing)
+        #expect(abs(head.region.side / near.region.side - 2.5 / 1.87) < 0.01)
+        #expect(head.region.rotation == near.region.rotation)
+        // The top of the wide crop is well above the top of the near one.
+        let top = CGPoint(x: 256, y: 0)
+        #expect(
+            top.applying(head.region.outputToImage).y
+                < top.applying(near.region.outputToImage).y - 0.2 * face.faceWidth)
+        #expect(head.coverage()[Int(FaceParsingClass.hair.rawValue)] > 0.05)
+    }
+
     @Test("Turning parsing off skips stage 4 entirely")
     func parsingCanBeDisabled() async throws {
         let models = try #require(Self.models, "Phase 2 / spike models missing")

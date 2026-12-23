@@ -1,6 +1,7 @@
 # ADR-0022 — "Đầu": warping the head by its hair silhouette
 
 Status: accepted — 2026-09-15
+Amended by: ADR-0045 (2026-12-23): on by default on the Mac
 Scope: Phase 6 §6.2, "Đầu (head reshape) — warp cả khung đầu/viền tóc, không chỉ
 landmark mặt". **Engine only this round**: a CPU trace of the parsing model's
 hair mask, three sliders, and the control points they become inside the warp node

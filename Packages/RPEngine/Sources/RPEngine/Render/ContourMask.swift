@@ -141,13 +141,12 @@ enum ContourMask {
     // MARK: - Budget
 
     /// Lobes per face: 2 cheek highlights + 2 cheek shadows + 1 nose bridge +
-    /// 6 jaw segments.
-    static let lobesPerFace = 11
+    /// 10 jaw segments.
+    static let lobesPerFace = 15
     /// Hard cap on the uploaded buffer. The kernel loops over every lobe for
     /// every pixel, so this is a cost ceiling and not just an allocation one:
-    /// 128 lobes is ~11 faces, and a frame with twelve faces in it is not a
-    /// portrait retouch.
-    static let maxLobes = 128
+    /// 256 lobes is 17 faces, a large family photo.
+    static let maxLobes = 256
 
     // MARK: - Geometry constants (fractions of faceWidth, or of a `t` span)
 
@@ -172,11 +171,12 @@ enum ContourMask {
     /// midline, so the highlight cannot spill onto an eye.
     static let noseHalfLength = 0.62
     static let noseHalfWidth = 0.055
-    /// Jaw: each side's nine oval points are taken in three groups of three; a
-    /// segment's half-length is half its group's span plus this overlap, so the
-    /// three lobes form a continuous band rather than three beads.
-    static let jawOverlap = 0.05
-    static let jawHalfWidth = 0.055
+    /// Jaw: this many segments a side, evenly along the oval. A segment reaches as
+    /// far as the centre of the next one: the falloff of two such neighbours adds
+    /// up to 1 all the way between them, so they are one band and not beads. Five
+    /// keep the weakest point at 0.9 of the peak on 22 real faces (docs/ADR-0045).
+    static let jawSegments = 5
+    static let jawHalfWidth = 0.07
     /// How far inside the oval the jaw shadow sits, × faceWidth. A contour on the
     /// oval line itself would darken the background half of its own falloff.
     static let jawInset = 0.03
@@ -310,32 +310,39 @@ enum ContourMask {
             }
         }
 
-        // --- Jaw: three segments per side along the face oval, pushed slightly
+        // --- Jaw: a run of segments per side along the face oval, pushed slightly
         //     inside it.
         if sliders.jaw > 0 {
             let amount = sliders.jaw / 100
             let inward = point(t: 0.45, u: 0)
             for indices in [jawRight, jawLeft] {
-                for group in stride(from: 0, to: indices.count - 2, by: 3) {
-                    let a = landmarks[indices[group]]
-                    let b = landmarks[indices[group + 1]]
-                    let c = landmarks[indices[group + 2]]
-                    let spanX = c.x - a.x
-                    let spanY = c.y - a.y
-                    let length = hypot(spanX, spanY)
-                    guard length > 0.02 * w else { continue }
-                    var centre = CGPoint(x: (a.x + b.x + c.x) / 3, y: (a.y + b.y + c.y) / 3)
-                    let toInside = CGVector(dx: inward.x - centre.x, dy: inward.y - centre.y)
-                    let inwardLength = hypot(toInside.dx, toInside.dy)
-                    if inwardLength > 0 {
-                        centre.x += toInside.dx / inwardLength * CGFloat(jawInset) * w
-                        centre.y += toInside.dy / inwardLength * CGFloat(jawInset) * w
-                    }
+                let line = indices.map { index -> CGPoint in
+                    let p = landmarks[index]
+                    let d = CGVector(dx: inward.x - p.x, dy: inward.y - p.y)
+                    let length = hypot(d.dx, d.dy)
+                    guard length > 0 else { return p }
+                    let step = CGFloat(jawInset) * w / length
+                    return CGPoint(x: p.x + d.dx * step, y: p.y + d.dy * step)
+                }
+                let centres = spread(jawSegments, along: line)
+                guard let first = centres.first, let last = centres.last,
+                    hypot(last.x - first.x, last.y - first.y) > 0.1 * w
+                else { continue }
+                for (i, centre) in centres.enumerated() {
+                    let before = centres[max(i - 1, 0)]
+                    let after = centres[min(i + 1, centres.count - 1)]
+                    let span = hypot(after.x - before.x, after.y - before.y)
+                    guard span > 0 else { continue }
+                    let reach =
+                        (hypot(centre.x - before.x, centre.y - before.y)
+                            + hypot(after.x - centre.x, after.y - centre.y))
+                        / (i == 0 || i == centres.count - 1 ? 1 : 2)
                     out.append(
                         lobe(
                             centre: centre,
-                            axis: CGVector(dx: spanX / length, dy: spanY / length),
-                            halfAlong: length / 2 + CGFloat(jawOverlap) * w,
+                            axis: CGVector(
+                                dx: (after.x - before.x) / span, dy: (after.y - before.y) / span),
+                            halfAlong: max(reach, CGFloat(jawHalfWidth) * w),
                             halfAcross: CGFloat(jawHalfWidth) * w,
                             strength: -amount * jawStrength))
                 }
@@ -343,6 +350,25 @@ enum ContourMask {
         }
 
         return out
+    }
+
+    /// `count` points in the middle of as many equal stretches of `line`.
+    static func spread(_ count: Int, along line: [CGPoint]) -> [CGPoint] {
+        let lengths = zip(line, line.dropFirst()).map { hypot($1.x - $0.x, $1.y - $0.y) }
+        let total = lengths.reduce(0, +)
+        guard count > 0, total > 0 else { return [] }
+        return (0..<count).map { k in
+            var rest = total * (CGFloat(k) + 0.5) / CGFloat(count)
+            var i = 0
+            while i < lengths.count - 1, rest > lengths[i] {
+                rest -= lengths[i]
+                i += 1
+            }
+            let f = lengths[i] > 0 ? rest / lengths[i] : 0
+            return CGPoint(
+                x: line[i].x + (line[i + 1].x - line[i].x) * f,
+                y: line[i].y + (line[i + 1].y - line[i].y) * f)
+        }
     }
 
     // MARK: - Evaluation

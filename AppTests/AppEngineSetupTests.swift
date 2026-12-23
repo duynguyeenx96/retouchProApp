@@ -30,7 +30,11 @@ struct AppEngineSetupTests {
         let mls = RPEngineFeatureFlags.mlsMeshWarp
         let brush = RPEngineFeatureFlags.manualMask
         let blemish = RPEngineFeatureFlags.blemishHeal
+        let contour = RPEngineFeatureFlags.contourSliders
+        let head = RPEngineFeatureFlags.headSliders
         defer {
+            RPEngineFeatureFlags.contourSliders = contour
+            RPEngineFeatureFlags.headSliders = head
             RPEngineFeatureFlags.blemishHeal = blemish
             RPEngineFeatureFlags.manualMask = brush
             RPEngineFeatureFlags.colorSliders = color
@@ -53,7 +57,21 @@ struct AppEngineSetupTests {
             // same terms, so it is in the same list.
             // "blemish" is "Tẩy vết" (docs/ADR-0028): inactive until a spot
             // exists, so turning it on changes no untouched document.
-            #expect(enabled == ["color", "skin", "warp", "eyesTeeth", "manualMask", "blemish"])
+            // "Tạo khối" and "Đầu" are measured on the Mac only.
+            #if os(macOS)
+                #expect(
+                    enabled == [
+                        "color", "contour", "skin", "warp", "head", "eyesTeeth", "manualMask",
+                        "blemish",
+                    ])
+                #expect(RPEngineFeatureFlags.contourSliders)
+                #expect(RPEngineFeatureFlags.headSliders)
+                #expect(
+                    FaceAnalyzerFaceInputProvider.options().parsing?.headCropScale
+                        == FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale)
+            #else
+                #expect(enabled == ["color", "skin", "warp", "eyesTeeth", "manualMask", "blemish"])
+            #endif
             #expect(RPEngineFeatureFlags.manualMask)
             #expect(RPEngineFeatureFlags.blemishHeal)
             #expect(RPEngineFeatureFlags.colorSliders)
@@ -79,9 +97,13 @@ struct AppEngineSetupTests {
             RPEngineFeatureFlags.eyesTeethSliders = false
             RPEngineFeatureFlags.manualMask = false
             RPEngineFeatureFlags.blemishHeal = false
+            RPEngineFeatureFlags.headSliders = false
             let enabled = AppEngineSetup.enableRenderGraph(
-                disabled: ["warp", "skin", "manualMask", "blemish"])
+                disabled: ["warp", "skin", "contour", "manualMask", "blemish"])
             #expect(enabled == ["color", "eyesTeeth"])
+            // "Đầu" is part of the warp, and goes with it.
+            #expect(RPEngineFeatureFlags.headSliders == false)
+            #expect(FaceAnalyzerFaceInputProvider.options().parsing?.headCropScale == nil)
             #expect(RPEngineFeatureFlags.blemishHeal == false)
             // The brush answers to the same list, and switching it off leaves
             // the groups it would have narrowed exactly as they were.

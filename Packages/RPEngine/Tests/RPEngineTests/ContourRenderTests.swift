@@ -160,7 +160,7 @@ struct ContourRenderTests {
         #expect(count(ContourSliders()) == 0)
         #expect(count(ContourSliders(cheek: 100)) == 4)  // 2 highlights + 2 shadows
         #expect(count(ContourSliders(nose: 100)) == 1)
-        #expect(count(ContourSliders(jaw: 100)) == 6)  // 3 segments per side
+        #expect(count(ContourSliders(jaw: 100)) == 2 * ContourMask.jawSegments)
         #expect(count(Self.allContour) == ContourMask.lobesPerFace)
 
         // Highlights dodge, shadows burn — the sign is the direction, and it is
@@ -383,6 +383,27 @@ struct ContourRenderTests {
         #expect(cheek == 0, "the cheekbone moved by \(cheek)")
         #expect(hollow == 0, "the cheek hollow moved by \(hollow)")
         #expect(forehead == 0, "the forehead centre moved by \(forehead)")
+    }
+
+    @Test("The jaw shadow is one band from ear to chin, not three beads")
+    func jawIsContinuous() {
+        var faces = [SyntheticFaceMesh.renderInput(width: 200, centre: CGPoint(x: 192, y: 150))]
+        faces += FaceLandmarkFixtures.a6300.map { FaceLandmarkFixtures.renderInput($0) }
+        for face in faces {
+            let lobes = ContourMask.lobes(faces: [face], sliders: ContourSliders(jaw: 100))
+            for side in [lobes.prefix(ContourMask.jawSegments), lobes.suffix(ContourMask.jawSegments)] {
+                let centres = side.map {
+                    CGPoint(x: CGFloat($0.centre.x), y: CGFloat($0.centre.y))
+                }
+                for (a, b) in zip(centres, centres.dropFirst()) {
+                    for f in stride(from: 0.0, through: 1, by: 0.1) {
+                        let point = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
+                        let value = ContourMask.value(at: point, lobes: lobes)
+                        #expect(value < -0.48 && value > -0.7, "\(f): \(value)")
+                    }
+                }
+            }
+        }
     }
 
     @Test("Hàm darkens the jaw band and leaves the forehead and the background at exactly 0")

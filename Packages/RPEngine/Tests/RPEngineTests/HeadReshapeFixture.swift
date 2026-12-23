@@ -284,7 +284,7 @@ enum HairMaskFixtures {
     /// `FaceRenderInput` for one frame, with the hair mask attached.
     static func renderInput(_ frame: Frame, scale: CGFloat = 1) -> FaceRenderInput {
         var input = FaceLandmarkFixtures.renderInput(frame.mesh)
-        input.masks[.hair] = frame.mask
+        input.masks[.headCover] = frame.mask
         return scale == 1 ? input : input.scaled(by: scale)
     }
 
@@ -302,7 +302,7 @@ enum HairMaskFixtures {
         var mask = frame.mask
         mask.maskToImage = mask.maskToImage.concatenating(
             CGAffineTransform(translationX: origin.x, y: origin.y))
-        input.masks[.hair] = mask
+        input.masks[.headCover] = mask
         return (input, full.imageSize)
     }
 }
@@ -369,7 +369,7 @@ enum SyntheticHead {
     ) -> Head {
         var face = SyntheticFaceMesh.renderInput(
             width: faceWidth, centre: centre, rotation: rotation)
-        face.masks[.hair] = hairMask(
+        face.masks[.headCover] = hairMask(
             face: face, width: width, height: height, maskScale: maskScale, clipped: clipped)
         return Head(face: face, width: width, height: height)
     }

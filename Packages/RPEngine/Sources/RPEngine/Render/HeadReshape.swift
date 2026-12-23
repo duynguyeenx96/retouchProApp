@@ -118,10 +118,9 @@ public struct HeadSliders: Sendable, Equatable {
 /// điểm) ra ngoài theo tỉ lệ neo vào biên tóc đó."* The ring is the "expanded
 /// oval anchored to the hair boundary": each usable oval landmark is pushed a
 /// fixed **fraction of the way to the hairline along its own ray**, so it is
-/// anchored to the measured silhouette rather than to a pixel constant, and it
-/// carries an intermediate silhouette weight. Without it, ``HeadSliders/volume``
-/// would step from 0 at the oval to 1 at the hairline across whatever gap the
-/// hairstyle happens to leave, and MLS would shear that gap.
+/// anchored to the measured silhouette rather than to a pixel constant.
+/// ``HeadSliders/volume`` leaves it and the hairline where they are and moves the
+/// outline, so the hair itself takes the stretch (docs/ADR-0045).
 ///
 /// ## How this composes with "Mặt"
 /// The two groups are solved as **one** handle set, because two warp passes mean
@@ -187,6 +186,31 @@ public enum HeadReshape {
     /// widens the sides rather than dragging the silhouette down the face.
     public static let crownCentreT: CGFloat = 0.30
 
+    /// ``HeadSliders/size`` is whole down to the chin (`t = 1`) and gone here, at
+    /// the shoulders. Without the end the scale went on below the pivot and drew
+    /// the shoulders in almost as much as the crown (docs/ADR-0045).
+    public static let bodyT: CGFloat = 1.55
+
+    static func sizeWeight(t: CGFloat) -> CGFloat {
+        1 - FaceMeshFrame.ramp(t, from: 1, to: bodyT)
+    }
+
+    /// Over this many face widths from the edge of the picture the head sliders
+    /// fade out: there is nothing outside to pull in, and the edge itself is
+    /// pinned.
+    public static let edgeFadeFraction: CGFloat = 0.5
+
+    /// Identity handles round the head and over the body, so that only the head
+    /// moves: a lattice in face widths across and face lengths down the face axis.
+    static let surroundU: [CGFloat] = [-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4]
+    static let surroundT: [CGFloat] = [-1.9, -1.2, -0.5, 0.1, 0.7, 1.6, 2.3, 3.0]
+    /// How far above the shoulders such a point keeps from hair and face, in face
+    /// widths: the room the picture has to stretch in.
+    static let surroundClearance: CGFloat = 0.5
+    /// A boundary point with hair at any of these distances further out, in face
+    /// widths, is the hairline or a lock over the forehead, not the outline.
+    static let hairDepths: [CGFloat] = [0.06, 0.12, 0.2, 0.3, 0.45, 0.6]
+
     /// ``HeadSliders/width`` is at full weight at or above the eye line and 0 at
     /// or below the cheek line — where "Gò má" and "Bóp mặt" take over. The two
     /// bands do not overlap, so "Đầu" cannot quietly re-slim a face.
@@ -204,9 +228,7 @@ public enum HeadReshape {
     // MARK: - The expanded ring
 
     /// How far along the ray from the crown centre to the hairline the expanded
-    /// ring sits: half way. Its silhouette weight is the same number, so
-    /// ``HeadSliders/volume`` ramps 0 → ½ → 1 from the face to the hairline
-    /// instead of stepping.
+    /// ring sits: half way.
     public static let ringFraction: CGFloat = 0.5
     /// A ray whose hairline hit is further than this many face widths from the
     /// oval landmark is discarded: on a long hairstyle a ray cast past the jaw
@@ -228,7 +250,7 @@ public enum HeadReshape {
 
     /// Identity handles per image edge — the same mandatory border pinning
     /// ``FaceReshape/borderAnchorsPerEdge`` documents (ADR-0007).
-    public static let borderAnchorsPerEdge = FaceReshape.borderAnchorsPerEdge
+    public static let borderAnchorsPerEdge = 24
 
     // MARK: - Output
 
@@ -237,15 +259,19 @@ public enum HeadReshape {
     public enum Role: Sendable, Equatable {
         /// A point of the 478-point mesh. Silhouette weight 0.
         case faceMesh
-        /// A point of the expanded oval ring. Silhouette weight ``ringFraction``.
+        /// A point of the expanded oval ring. Silhouette weight 0.
         case expandedRing
         /// A traced, unclipped hair-boundary point. Silhouette weight 1.
         case hairBoundary
+        /// The inner edge of the hair, against the face. Silhouette weight 0: hair
+        /// that gains volume does not climb up the forehead.
+        case hairline
+        /// Background and body round the head. Never moves.
+        case surround
 
         public var silhouetteWeight: CGFloat {
             switch self {
-            case .faceMesh: 0
-            case .expandedRing: ringFraction
+            case .faceMesh, .expandedRing, .hairline, .surround: 0
             case .hairBoundary: 1
             }
         }
@@ -272,6 +298,8 @@ public enum HeadReshape {
         /// crop. Clipped points carry no silhouette information, so they neither
         /// move nor pin (``HairBoundary/Point/isClipped``).
         public var hair: [CGPoint]
+        /// For each point of ``hair``: whether it is the edge against the face.
+        public var isHairline: [Bool]
         /// The full resampled ring, clipped points included, as a closed polygon
         /// — needed to cast the ring's rays even where the outline is cut.
         public var polygon: [HairBoundary.Point]
@@ -335,8 +363,9 @@ public enum HeadReshape {
             var dy: CGFloat = 0
 
             if sizeDelta != 0 {
-                dx += sizeDelta * (point.x - pivot.x)
-                dy += sizeDelta * (point.y - pivot.y)
+                let delta = sizeDelta * sizeWeight(t: frame.t(point))
+                dx += delta * (point.x - pivot.x)
+                dy += delta * (point.y - pivot.y)
             }
 
             if widthAmount > 0 {
@@ -510,9 +539,38 @@ public enum HeadReshape {
                     y: point.y + (hit.y - point.y) * ringFraction))
         }
 
+        let isHairline = usable.map { point -> Bool in
+            let dx = point.x - centre.x
+            let dy = point.y - centre.y
+            let radius = hypot(dx, dy)
+            guard radius > 0 else { return false }
+            return hairDepths.contains { depth in
+                let step = depth * faceWidth / radius
+                return contains(
+                    polygon, CGPoint(x: point.x + dx * step, y: point.y + dy * step))
+            }
+        }
+
         return Silhouette(
-            outline: outline, hair: usable, polygon: polygon, ring: ring,
-            clippedCount: clipped)
+            outline: outline, hair: usable, isHairline: isHairline, polygon: polygon,
+            ring: ring, clippedCount: clipped)
+    }
+
+    /// Even-odd test against the closed outline.
+    static func contains(_ polygon: [HairBoundary.Point], _ point: CGPoint) -> Bool {
+        var inside = false
+        var previous = polygon.count - 1
+        for i in polygon.indices {
+            let a = polygon[i].location
+            let b = polygon[previous].location
+            if (a.y > point.y) != (b.y > point.y),
+                point.x < (b.x - a.x) * (point.y - a.y) / (b.y - a.y) + a.x
+            {
+                inside.toggle()
+            }
+            previous = i
+        }
+        return inside
     }
 
     /// Where the ray from `centre` through `point` first crosses the hair
@@ -580,7 +638,8 @@ public enum HeadReshape {
     /// used, so a caller that wants both does not trace the mask twice.
     static func build(
         landmarks: [CGPoint], faceWidth: CGFloat, hair: RenderMask?,
-        face: FaceSliders, head: HeadSliders, cache: SilhouetteCache? = nil
+        face: FaceSliders, head: HeadSliders, imageSize: CGSize? = nil,
+        cache: SilhouetteCache? = nil
     ) -> (handles: [Handle], silhouette: Silhouette?) {
         let faceHandles = FaceReshape.handles(
             landmarks: landmarks, faceWidth: faceWidth, sliders: face)
@@ -599,6 +658,15 @@ public enum HeadReshape {
             )
         }
 
+        func displacement(at point: CGPoint, silhouetteWeight: CGFloat) -> CGVector {
+            let whole = field.displacement(at: point, silhouetteWeight: silhouetteWeight)
+            guard let imageSize else { return whole }
+            let toEdge = min(
+                point.x, point.y, imageSize.width - point.x, imageSize.height - point.y)
+            let fade = FaceMeshFrame.ramp(toEdge, from: 0, to: edgeFadeFraction * faceWidth)
+            return CGVector(dx: whole.dx * fade, dy: whole.dy * fade)
+        }
+
         var reshaped: [Int: CGPoint] = [:]
         reshaped.reserveCapacity(faceHandles.count)
         for handle in faceHandles { reshaped[handle.index] = handle.destination }
@@ -612,7 +680,7 @@ public enum HeadReshape {
         for index in headHandleIndices {
             let source = landmarks[index]
             let base = reshaped[index] ?? source
-            let delta = field.displacement(at: source, silhouetteWeight: 0)
+            let delta = displacement(at: source, silhouetteWeight: 0)
             out.append(
                 Handle(
                     index: index, source: source,
@@ -627,7 +695,7 @@ public enum HeadReshape {
         func add(_ point: CGPoint, _ role: Role) {
             for other in meshPoints
             where hypot(point.x - other.x, point.y - other.y) < minimum { return }
-            let delta = field.displacement(at: point, silhouetteWeight: role.silhouetteWeight)
+            let delta = displacement(at: point, silhouetteWeight: role.silhouetteWeight)
             out.append(
                 Handle(
                     index: nil, source: point,
@@ -635,7 +703,31 @@ public enum HeadReshape {
                     role: role))
         }
         for point in silhouette.ring { add(point, .expandedRing) }
-        for point in silhouette.hair { add(point, .hairBoundary) }
+        for (index, point) in silhouette.hair.enumerated() {
+            add(point, silhouette.isHairline[index] ? .hairline : .hairBoundary)
+        }
+
+        // 3. What must stay: the body, and the background beyond the hair.
+        let near = surroundClearance * faceWidth
+        for t in surroundT {
+            for u in surroundU {
+                let onAxis = axisPoint(field.frame, t: t)
+                let point = CGPoint(
+                    x: onAxis.x + field.frame.lateral.dx * u * faceWidth,
+                    y: onAxis.y + field.frame.lateral.dy * u * faceWidth)
+                if t < bodyT {
+                    func isNear(_ other: CGPoint) -> Bool {
+                        hypot(point.x - other.x, point.y - other.y) < near
+                    }
+                    guard !contains(silhouette.polygon, point),
+                        !silhouette.polygon.contains(where: { isNear($0.location) }),
+                        !meshPoints.contains(where: { isNear($0) })
+                    else { continue }
+                }
+                out.append(
+                    Handle(index: nil, source: point, destination: point, role: .surround))
+            }
+        }
 
         return (out, silhouette)
     }
@@ -645,6 +737,14 @@ public enum HeadReshape {
     /// `nil` when nothing would move — which the node turns into an exact copy,
     /// so "slider at 0", "no hair mask" and "a face the mesh could not describe"
     /// all leave the picture bit-exact rather than resampling it.
+    /// The head and the hair round it, as far as the sliders move anything.
+    static func isOnHead(_ point: CGPoint, of face: FaceRenderInput) -> Bool {
+        guard let frame = FaceMeshFrame(landmarks: face.landmarks, faceWidth: face.faceWidth)
+        else { return false }
+        let t = frame.t(point)
+        return t > -1.2 && t < bodyT && abs(frame.u(point)) < 1.2 * frame.width
+    }
+
     public static func controlPoints(
         faces: [FaceRenderInput], face: FaceSliders, head: HeadSliders, imageSize: CGSize,
         cache: SilhouetteCache? = nil
@@ -658,13 +758,18 @@ public enum HeadReshape {
         for input in faces {
             let built = build(
                 landmarks: input.landmarks, faceWidth: input.faceWidth,
-                hair: input.masks[.hair], face: face, head: head, cache: cache)
+                hair: input.masks[.headCover], face: face, head: head, imageSize: imageSize,
+                cache: cache)
             if let silhouette = built.silhouette {
                 clipped += silhouette.clippedCount
-                let added = built.handles.count { $0.role != .faceMesh }
+                let added = built.handles.count { $0.role != .faceMesh && $0.role != .surround }
                 crowded += silhouette.ring.count + silhouette.hair.count - added
             }
-            handles += built.handles
+            // One person's still body must not hold the head of the next one.
+            handles += built.handles.filter { handle in
+                handle.role != .surround
+                    || !faces.contains { $0.landmarks != input.landmarks && isOnHead(handle.source, of: $0) }
+            }
         }
         guard !handles.isEmpty else { return nil }
 
@@ -688,7 +793,7 @@ public enum HeadReshape {
             movedHandleCount: moved, borderAnchorCount: control.count - handles.count,
             faceMeshHandleCount: handles.count { $0.role == .faceMesh },
             ringHandleCount: handles.count { $0.role == .expandedRing },
-            hairHandleCount: handles.count { $0.role == .hairBoundary },
+            hairHandleCount: handles.count { $0.role == .hairBoundary || $0.role == .hairline },
             clippedPointCount: clipped, crowdedPointCount: crowded)
     }
 }

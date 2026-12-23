@@ -157,6 +157,7 @@ public actor FaceAnalyzer {
             timings.landmarkMs += Self.ms(since: t2)
 
             var parsed: ParsedFace?
+            var head: ParsedFace?
             if let parsing, let parsingOptions = options.parsing {
                 let t3 = DispatchTime.now().uptimeNanoseconds
                 let region = parsingRegion(
@@ -164,13 +165,22 @@ public actor FaceAnalyzer {
                 let buffer = try renderer.render(image, region: region)
                 parsed = ParsedFace(
                     mask: try parsing.predict(image: buffer), region: region)
+                if let scale = parsingOptions.headCropScale {
+                    var wide = parsingOptions
+                    wide.cropScale = scale
+                    let region = parsingRegion(
+                        for: refined.detection, roll: roi.rotation, options: wide)
+                    let buffer = try renderer.render(image, region: region)
+                    head = ParsedFace(mask: try parsing.predict(image: buffer), region: region)
+                }
                 timings.parsingMs += Self.ms(since: t3)
             }
 
             faces.append(
                 AnalyzedFace(
                     visionBox: box, detectorRegion: refined.region,
-                    detection: refined.detection, landmarks: mesh, parsing: parsed))
+                    detection: refined.detection, landmarks: mesh, parsing: parsed,
+                    headParsing: head))
         }
 
         faces.sort { $0.detection.score > $1.detection.score }

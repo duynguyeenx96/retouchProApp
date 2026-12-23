@@ -1491,6 +1491,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-23) — Bật "Đầu" và "Tạo khối" trên Mac (ADR-0045)**
+
+- "Đầu": nhận đủ đỉnh đầu và mũ nhờ một lượt nhận diện khung rộng riêng cho tóc. "Thu nhỏ đầu" không còn kéo theo vai,
+  "Phồng tóc" không đẩy chân tóc lên, đầu sát mép ảnh không bị gấp hình.
+- "Tạo khối": bóng ở hàm là một dải liền từ mang tai tới cằm.
+- iPhone vẫn tắt cả hai. Độ mạnh chưa có người làm retouch duyệt. Chưa bấm thử trên app thật.
+
 **Cập nhật (2026-12-23) — Nhớ thư mục xuất**
 
 - Thư mục chọn trong hộp thoại Xuất được giữ lại cho lần mở app sau, kể cả khi thư mục đã đổi tên hay chuyển chỗ.

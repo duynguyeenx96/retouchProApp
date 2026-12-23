@@ -154,12 +154,12 @@ struct HeadReshapeGeometryTests {
         let silhouette = try #require(
             HeadReshape.silhouette(
                 landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-                hair: head.face.masks[.hair]))
+                hair: head.face.masks[.headCover]))
         #expect(silhouette.clippedCount > 0)
         #expect(silhouette.hair.count == silhouette.polygon.count - silhouette.clippedCount)
         let handles = HeadReshape.handles(
             landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-            hair: head.face.masks[.hair], face: FaceSliders(), head: HeadSliders(volume: 100))
+            hair: head.face.masks[.headCover], face: FaceSliders(), head: HeadSliders(volume: 100))
         #expect(handles.count { $0.role == .hairBoundary } <= silhouette.hair.count)
     }
 
@@ -255,12 +255,12 @@ struct HeadReshapeGeometryTests {
 
         // An empty hair mask is the same answer (a hat, a bald subject).
         var bald = face
-        bald.masks[.hair] = RenderMask(
+        bald.masks[.headCover] = RenderMask(
             width: 64, height: 64, values: [UInt8](repeating: 0, count: 64 * 64),
             maskToImage: .identity)
         #expect(
             HeadReshape.handles(
-                landmarks: bald.landmarks, faceWidth: bald.faceWidth, hair: bald.masks[.hair],
+                landmarks: bald.landmarks, faceWidth: bald.faceWidth, hair: bald.masks[.headCover],
                 face: FaceSliders(), head: HeadSliders(size: 100)).isEmpty)
     }
 
@@ -270,7 +270,7 @@ struct HeadReshapeGeometryTests {
         let face = FaceSliders(slim: 40, chin: 30, eyeSize: 20, lipFullness: 50)
         let mine = HeadReshape.handles(
             landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-            hair: head.face.masks[.hair], face: face, head: HeadSliders())
+            hair: head.face.masks[.headCover], face: face, head: HeadSliders())
         let theirs = FaceReshape.handles(
             landmarks: head.face.landmarks, faceWidth: head.face.faceWidth, sliders: face)
         #expect(mine.count == theirs.count)
@@ -291,7 +291,7 @@ struct HeadReshapeGeometryTests {
         func built(_ sliders: HeadSliders) -> [HeadReshape.Handle] {
             HeadReshape.handles(
                 landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-                hair: head.face.masks[.hair], face: FaceSliders(), head: sliders)
+                hair: head.face.masks[.headCover], face: FaceSliders(), head: sliders)
         }
 
         // --- size: everything moves toward the pivot, the crown most.
@@ -356,7 +356,7 @@ struct HeadReshapeGeometryTests {
         let silhouette = try #require(
             HeadReshape.silhouette(
                 landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-                hair: head.face.masks[.hair]))
+                hair: head.face.masks[.headCover]))
         #expect(!silhouette.ring.isEmpty)
 
         let frame = FaceMeshFrame(
@@ -403,6 +403,126 @@ struct HeadReshapeGeometryTests {
         #expect(silhouette.ring.count >= above - 2)
     }
 
+    // MARK: - Only the head moves (docs/ADR-0045)
+
+    /// Where the solved picture puts `point`, minus `point`, in face widths.
+    private static func shift(
+        _ point: CGPoint, _ head: SyntheticHead.Head, _ sliders: HeadSliders,
+        size: CGSize? = nil
+    ) throws -> CGVector {
+        let built = try #require(
+            HeadReshape.controlPoints(
+                faces: [head.face], face: FaceSliders(), head: sliders,
+                imageSize: size ?? CGSize(width: head.width, height: head.height)))
+        let q = MLSDeformation.evaluate(
+            point, control: built.control, options: FaceReshape.options(for: .export))
+        return CGVector(
+            dx: (q.x - point.x) / head.face.faceWidth, dy: (q.y - point.y) / head.face.faceWidth)
+    }
+
+    private static func roomyHead() -> SyntheticHead.Head {
+        SyntheticHead.make(
+            faceWidth: 200, centre: CGPoint(x: 600, y: 600), width: 1200, height: 1600)
+    }
+
+    @Test("A smaller head leaves the shoulders and the wall behind it alone")
+    func theBodyStays() throws {
+        let head = Self.roomyHead()
+        let frame = FaceMeshFrame(
+            landmarks: head.face.landmarks, faceWidth: head.face.faceWidth)!
+        let crown = try Self.shift(
+            HeadReshape.axisPoint(frame, t: -0.4), head, HeadSliders(size: 100))
+        #expect(crown.dy > 0.1)
+        for t in [1.6, 2, 2.6, 3.4] {
+            for u in [-1.5, -0.8, 0, 0.8, 1.5] {
+                let axis = HeadReshape.axisPoint(frame, t: t)
+                let point = CGPoint(x: axis.x + u * 200, y: axis.y)
+                let d = try Self.shift(point, head, HeadSliders(size: 100, width: 100, volume: 100))
+                #expect(hypot(d.dx, d.dy) < 0.04, "t \(t) u \(u): \(d)")
+            }
+        }
+        let wall = try Self.shift(CGPoint(x: 120, y: 420), head, HeadSliders(size: 100))
+        #expect(hypot(wall.dx, wall.dy) < 0.02)
+    }
+
+    @Test("Volume lifts the outline and not the hairline")
+    func volumeKeepsTheForehead() throws {
+        // A real one: the synthetic bob is hair over the face as well.
+        let frames = HairMaskFixtures.a6300
+        guard !frames.isEmpty else { return }
+        var withHairline = 0
+        for frame in frames {
+            let input = HairMaskFixtures.renderInput(frame)
+            let handles = HeadReshape.handles(
+                landmarks: input.landmarks, faceWidth: input.faceWidth,
+                hair: input.masks[.headCover], face: FaceSliders(), head: HeadSliders(volume: 100))
+            if handles.contains(where: { $0.role == .hairline }) { withHairline += 1 }
+            #expect(handles.allSatisfy { $0.role == .hairBoundary || $0.displacement == 0 })
+            #expect(handles.contains { $0.role == .hairBoundary && $0.displacement > 0 })
+        }
+        // On one frame the hairline lies on the mesh and gives way to it.
+        #expect(withHairline >= frames.count - 1)
+    }
+
+    @Test("At the edge of the picture nothing is pulled in")
+    func theEdgeStays() throws {
+        // The top of the hair is cut by the picture.
+        let head = SyntheticHead.make(
+            faceWidth: 200, centre: CGPoint(x: 400, y: 170), width: 800, height: 900)
+        for x in stride(from: 0, through: 800, by: 20) {
+            let d = try Self.shift(
+                CGPoint(x: CGFloat(x), y: 0), head,
+                HeadSliders(size: 100, width: 100, volume: 100))
+            #expect(abs(d.dy) < 0.015, "x \(x): \(d)")
+        }
+    }
+
+    @Test("The still points of one person do not hold the head of the next")
+    func twoPeople() throws {
+        let one = SyntheticHead.make(
+            faceWidth: 160, centre: CGPoint(x: 400, y: 500), width: 1200, height: 1200)
+        let two = SyntheticHead.make(
+            faceWidth: 160, centre: CGPoint(x: 720, y: 560), width: 1200, height: 1200)
+        let sliders = HeadSliders(size: 100)
+        let built = try #require(
+            HeadReshape.controlPoints(
+                faces: [one.face, two.face], face: FaceSliders(), head: sliders,
+                imageSize: CGSize(width: 1200, height: 1200)))
+        #expect(built.handles.contains { $0.role == .surround })
+        for face in [one.face, two.face] {
+            let frame = FaceMeshFrame(landmarks: face.landmarks, faceWidth: face.faceWidth)!
+            let crown = HeadReshape.axisPoint(frame, t: -0.3)
+            let q = MLSDeformation.evaluate(
+                crown, control: built.control, options: FaceReshape.options(for: .export))
+            #expect(q.y - crown.y > 0.08 * face.faceWidth)
+        }
+    }
+
+    @Test("No head slider folds the picture, alone or all at once")
+    func headSlidersDoNotFold() async {
+        var faces = [(Self.roomyHead().face, CGSize(width: 1200, height: 1600))]
+        for frame in HairMaskFixtures.a6300 {
+            faces.append((HairMaskFixtures.renderInput(frame), frame.mesh.imageSize))
+        }
+        await withTaskGroup(of: Double.self) { group in
+            for (face, size) in faces {
+                for sliders in [
+                    HeadSliders(size: 100), HeadSliders(width: 100), HeadSliders(volume: 100),
+                    HeadSliders(size: 100, width: 100, volume: 100),
+                ] {
+                    group.addTask {
+                        guard
+                            let built = HeadReshape.controlPoints(
+                                faces: [face], face: FaceSliders(), head: sliders, imageSize: size)
+                        else { return 0 }
+                        return FaceReshapeTests.smallestCell(built.control, size)
+                    }
+                }
+            }
+            for await area in group { #expect(area > 0.1) }
+        }
+    }
+
     @Test("Displacements scale exactly with the face")
     func headDisplacementsScaleWithTheFace() throws {
         let sliders = HeadSliders(size: 60, width: 70, volume: 80)
@@ -416,7 +536,7 @@ struct HeadReshapeGeometryTests {
         func handles(_ head: SyntheticHead.Head) -> [HeadReshape.Handle] {
             HeadReshape.handles(
                 landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-                hair: head.face.masks[.hair], face: FaceSliders(), head: sliders)
+                hair: head.face.masks[.headCover], face: FaceSliders(), head: sliders)
         }
         let a = handles(small).filter { $0.index != nil }
         let b = handles(large).filter { $0.index != nil }
@@ -450,7 +570,7 @@ struct HeadReshapeGeometryTests {
             var out: [Int: CGVector] = [:]
             for handle in HeadReshape.handles(
                 landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-                hair: head.face.masks[.hair], face: FaceSliders(), head: sliders)
+                hair: head.face.masks[.headCover], face: FaceSliders(), head: sliders)
             {
                 guard let index = handle.index else { continue }
                 out[index] = CGVector(
@@ -527,7 +647,7 @@ struct HeadReshapeGeometryTests {
 
         let combined = HeadReshape.handles(
             landmarks: head.face.landmarks, faceWidth: head.face.faceWidth,
-            hair: head.face.masks[.hair], face: face, head: sliders)
+            hair: head.face.masks[.headCover], face: face, head: sliders)
         let faceOnly = FaceReshape.handles(
             landmarks: head.face.landmarks, faceWidth: head.face.faceWidth, sliders: face)
         let field = try #require(
@@ -591,7 +711,7 @@ struct HeadReshapeGeometryTests {
             guard
                 let silhouette = HeadReshape.silhouette(
                     landmarks: input.landmarks, faceWidth: input.faceWidth,
-                    hair: input.masks[.hair]),
+                    hair: input.masks[.headCover]),
                 let mesh = FaceMeshFrame(
                     landmarks: input.landmarks, faceWidth: input.faceWidth)
             else { continue }

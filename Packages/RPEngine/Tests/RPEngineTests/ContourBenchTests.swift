@@ -145,7 +145,7 @@ struct ContourBenchTests {
             "anchors": [
                 "cheek": "tEyeLine/tCheekLine/tMouthLine + FaceMesh.cheekLeft/cheekRight",
                 "nose": "tNasion -> tNoseTip (both already computed by FaceReshape)",
-                "jaw": "FaceMesh.faceOval, cheek extreme -> chin, 3 segments per side",
+                "jaw": "FaceMesh.faceOval, cheek extreme -> chin, 5 segments per side",
             ],
             "constants_are_tuned": false,
         ]

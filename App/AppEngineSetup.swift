@@ -35,7 +35,8 @@ import RPVision
 enum AppEngineSetup {
 
     /// User-defaults key holding a comma-separated list of groups to keep off:
-    /// `color`, `skin`, `warp`, `eyesTeeth`, `manualMask`, `blemish`, `face`
+    /// `color`, `contour`, `skin`, `warp`, `head`, `eyesTeeth`, `manualMask`,
+    /// `blemish`, `face`
     /// (face analysis).
     static let disableKey = "RPDisableGroups"
 
@@ -60,6 +61,15 @@ enum AppEngineSetup {
             #if os(macOS)
                 RPEngineFeatureFlags.rawDevelopment = true
             #endif
+            // "Tạo khối" and, below, "Đầu": measured on the Mac only
+            // (Research/bench/p6-contour-macos.json, docs/ADR-0045), so on an
+            // iPhone their panels still say they are off.
+            #if os(macOS)
+                if !disabled.contains("contour") {
+                    RPEngineFeatureFlags.enableContourRenderGraph()
+                    enabled.append("contour")
+                }
+            #endif
         }
         if !disabled.contains("skin") {
             RPEngineFeatureFlags.enableSkinRenderGraph()
@@ -68,6 +78,12 @@ enum AppEngineSetup {
         if !disabled.contains("warp") {
             RPEngineFeatureFlags.enableWarpRenderGraph()
             enabled.append("warp")
+            #if os(macOS)
+                if !disabled.contains("head") {
+                    RPEngineFeatureFlags.enableHeadRenderGraph()
+                    enabled.append("head")
+                }
+            #endif
         }
         if !disabled.contains("eyesTeeth") {
             RPEngineFeatureFlags.enableEyesTeethRenderGraph()

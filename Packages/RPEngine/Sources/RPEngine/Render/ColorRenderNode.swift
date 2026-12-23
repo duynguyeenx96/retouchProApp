@@ -143,7 +143,7 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     private let curveTexture: any MTLTexture
 
     /// The contour mask's lobes, re-filled on every encode and always bound at
-    /// buffer 1. One allocation of `ContourMask.maxLobes × 32` = 4 kB for the
+    /// buffer 1. One allocation of `ContourMask.maxLobes × 32` = 8 kB for the
     /// life of the node: a contour render must not allocate on the interaction
     /// path, and binding nothing when the group is off is undefined in Metal
     /// (the same reason the unused analysis layers are bound to the curve LUT).
