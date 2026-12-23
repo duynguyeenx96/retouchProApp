@@ -117,6 +117,8 @@ public final class LivePreviewRenderer: @unchecked Sendable {
     /// The open RAW photo developed with ``developedWith``.
     private var developed: (any MTLTexture)?
     private var developedWith: RAWDevelopment?
+    /// Bumped with every new source and every development of it.
+    private var sourceVersion = 0
     /// Last report, so a HUD or a test can read what actually ran.
     private var lastReport = RenderReport()
     /// Bumped whenever ``render(_:)`` produces new pixels in ``output``.
@@ -224,6 +226,7 @@ public final class LivePreviewRenderer: @unchecked Sendable {
     }
 
     private func setRAWLocked(_ developer: RAWDeveloper?) {
+        sourceVersion += 1
         raw = developer
         developed = nil
         developedWith = nil
@@ -263,9 +266,16 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         let raw = self.raw
         var texture = developed
         var texturedWith = developedWith
+        if let raw, let settings = RAWDevelopment(request.editState, url: raw.url),
+            settings != developedWith
+        {
+            sourceVersion += 1
+        }
+        let version = sourceVersion
         lock.unlock()
 
         var request = request
+        request.sourceVersion = version
         var input = source
         if let raw, let settings = RAWDevelopment(request.editState, url: raw.url) {
             if let texture, texturedWith != settings {

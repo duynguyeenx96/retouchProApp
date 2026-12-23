@@ -11,7 +11,7 @@ struct NoiseRenderNodeTests {
     typealias Key = EffectSliders.Key
 
     private func render(
-        _ values: [String: Double], size: (Int, Int), scale: Double = 1,
+        _ values: [String: Double], size: (Int, Int),
         _ colour: (Int, Int) -> SIMD3<Float>
     ) throws -> (Int, Int) -> SIMD3<Double> {
         let context = try #require(SpikeS3Support.context)
@@ -29,10 +29,8 @@ struct NoiseRenderNodeTests {
         for (key, value) in values {
             state.setSlider(key, in: EditState.SectionKey.color, to: value)
         }
-        var request = RenderRequest(editState: state)
-        request.sourceScale = scale
         let out = try RenderGraph.standard(context: context).renderPixels(
-            pixels, width: w, height: h, request: request
+            pixels, width: w, height: h, request: RenderRequest(editState: state)
         ).pixels
         return { x, y in
             SIMD3((0..<3).map { Double(out[(y * w + x) * 4 + $0]) })
@@ -60,7 +58,7 @@ struct NoiseRenderNodeTests {
     @Test("Noise goes, an edge and the brightness stay")
     func cleans() throws {
         // Grey noise on both sides of an edge at x = 200.
-        let out = try render([Key.noise: 60], size: (400, 300)) { x, y in
+        let out = try render([Key.noise: 100], size: (400, 300)) { x, y in
             SIMD3(repeating: (x < 200 ? 0.3 : 0.6) + 0.03 * noise(x, y, 0))
         }
         let left = (20..<180).flatMap { x in (20..<280).map { out(x, $0).y } }
@@ -82,21 +80,50 @@ struct NoiseRenderNodeTests {
             return (spread(all.map(Self.luma)), spread(all.map { $0.z - Self.luma($0) }))
         }
         let plain = try sigma([Key.texture: 0])
-        let luma = try sigma([Key.noise: 80])
-        let colour = try sigma([Key.noiseColour: 80])
+        let luma = try sigma([Key.noise: 100])
+        let colour = try sigma([Key.noiseColour: 100])
         #expect(luma.luma < plain.luma * 0.35 && luma.colour > plain.colour * 0.9)
         #expect(colour.colour < plain.colour * 0.5 && colour.luma > plain.luma * 0.9)
     }
 
-    @Test("A shrunk picture is cleaned less, as it has less noise")
-    func scale() throws {
-        func left(_ scale: Double) throws -> Double {
-            let out = try render([Key.noise: 40], size: (300, 300), scale: scale) { x, y in
-                SIMD3(repeating: 0.4 + 0.02 * noise(x, y, 0))
+    @Test("Fine strands stay, and a clean picture is left alone")
+    func strands() throws {
+        // Lines 7 pixels apart on the right half, flat grey on the left.
+        func strand(_ x: Int) -> Float { x < 200 ? 0 : 0.05 * sin(Float(x) * 2 * .pi / 7) }
+        func kept(noise sigma: Float) throws -> Double {
+            let out = try render([Key.noise: 100], size: (400, 300)) { x, y in
+                SIMD3(repeating: 0.4 + strand(x) + sigma * noise(x, y, 0))
             }
-            return spread((20..<280).flatMap { x in (20..<280).map { out(x, $0).y } })
+            var with = 0.0, own = 0.0
+            for x in 220..<380 {
+                let mean = (20..<280).map { out(x, $0).y }.reduce(0, +) / 260 - 0.4
+                with += mean * Double(strand(x))
+                own += Double(strand(x) * strand(x))
+            }
+            return with / own
         }
-        #expect(try left(1) < left(0.25) * 0.5)
+        #expect(try kept(noise: 0.02) > 0.8)
+        #expect(try kept(noise: 0) > 0.98)
+    }
+
+    @Test("The canvas never shows one photo's cleaned picture for another")
+    func keptPicture() throws {
+        let context = try #require(SpikeS3Support.context)
+        let flags = RPEngineTestFlags.enterColorRenderGraph()
+        defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
+        var state = EditState()
+        state.setSlider(Key.noise, in: EditState.SectionKey.color, to: 70)
+        let first = LivePreviewFixture.sRGBImage(width: 160, height: 120, seed: 1)
+        let second = LivePreviewFixture.sRGBImage(width: 160, height: 120, seed: 2)
+        func pixels(_ renderer: LivePreviewRenderer, _ image: CGImage) throws -> [Float] {
+            try renderer.setSource(image)
+            _ = try renderer.render(RenderRequest(editState: state))
+            _ = try renderer.render(RenderRequest(editState: state))
+            return try renderer.readOutputPixels()
+        }
+        let used = try LivePreviewRenderer(context: context)
+        _ = try pixels(used, first)
+        #expect(try pixels(used, second) == pixels(LivePreviewRenderer(context: context), second))
     }
 
     @Test("At 0 the node does not run")

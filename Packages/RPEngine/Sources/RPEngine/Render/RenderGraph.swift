@@ -130,9 +130,9 @@ public struct RenderRequest: Sendable {
     /// What the photo is cropped to, for the vignette. The document's own crop
     /// unless the caller strips that from the document (the canvas does).
     public var crop: PhotoCrop
-    /// Pixels being rendered per pixel of the file. Noise belongs to the file's
-    /// pixels, so a shrunk picture has less of it.
-    public var sourceScale = 1.0
+    /// Changes whenever the source's pixels do. `nil`: unknown, keep nothing
+    /// worked out from them.
+    var sourceVersion: Int?
 
     public init(
         editState: EditState = EditState(), faces: [FaceRenderInput] = [],

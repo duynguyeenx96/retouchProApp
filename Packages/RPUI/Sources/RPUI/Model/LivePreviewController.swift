@@ -269,12 +269,6 @@ public final class LivePreviewController {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
         self.editState = editState.withoutCrop
         vignetteCrop = Self.vignetteCrop(of: editState)
-        if let full = image.sourcePixelSize, max(full.width, full.height) > 0 {
-            sourceScale = min(
-                1, max(image.pixelSize.width, image.pixelSize.height) / max(full.width, full.height))
-        } else {
-            sourceScale = 1
-        }
         manualMaskDocument = manualMaskStrokes
         guard openContentHash != contentHash || sourceSize != image.pixelSize else {
             // Same shot, new edits: keep the texture and the faces — and bring
@@ -609,8 +603,6 @@ public final class LivePreviewController {
     /// The one thing in the graph that depends on the crop. Whole when there is no
     /// vignette, so that dragging the crop does not run the graph for nothing.
     @ObservationIgnored private var vignetteCrop = PhotoCrop()
-    /// ``RenderRequest/sourceScale`` of the open photo.
-    @ObservationIgnored private var sourceScale = 1.0
 
     private static func vignetteCrop(of state: EditState) -> PhotoCrop {
         EffectSliders(state).vignette == 0 ? PhotoCrop() : state.crop
@@ -659,7 +651,6 @@ public final class LivePreviewController {
         var request = RenderRequest(
             editState: editState, allFaces: faces, quality: renderer.quality)
         request.crop = vignetteCrop
-        request.sourceScale = sourceScale
         request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
         request.gateMasks += BackgroundLock.gateMasks(
             for: editState, subjectGate: backgroundLockGate)

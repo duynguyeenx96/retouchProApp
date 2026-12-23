@@ -307,12 +307,6 @@ public final class ExportRenderer: @unchecked Sendable {
         let resolvedMasks = try maskResolver.resolve(
             masks, editState: job.editState, width: source.width, height: source.height)
         request.bodySkinMask = resolvedMasks.bodySkinMask
-        if let headerSize, headerSize.width > 0 {
-            request.sourceScale = min(
-                1,
-                max(renderedSize.width, renderedSize.height)
-                    / max(headerSize.width, headerSize.height))
-        }
         request.gateMasks += resolvedMasks.gateMasks
         if let brushMs = resolvedMasks.brushRasterMilliseconds {
             notes.append(

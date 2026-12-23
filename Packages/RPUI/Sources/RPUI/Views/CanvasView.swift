@@ -159,7 +159,10 @@ struct CanvasView: View {
                 }
             }
             .overlay(alignment: .topTrailing) { histogramOverlay }
-            .overlay(alignment: .bottom) { livePreviewWarning }
+            // Clear of the face chips in the corner below.
+            .overlay(alignment: .bottom) {
+                livePreviewWarning.padding(.bottom, afterPaneOverlay == nil ? 0 : 34)
+            }
             .onAppear { adopt(size: content) }
             .onChange(of: content) { _, size in adopt(size: size) }
             .onChange(of: layout?.size) { _, _ in adopt(size: content) }

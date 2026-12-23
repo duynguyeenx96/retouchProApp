@@ -188,14 +188,17 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
 
 extension MetalContext {
     func encodeEffect<Params>(
-        _ function: String, _ textures: [any MTLTexture], _ params: inout Params, width: Int,
-        height: Int, into commandBuffer: any MTLCommandBuffer
+        _ function: String, _ textures: [any MTLTexture], _ params: inout Params,
+        buffers: [any MTLBuffer] = [], width: Int, height: Int, into commandBuffer: any MTLCommandBuffer
     ) throws {
         let pipeline = try computePipeline(function)
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
         encoder.setComputePipelineState(pipeline)
         for (index, texture) in textures.enumerated() { encoder.setTexture(texture, index: index) }
         encoder.setBytes(&params, length: MemoryLayout<Params>.stride, index: 0)
+        for (index, buffer) in buffers.enumerated() {
+            encoder.setBuffer(buffer, offset: 0, index: index + 1)
+        }
         let dispatch = MetalContext.threadgroups(forWidth: width, height: height, pipeline: pipeline)
         encoder.dispatchThreadgroups(
             dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
