@@ -162,7 +162,9 @@ struct EditorToolbar: View {
                                 ? "\(tool.title) — chưa làm"
                                 : tool == .heal
                                     ? "Tẩy vết — click lên vết để tẩy, click lại để gỡ, [ ] đổi cỡ"
-                                    : tool.title)
+                                    : tool == .whitePicker
+                                        ? "Chấm điểm trắng — click vào chỗ đáng lẽ phải trắng hoặc xám"
+                                        : tool.title)
                         .disabled(tool.isPlanned)
                         .opacity(tool.isPlanned ? RPTheme.lockedOpacity : 1)
                     }

@@ -78,6 +78,11 @@ struct SliderPanelView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
                 } else {
+                    if section.key == EditState.SectionKey.color {
+                        LightControls(model: model, chrome: chrome)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                    }
                     GroupSliderList(
                         model: model, section: section,
                         thumbSize: RPTheme.Metrics.macSliderThumb, showsCaption: true

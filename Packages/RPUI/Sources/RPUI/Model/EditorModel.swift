@@ -91,6 +91,13 @@ public final class EditorModel {
     /// a second paste started mid-batch would interleave writes to the same
     /// `edits/<id>.json` files, so ``pasteCopiedSettings(to:)`` refuses.
     public internal(set) var isPastingSettings = false
+    /// "Khớp màu" (`EditorModel+Light`): the photo the others are matched to.
+    public internal(set) var colorReferenceID: ShotID?
+    public var colorAnchor: ColorAnchor = .frame
+    /// Photos measured so far, while a white balance / match batch runs.
+    public internal(set) var lightProgress: LightProgress?
+    /// What the last white balance / match action did.
+    public internal(set) var lightMessage: String?
     /// Result of the last copy or paste, for the filmstrip's status line.
     /// Cleared by ``dismissSettingsMessage()``.
     public internal(set) var lastSettingsMessage: String?

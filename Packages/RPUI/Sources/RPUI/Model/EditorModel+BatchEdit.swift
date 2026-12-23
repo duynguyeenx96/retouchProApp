@@ -33,6 +33,13 @@ extension EditorModel {
     func writeEdits(
         to ids: [ShotID], _ change: @escaping @Sendable (EditState) -> EditState
     ) async -> BatchEditResult {
+        await writeEdits(to: ids) { _, state in change(state) }
+    }
+
+    /// The same, for a change that differs from photo to photo.
+    func writeEdits(
+        to ids: [ShotID], _ change: @escaping @Sendable (ShotID, EditState) -> EditState
+    ) async -> BatchEditResult {
         let store = self.store
         let shots = ids.compactMap { project.shot(id: $0) }
         return await Task.detached {
@@ -40,7 +47,7 @@ extension EditorModel {
             for shot in shots {
                 do {
                     let current = try store.loadEditState(for: shot.id)
-                    let updated = change(current)
+                    let updated = change(shot.id, current)
                     guard updated != current else { continue }
                     try store.saveEditStateRecordingHistory(
                         updated, replacing: current, for: shot.id)
@@ -51,5 +58,41 @@ extension EditorModel {
             }
             return result
         }.value
+    }
+
+    /// Rewrites the edits of `targets`, the open photo included: that one goes
+    /// through memory so the canvas repaints, the rest through their files.
+    func changeEdits(
+        of targets: [ShotID], _ change: @escaping @Sendable (ShotID, EditState) -> EditState
+    ) async -> BatchEditResult {
+        // The open photo may carry an uncommitted drag; write it before anything
+        // reads `edits/` underneath us.
+        await commitEditState()
+
+        var result = BatchEditResult()
+        let openedID = activeShot?.id
+        if let openedID, targets.contains(openedID) {
+            let updated = change(openedID, activeEditState)
+            if updated != activeEditState {
+                replaceActiveEditState(updated)
+                await commitEditState()
+                result.written += 1
+            }
+        }
+
+        let others = targets.filter { $0 != openedID }
+        if !others.isEmpty {
+            let batch = await writeEdits(to: others, change)
+            result.written += batch.written
+            result.failedFileNames = batch.failedFileNames
+        }
+
+        await refreshEditedIndex()
+        // The user may have moved to another photo while the batch ran; if that
+        // photo is one the batch rewrote, what is on screen is now stale.
+        if let now = activeShot?.id, now != openedID, others.contains(now) {
+            await loadActiveEditState()
+        }
+        return result
     }
 }

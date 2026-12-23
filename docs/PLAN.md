@@ -981,6 +981,11 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - **Chưa kiểm**: iPhone thật. **Thấy khi bấm thử, chưa sửa**: chuyển ảnh trong tab Chỉnh sửa thì canvas nhảy về 100 %
   thay vì vừa khung.
 
+**Cập nhật (2026-12-23) — cân bằng trắng tự động, As Shot, chấm điểm trắng, khớp màu theo ảnh mẫu** (docs/ADR-0029)
+- Đầu panel Màu; tác động lên các ảnh đang chọn và chỉ ghi Nhiệt độ / Sắc độ (thêm Phơi sáng khi khớp theo da mặt).
+- Mặc định khớp theo toàn ảnh: đo trên ảnh thật thì khớp theo da làm đồ trắng ngả hồng khi hai ảnh khác nền.
+- Còn lại: khớp phong cách màu (cần tone curve, split toning, HSL đủ ba trục); kiểm trên ảnh trong nhà bị lệch màu thật.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

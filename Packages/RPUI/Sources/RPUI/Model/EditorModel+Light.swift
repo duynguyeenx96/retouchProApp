@@ -1,0 +1,233 @@
+import CoreGraphics
+import Foundation
+import RPCore
+import RPEngine
+
+/// What "Khớp màu" compares between two photos.
+public enum ColorAnchor: String, CaseIterable, Hashable, Sendable {
+    /// The light on the whole scene, read off whatever is near grey. Safe
+    /// between different people, places and framings; leaves exposure alone.
+    case frame
+    /// The face itself, brightness included. Only right for the **same person
+    /// in the same light**: measured across different backdrops it tints white
+    /// clothes to make the skin agree (docs/ADR-0029).
+    case skin
+
+    public var title: String {
+        switch self {
+        case .frame: "Toàn ảnh"
+        case .skin: "Da mặt"
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .frame: "Khớp nhiệt độ và sắc độ, dùng được cho mọi ảnh."
+        case .skin: "Khớp cả độ sáng, chỉ dùng khi cùng một người và cùng ánh sáng."
+        }
+    }
+}
+
+public struct LightProgress: Hashable, Sendable {
+    public var done = 0
+    public var total: Int
+    public var isStopping = false
+}
+
+/// Auto white balance, As Shot, the white picker and "Khớp màu" (docs/ADR-0029).
+///
+/// All four only write the ordinary Nhiệt độ / Sắc độ / Phơi sáng sliders, one
+/// undo step per photo. Every photo is measured on its **original**, so the
+/// result does not depend on what its sliders held and running it twice changes
+/// nothing.
+extension EditorModel {
+
+    /// The photos the panel's buttons act on: the batch selection.
+    public var lightTargetIDs: [ShotID] { pasteTargetIDs }
+
+    public var isLightBusy: Bool { isPastingSettings }
+
+    public var colorReference: Shot? { colorReferenceID.flatMap { project.shot(id: $0) } }
+
+    /// The photos "Khớp màu" would write: the selection without the reference.
+    public var colorMatchTargetIDs: [ShotID] {
+        lightTargetIDs.filter { $0 != colorReferenceID }
+    }
+
+    public func useAsColorReference(_ id: ShotID) {
+        guard let shot = project.shot(id: id) else { return }
+        colorReferenceID = id
+        lightMessage = "Ảnh mẫu màu là \(shot.originalFileName)."
+    }
+
+    /// Stops a batch that is still measuring. Nothing has been written yet.
+    public func stopLightBatch() { lightProgress?.isStopping = true }
+
+    // MARK: - Actions
+
+    /// "As Shot": the colour the camera wrote. Exposure is not white balance
+    /// and stays.
+    public func resetWhiteBalance() async {
+        let targets = lightTargetIDs
+        guard !targets.isEmpty, !isPastingSettings else { return }
+        isPastingSettings = true
+        defer { isPastingSettings = false }
+        let result = await changeEdits(of: targets) { _, state in
+            LightCorrection(temperature: 0, tint: 0).applied(to: state)
+        }
+        lightMessage = Self.lightSummary("Đã trả màu gốc cho", result)
+    }
+
+    /// "Tự động": each photo balanced on its own.
+    public func autoWhiteBalance() async {
+        await applyLight(to: lightTargetIDs, verb: "Đã cân bằng trắng", usesSkin: false) { measured in
+            measured.neutral.flatMap(ColorMatch.neutralising)
+        }
+    }
+
+    /// "Khớp màu": each selected photo brought to the look of the reference's
+    /// light — as the reference looks **now**, with its own three sliders.
+    public func matchColorToReference() async {
+        guard let reference = colorReference, !isPastingSettings else { return }
+        let targets = colorMatchTargetIDs
+        guard !targets.isEmpty else { return }
+
+        let state: EditState
+        if reference.id == activeShot?.id {
+            state = activeEditState
+        } else {
+            let store = self.store
+            let id = reference.id
+            guard let saved = await Task.detached(operation: { try? store.loadEditState(for: id) }).value
+            else {
+                lightMessage = "Không đọc được chỉnh sửa của ảnh mẫu \(reference.originalFileName)."
+                return
+            }
+            state = saved
+        }
+        let anchor = colorAnchor
+        isPastingSettings = true
+        let measured = await measureLight(of: reference)
+        isPastingSettings = false
+        guard let measured else {
+            lightMessage = "Không mở được ảnh mẫu \(reference.originalFileName)."
+            return
+        }
+        guard let raw = anchor == .skin ? measured.skin : measured.neutral else {
+            lightMessage =
+                anchor == .skin
+                ? "Ảnh mẫu không có mặt đủ rõ để lấy màu da, hãy chọn Toàn ảnh."
+                : "Ảnh mẫu không có vùng nào để đo màu."
+            return
+        }
+        let sliders = ColorSliders(state)
+        let goal = ColorMatch.apply(
+            temperature: sliders.wbTemperature, tint: sliders.wbTint,
+            exposure: anchor == .skin ? sliders.exposure : 0, to: raw)
+
+        await applyLight(to: targets, verb: "Đã khớp màu", usesSkin: anchor == .skin) { measured in
+            (anchor == .skin ? measured.skin : measured.neutral).flatMap {
+                ColorMatch.correction(from: $0, to: goal, matchesBrightness: anchor == .skin)
+            }
+        }
+    }
+
+    /// The white picker: the spot at `point` (pixels of `image`, the untouched
+    /// original) becomes neutral. Returns `false` when the spot is no use.
+    @discardableResult
+    public func pickWhite(at point: CGPoint, in image: CGImage) async -> Bool {
+        guard activeShot != nil, !isPastingSettings else { return false }
+        guard let color = ColorMeasurement.spot(in: image, at: point),
+            let correction = ColorMatch.neutralising(color)
+        else {
+            lightMessage = "Chỗ này cháy sáng hoặc quá tối nên không đo được, hãy chọn chỗ khác."
+            return false
+        }
+        replaceActiveEditState(correction.applied(to: activeEditState))
+        await commitEditState()
+        lightMessage =
+            correction.isLimited
+            ? "Điểm này lệch màu quá tầm thanh trượt nên chỉ kéo được một phần."
+            : "Đã cân bằng trắng theo điểm vừa chọn."
+        return true
+    }
+
+    // MARK: - Batch
+
+    /// Measures every photo first and writes at the end, so stopping halfway
+    /// leaves the project exactly as it was.
+    private func applyLight(
+        to targets: [ShotID], verb: String, usesSkin: Bool,
+        _ solve: @escaping @Sendable (ColorMeasurement) -> LightCorrection?
+    ) async {
+        guard !targets.isEmpty, !isPastingSettings else { return }
+        isPastingSettings = true
+        lightMessage = nil
+        lightProgress = LightProgress(total: targets.count)
+        defer {
+            isPastingSettings = false
+            lightProgress = nil
+        }
+
+        var corrections: [ShotID: LightCorrection] = [:]
+        var unmeasured: [String] = []
+        var unsure = 0
+        for id in targets {
+            guard lightProgress?.isStopping != true else {
+                lightMessage = "Đã dừng, chưa ảnh nào bị thay đổi."
+                return
+            }
+            if let shot = project.shot(id: id) {
+                if let measured = await measureLight(of: shot), let answer = solve(measured) {
+                    corrections[id] = answer
+                    if answer.isLimited || (!usesSkin && measured.neutralTrust < 0.5) { unsure += 1 }
+                } else {
+                    unmeasured.append(shot.originalFileName)
+                }
+            }
+            lightProgress?.done += 1
+        }
+
+        let answers = corrections
+        let result = await changeEdits(of: targets.filter { answers[$0] != nil }) { id, state in
+            answers[id]?.applied(to: state) ?? state
+        }
+        var parts = [Self.lightSummary(verb, result)]
+        if !unmeasured.isEmpty {
+            let names = unmeasured.prefix(3).joined(separator: ", ")
+            parts.append(
+                (usesSkin ? "Không thấy mặt đủ rõ ở" : "Không đo được")
+                    + " \(unmeasured.count) ảnh: \(names)" + (unmeasured.count > 3 ? "…" : "."))
+        }
+        if unsure > 0 {
+            parts.append("Có \(unsure) ảnh nên xem lại vì ít vùng trắng, xám hoặc lệch màu quá nhiều.")
+        }
+        lightMessage = parts.joined(separator: " ")
+    }
+
+    private static func lightSummary(_ verb: String, _ result: BatchEditResult) -> String {
+        let done =
+            result.written == 0 ? "Không có ảnh nào thay đổi." : "\(verb) \(result.written) ảnh."
+        return [result.failureMessage, done].compactMap { $0 }.joined(separator: " ")
+    }
+
+    /// Decodes and analyses at the canvas's own size, so a photo already looked
+    /// at reuses its cached face analysis. `nil` when the file cannot be opened.
+    private func measureLight(of shot: Shot) async -> ColorMeasurement? {
+        let url = originalURL(for: shot)
+        let provider = live?.faceProvider ?? NoFaceInputProvider()
+        let hash = shot.contentHash ?? shot.id.rawValue
+        return await Task.detached(priority: .userInitiated) { () -> ColorMeasurement? in
+            let longEdge = RenderQuality.preview.preferredLongEdge ?? 2048
+            guard
+                let image = autoreleasepool(invoking: {
+                    try? ImageDecoder.decode(contentsOf: url, maxPixelSize: longEdge)
+                })
+            else { return nil }
+            let faces =
+                (try? await provider.faceInputs(
+                    for: image, contentHash: hash, kinds: ColorMeasurement.maskKinds)) ?? []
+            return autoreleasepool { ColorMeasurement.measure(image.cgImage, faces: faces) }
+        }.value
+    }
+}

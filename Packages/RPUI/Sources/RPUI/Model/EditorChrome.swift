@@ -48,12 +48,13 @@ public final class EditorChrome {
     /// (``EditorToolbar/historyButtons``) once it had a real implementation
     /// to call (2026-09-22, user request — see `EditorModel.undo()`).
     public enum MacTool: String, CaseIterable, Hashable, Sendable {
-        case pan, heal, brush
+        case pan, heal, whitePicker, brush
 
         public var title: String {
             switch self {
             case .pan: "Bàn tay"
             case .heal: "Tẩy vết"
+            case .whitePicker: "Chấm điểm trắng"
             case .brush: "Cọ"
             }
         }
@@ -62,12 +63,16 @@ public final class EditorChrome {
             switch self {
             case .pan: "hand.raised"
             case .heal: "bandage"
+            case .whitePicker: "eyedropper"
             case .brush: "paintbrush"
             }
         }
 
         /// `true` for the tools that have no implementation yet.
         public var isPlanned: Bool { self == .brush }
+
+        /// `true` for the tools a click on the photo belongs to.
+        public var takesClicks: Bool { self == .heal || self == .whitePicker }
     }
 
     /// The canvas overlay's subject pill in screen 1a.
@@ -116,7 +121,7 @@ public final class EditorChrome {
         didSet {
             if tab != .edit {
                 isBrushing = false
-                if macTool == .heal { macTool = .pan }
+                if macTool.takesClicks { macTool = .pan }
             }
         }
     }
@@ -128,7 +133,7 @@ public final class EditorChrome {
     /// applies between the brush and the preset panel).
     public var macTool: MacTool = .pan {
         didSet {
-            if macTool == .heal { isBrushing = false }
+            if macTool.takesClicks { isBrushing = false }
         }
     }
     /// "Tẩy vết" brush radius as a fraction of the image's long side
@@ -237,7 +242,7 @@ public final class EditorChrome {
             presetLibrary = nil
             isBrushing.toggle()
             // Exclusive with "Tẩy vết" for the reason on ``macTool``.
-            if isBrushing, macTool == .heal { macTool = .pan }
+            if isBrushing, macTool.takesClicks { macTool = .pan }
         case nil:
             isBrushing = false
             presetLibrary = nil

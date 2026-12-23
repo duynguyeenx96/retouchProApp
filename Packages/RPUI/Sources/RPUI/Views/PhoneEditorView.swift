@@ -254,6 +254,11 @@ struct PhoneEditorView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
                     } else {
+                        if chrome.activeSection.key == EditState.SectionKey.color {
+                            LightControls(model: model)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 10)
+                        }
                         GroupSliderList(
                             model: model, section: chrome.activeSection,
                             thumbSize: RPTheme.Metrics.phoneSliderThumb)

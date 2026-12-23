@@ -45,6 +45,9 @@ struct SettingsClipboardMenuItems: View {
             Button("Dán thiết lập") {}
                 .disabled(true)
         }
+
+        Button("Dùng làm ảnh mẫu màu") { model.useAsColorReference(shot.id) }
+            .disabled(model.colorReferenceID == shot.id)
     }
 
     private func pasteTitle(count: Int, source: String) -> String {

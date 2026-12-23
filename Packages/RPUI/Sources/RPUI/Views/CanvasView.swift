@@ -119,9 +119,13 @@ struct CanvasView: View {
                             phase, at: point, paneSize: content,
                             paneOriginX: paneOriginX(in: geometry.size))
                     },
-                    isHealing: isHealing,
+                    isHealing: isHealing || isPickingWhite,
                     heal: { point in
-                        handleHeal(at: point, size: geometry.size, paneSize: content)
+                        if isPickingWhite {
+                            pickWhite(at: point, size: geometry.size, paneSize: content)
+                        } else {
+                            handleHeal(at: point, size: geometry.size, paneSize: content)
+                        }
                     },
                     hover: { point in healHover = point }
                 )
@@ -131,6 +135,11 @@ struct CanvasView: View {
             // otherwise swallow every click on a face outline or a chip.
             .overlay { maskOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
+            .overlay(alignment: .top) {
+                if isPickingWhite {
+                    canvasHint("Chấm điểm trắng · click vào chỗ đáng lẽ phải trắng hoặc xám")
+                }
+            }
             .overlay { faceOutlines(size: geometry.size, paneSize: content) }
             .overlay(alignment: .bottomLeading) {
                 if let afterPaneOverlay, !model.beforeAfter.showsOriginalFullFrame {
@@ -517,18 +526,45 @@ struct CanvasView: View {
             .overlay(alignment: .top) {
                 // Top, not bottom: the bottom edge already carries the face
                 // chips ("Mặt 1") and the live-preview warning.
-                Text(
+                canvasHint(
                     "Tẩy vết · Ø \(Int((2 * healRadius * Double(longSide)).rounded())) px · [ ] đổi cỡ · click vết đã có để gỡ"
                 )
-                .font(RPTheme.text(11))
-                .foregroundStyle(RPTheme.textSecondary)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
-                // Below the "Trước" / "Sau" badges (10 pt inset, ~24 pt tall).
-                .padding(.top, 44)
-                .allowsHitTesting(false)
             }
+        }
+    }
+
+    private func canvasHint(_ text: String) -> some View {
+        Text(text)
+            .font(RPTheme.text(11))
+            .foregroundStyle(RPTheme.textSecondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
+            // Below the "Trước" / "Sau" badges (10 pt inset, ~24 pt tall).
+            .padding(.top, 44)
+            .allowsHitTesting(false)
+    }
+
+    // MARK: - "Chấm điểm trắng" (docs/ADR-0029)
+
+    private var isPickingWhite: Bool {
+        chrome?.macTool == .whitePicker && chrome?.isBrushing != true && original != nil
+            && model.activeShot != nil && !model.beforeAfter.showsOriginalFullFrame
+    }
+
+    /// Reads the clicked spot off the untouched original. The tool puts itself
+    /// away once it worked and stays armed when the spot was no use.
+    private func pickWhite(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) {
+        guard let original else { return }
+        let imageSize = original.pixelSize
+        guard
+            let pixel = BlemishBrush.imagePoint(
+                viewPoint: viewPoint, paneWidth: paneSize.width,
+                afterPaneOriginX: paneOriginX(in: size), imageSize: imageSize,
+                frame: model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize))
+        else { return }
+        Task {
+            if await model.pickWhite(at: pixel, in: original.cgImage) { chrome?.macTool = .pan }
         }
     }
 

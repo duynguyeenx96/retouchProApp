@@ -206,8 +206,8 @@ extension EditorModel {
     ///
     /// Two things that look like details and are not:
     ///
-    /// * the **open** photo is written through ``replaceActiveEditState(_:)`` +
-    ///   ``commitEditState()``, not through the detached batch, so the GPU
+    /// * the **open** photo is written through memory
+    ///   (``changeEdits(of:_:)``), not through the detached batch, so the GPU
     ///   preview repaints — a paste onto the photo you are looking at has to be
     ///   visible, not just on disk;
     /// * the target list is snapshotted before the first `await`, so changing
@@ -229,35 +229,9 @@ extension EditorModel {
         isPastingSettings = true
         defer { isPastingSettings = false }
 
-        // The open photo may carry an uncommitted drag; write it before anything
-        // reads `edits/` underneath us.
-        await commitEditState()
-
         let preset = clipboard.preset
-        var result = BatchEditResult()
-        let openedID = activeShot?.id
-        if let openedID, targets.contains(openedID) {
-            let updated = activeEditState.applying(preset, mode: .replace)
-            if updated != activeEditState {
-                replaceActiveEditState(updated)
-                await commitEditState()
-                result.written += 1
-            }
+        return await changeEdits(of: targets) { _, state in
+            state.applying(preset, mode: .replace)
         }
-
-        let others = targets.filter { $0 != openedID }
-        if !others.isEmpty {
-            let batch = await writeEdits(to: others) { $0.applying(preset, mode: .replace) }
-            result.written += batch.written
-            result.failedFileNames = batch.failedFileNames
-        }
-
-        await refreshEditedIndex()
-        // The user may have moved to another photo while the batch ran; if that
-        // photo is one the batch rewrote, what is on screen is now stale.
-        if let now = activeShot?.id, now != openedID, others.contains(now) {
-            await loadActiveEditState()
-        }
-        return result
     }
 }
