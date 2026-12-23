@@ -1485,6 +1485,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Giữ để xem ảnh gốc**
+
+- Thanh công cụ có nút "Xem gốc": giữ thì hiện ảnh gốc, thả thì về ảnh đang sửa. Phím `\` cũng giữ và thả như vậy
+  (trước đây là bật / tắt), đè chuột lên ảnh cũng thế. Khung hình, mức zoom và vị trí giữ nguyên ở cả hai chế độ xem.
+- Nút "Hai khung" (phím Y) đổi giữa một khung lớn và Trước | Sau. App nhớ lựa chọn này.
+- Cửa sổ hẹp thì ba nút hoàn tác chỉ còn biểu tượng, chữ không bị cắt.
+
 **Cập nhật (2026-12-23) — Dọn preset**
 
 - Nhập `.xmp` mà trùng tên với preset đã có trong cùng nhóm thì hỏi một lần cho cả loạt: Thay thế (giữ dấu sao),

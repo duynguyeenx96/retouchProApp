@@ -17,6 +17,8 @@ enum EditorKey: Hashable {
     case crop
     /// Tab, the side panels away and back. Only the edit tab has it.
     case panels
+    /// \, held down: the original while it is down. Only the edit tab has it.
+    case original(isHeld: Bool)
 
     #if os(macOS)
         /// `characters` ignores modifiers, as `charactersIgnoringModifiers` gives it.
@@ -41,6 +43,8 @@ enum EditorKey: Hashable {
                         self = .flag(flag)
                     } else if key == "r" {
                         self = .crop
+                    } else if key == "\\" {
+                        self = .original(isHeld: true)
                     } else if key == "\t" {
                         self = .panels
                     } else {
@@ -72,7 +76,7 @@ extension View {
     /// An event monitor rather than `.keyboardShortcut`: a plain-key shortcut
     /// needs an invisible button per key, and ⌘Z on such a button would take
     /// undo away from the text field being typed in.
-    private struct EditorKeyMonitor: NSViewRepresentable {
+    struct EditorKeyMonitor: NSViewRepresentable {
         var isEnabled: Bool
         var perform: (EditorKey) -> Bool
 
@@ -87,25 +91,52 @@ extension View {
             var isEnabled = true
             var perform: (EditorKey) -> Bool = { _ in false }
             private var monitor: Any?
+            private var resignObserver: (any NSObjectProtocol)?
+            private var isHoldingOriginal = false
 
             override func viewDidMoveToWindow() {
                 super.viewDidMoveToWindow()
                 if let monitor { NSEvent.removeMonitor(monitor) }
                 monitor = nil
-                guard window != nil else { return }
-                monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                if let resignObserver { NotificationCenter.default.removeObserver(resignObserver) }
+                resignObserver = nil
+                releaseOriginal()
+                guard let window else { return }
+                // ⌘Tab with the key down: its release goes to the other app.
+                resignObserver = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didResignKeyNotification, object: window, queue: .main
+                ) { [weak self] _ in MainActor.assumeIsolated { self?.releaseOriginal() } }
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { [weak self] event in
                     let handled = MainActor.assumeIsolated { self?.handle(event) ?? false }
                     return handled ? nil : event
                 }
             }
 
-            private func handle(_ event: NSEvent) -> Bool {
+            private func releaseOriginal() {
+                guard isHoldingOriginal else { return }
+                isHoldingOriginal = false
+                _ = perform(.original(isHeld: false))
+            }
+
+            func handle(_ event: NSEvent) -> Bool {
+                if event.type == .keyUp {
+                    guard isHoldingOriginal, event.charactersIgnoringModifiers == "\\" else {
+                        return false
+                    }
+                    releaseOriginal()
+                    return true
+                }
                 guard isEnabled, let window, event.window === window,
                     window.attachedSheet == nil, !(window.firstResponder is NSText),
                     let key = EditorKey(
                         characters: event.charactersIgnoringModifiers ?? "",
                         modifiers: event.modifierFlags)
                 else { return false }
+                if key == .original(isHeld: true) {
+                    // The key repeats while it is down.
+                    if !isHoldingOriginal { isHoldingOriginal = perform(key) }
+                    return isHoldingOriginal
+                }
                 return perform(key)
             }
         }
@@ -124,7 +155,10 @@ extension EditorModel {
         targets: @escaping @MainActor () -> [ShotID], visible: @escaping @MainActor () -> [Shot]
     ) -> Bool {
         if case .moveRow = key, columns == nil { return false }
-        if key == .crop || key == .panels { return false }
+        switch key {
+        case .crop, .panels, .original: return false
+        default: break
+        }
         let previous = keyTask
         keyTask = Task {
             await previous?.value
@@ -137,7 +171,7 @@ extension EditorModel {
             case .undo: await undo()
             case .redo: await redo()
             case .undoBatch: await undoLastBatch()
-            case .crop, .panels: break
+            case .crop, .panels, .original: break
             }
         }
         return true

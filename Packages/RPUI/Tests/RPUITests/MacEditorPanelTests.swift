@@ -41,6 +41,79 @@
             }
         }
 
+        @Test("Holding \\ shows the original in the same place, letting go brings the edit back")
+        func holdToSeeTheOriginal() async throws {
+            let key = EditorToolbar.comparesKey
+            let saved = UserDefaults.standard.object(forKey: key)
+            defer { UserDefaults.standard.set(saved, forKey: key) }
+            for sideBySide in [true, false] {
+                UserDefaults.standard.set(sideBySide, forKey: key)
+                let temp = try TempProject(shots: 1)
+                defer { temp.cleanUp() }
+                // Larger than its pane when zoomed in, or it would be centred again.
+                let original = temp.store.originalURL(for: temp.project.shots[0])
+                try FileManager.default.removeItem(at: original)
+                try TempProject.writePNG(at: original, size: 2000)
+                let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+                let host = NSHostingView(
+                    rootView: MacEditorView(
+                        model: model, chrome: EditorChrome(), cache: PreviewImageCache(), back: {},
+                        importFromFiles: {}, importFromPhotos: {}
+                    ).frame(width: 1440, height: 800))
+                host.frame = CGRect(x: 0, y: 0, width: 1440, height: 800)
+                let window = NSWindow(
+                    contentRect: host.frame.offsetBy(dx: -9000, dy: -9000), styleMask: .borderless,
+                    backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                func settle() async throws {
+                    for _ in 0..<8 {
+                        host.layoutSubtreeIfNeeded()
+                        try await Task.sleep(for: .milliseconds(25))
+                    }
+                }
+                // Loaded once it is fitted.
+                for _ in 0..<40 where model.viewport.zoom == 1 { try await settle() }
+                try #require(model.viewport.zoom < 1)
+                #expect((model.beforeAfter.mode == .sideBySide) == sideBySide)
+                model.viewport.setZoom(
+                    2, anchor: CGPoint(x: 40, y: 60), viewSize: CGSize(width: 400, height: 500))
+                try await settle()
+                let viewport = model.viewport
+                #expect(viewport.offset != .zero)
+
+                func monitor(in view: NSView) -> EditorKeyMonitor.MonitorView? {
+                    (view as? EditorKeyMonitor.MonitorView)
+                        ?? view.subviews.lazy.compactMap { monitor(in: $0) }.first
+                }
+                func press(_ type: NSEvent.EventType, repeats: Bool = false) throws -> Bool {
+                    let event = try #require(
+                        NSEvent.keyEvent(
+                            with: type, location: .zero, modifierFlags: [], timestamp: 0,
+                            windowNumber: window.windowNumber, context: nil, characters: "\\",
+                            charactersIgnoringModifiers: "\\", isARepeat: repeats, keyCode: 42))
+                    return try #require(monitor(in: host)).handle(event)
+                }
+                for lettingGo in [true, false] {
+                    #expect(try press(.keyDown) && press(.keyDown, repeats: true))
+                    try await settle()
+                    #expect(model.beforeAfter.showsOriginalFullFrame)
+                    #expect(model.viewport == viewport, "\(sideBySide)")
+                    if lettingGo {
+                        #expect(try press(.keyUp))
+                    } else {
+                        // ⌘Tab: the release goes to the other app.
+                        NotificationCenter.default.post(
+                            name: NSWindow.didResignKeyNotification, object: window)
+                    }
+                    try await settle()
+                    #expect(!model.beforeAfter.showsOriginalFullFrame)
+                    #expect(model.viewport == viewport)
+                }
+                #expect(try !press(.keyUp), "only the release of a press it took")
+            }
+        }
+
         @Test("The picture sits in the middle of the Navigator, whole")
         func navigatorFrame() {
             let box = CGSize(width: 240, height: 168)

@@ -83,21 +83,20 @@ struct MacEditorView: View {
                 chrome.hidesSidePanels.toggle()
                 return true
             }
+            if case .original(let isHeld) = key {
+                model.beforeAfter.isHoldingOriginal = isHeld && model.activeShot != nil
+                return true
+            }
             return model.handle(
                 key, targets: { model.activeShot.map { [$0.id] } ?? [] }, visible: { model.shots })
         }
-        .onAppear {
-            // 1b opens on the before/after comparison. Set it once, on appear,
-            // so switching to a single pane with **Y** is not undone by the next
-            // re-layout.
-            if !hasSetComparison {
-                hasSetComparison = true
-                model.beforeAfter.mode = .sideBySide
-            }
+        .onChange(of: comparesSideBySide, initial: true) { _, sideBySide in
+            model.beforeAfter.mode = sideBySide ? .sideBySide : .off
         }
     }
 
-    @State private var hasSetComparison = false
+    /// One picture or Trước | Sau, as it was left last time.
+    @AppStorage(EditorToolbar.comparesKey) private var comparesSideBySide = true
     @State private var mirror = CanvasMirror()
     @State private var windowWidth: CGFloat = 0
     /// The user's own choice; ``showsLeft`` is whether it can be had.
@@ -112,29 +111,14 @@ struct MacEditorView: View {
         #endif
     }
 
-    /// Keyboard-only controls, drawn nowhere: the mockup's toolbar has no
-    /// compare control, and adding one would be inventing chrome the design does
-    /// not have. Zero-sized buttons are how SwiftUI attaches a shortcut to a
-    /// view that has no button.
-    ///
-    /// * **Y** — cycle the canvas: *chỉ ảnh đang chỉnh* ⇄ *ảnh đang chỉnh + ảnh
-    ///   gốc cạnh nhau* (`BeforeAfterMode.off` ⇄ `.sideBySide`).
-    /// * **\\** — hold-to-compare, i.e. show the untouched original full frame.
-    ///   A key press has no "release", so it toggles.
+    /// Zero-sized buttons are how SwiftUI attaches a shortcut to a view that has
+    /// no button. **Y** switches between one picture and Trước | Sau. **\\**, held
+    /// to see the original, needs the key's release: ``EditorKey/original(isHeld:)``.
     @ViewBuilder private var shortcuts: some View {
         Button("Đổi chế độ xem") {
-            model.beforeAfter.mode = model.beforeAfter.mode == .sideBySide ? .off : .sideBySide
+            comparesSideBySide.toggle()
         }
         .keyboardShortcut("y", modifiers: [])
-        .buttonStyle(.plain)
-        .opacity(0)
-        .frame(width: 0, height: 0)
-        .accessibilityHidden(true)
-
-        Button("Xem ảnh gốc") {
-            model.beforeAfter.isHoldingOriginal.toggle()
-        }
-        .keyboardShortcut("\\", modifiers: [])
         .buttonStyle(.plain)
         .opacity(0)
         .frame(width: 0, height: 0)
@@ -202,7 +186,19 @@ struct EditorToolbar: View {
     var showsToolGroup = true
 
     var body: some View {
-        HStack(spacing: 14) {
+        // A narrow window drops words before it cuts them.
+        ViewThatFits(in: .horizontal) {
+            row(isTight: false)
+            row(isTight: true)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: RPTheme.Metrics.macToolbarHeight)
+        .background(RPTheme.chrome)
+        .overlay(alignment: .bottom) { Rectangle().fill(RPTheme.hairline).frame(height: 1) }
+    }
+
+    private func row(isTight: Bool) -> some View {
+        HStack(spacing: isTight ? 8 : 14) {
             // No back control here: the mockup's row has none, and the window's
             // own title-bar strip already carries the navigation stack's back
             // button next to the traffic lights. `back` is still taken so the
@@ -232,7 +228,8 @@ struct EditorToolbar: View {
                         .opacity(tool.isPlanned ? RPTheme.lockedOpacity : 1)
                     }
                 }
-                historyButtons
+                historyButtons(isTight: isTight)
+                compareButtons
             }
             BatchUndoButtons(model: model)
 
@@ -279,7 +276,7 @@ struct EditorToolbar: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .disabled(model.isImporting)
-            } else {
+            } else if !isTight {
                 Text("on-device · Metal")
                     .font(RPTheme.mono(11))
                     .foregroundStyle(RPTheme.textTertiary)
@@ -295,9 +292,6 @@ struct EditorToolbar: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(height: RPTheme.Metrics.macToolbarHeight)
-        .background(RPTheme.chrome)
-        .overlay(alignment: .bottom) { Rectangle().fill(RPTheme.hairline).frame(height: 1) }
     }
 
     /// "Hoàn tác" / "Làm lại" / "Đặt lại" (2026-09-22, user request) — every
@@ -310,18 +304,63 @@ struct EditorToolbar: View {
     /// Text next to every icon, not just a tooltip — the same fix the far
     /// rail and the preset panel already got, for the same reason: *"sao tao
     /// biết cái nào là chức năng nào?"*.
-    private var historyButtons: some View {
+    static let comparesKey = "macEditor.comparesSideBySide"
+    @AppStorage(Self.comparesKey) private var comparesSideBySide = true
+    /// Falls back to `false` by itself when the press is cancelled.
+    @GestureState private var isPressingOriginal = false
+
+    private var compareButtons: some View {
+        HStack(spacing: 4) {
+            compareLabel("Xem gốc", "eye", isOn: model.beforeAfter.isHoldingOriginal)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($isPressingOriginal) { _, pressing, _ in pressing = true })
+                .onChange(of: isPressingOriginal) { _, pressing in
+                    model.beforeAfter.isHoldingOriginal = pressing && model.activeShot != nil
+                }
+                .help("Giữ để xem ảnh gốc, thả ra để về ảnh đang sửa. Phím \\, hoặc đè chuột lên ảnh")
+                .accessibilityAddTraits(.isButton)
+            Button {
+                comparesSideBySide.toggle()
+            } label: {
+                compareLabel("Hai khung", "rectangle.split.2x1", isOn: comparesSideBySide)
+            }
+            .buttonStyle(.plain)
+            .help("Một khung lớn, hoặc Trước và Sau cạnh nhau. Phím Y")
+            .accessibilityAddTraits(comparesSideBySide ? .isSelected : [])
+        }
+        .fixedSize()
+        .disabled(model.activeShot == nil)
+        .opacity(model.activeShot == nil ? RPTheme.lockedOpacity : 1)
+    }
+
+    private func compareLabel(_ title: String, _ systemImage: String, isOn: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: systemImage).font(.system(size: 12))
+            Text(title).font(RPTheme.text(12))
+        }
+        .foregroundStyle(isOn ? RPTheme.accent : RPTheme.textSecondary)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(
+            isOn ? RPTheme.accentPill : RPTheme.fillNeutralSoft,
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func historyButtons(isTight: Bool) -> some View {
         HStack(spacing: 4) {
             Rectangle().fill(RPTheme.hairlineStrong).frame(width: 1, height: 18)
                 .padding(.horizontal, 4)
-            historyButton(title: "Hoàn tác", systemImage: "arrow.uturn.backward", isEnabled: model.canUndo) {
+            historyButton(title: "Hoàn tác", isTight: isTight, systemImage: "arrow.uturn.backward", isEnabled: model.canUndo) {
                 Task { await model.undo() }
             }
-            historyButton(title: "Làm lại", systemImage: "arrow.uturn.forward", isEnabled: model.canRedo) {
+            historyButton(title: "Làm lại", isTight: isTight, systemImage: "arrow.uturn.forward", isEnabled: model.canRedo) {
                 Task { await model.redo() }
             }
             historyButton(
-                title: "Đặt lại", systemImage: "arrow.counterclockwise",
+                title: "Đặt lại", isTight: isTight, systemImage: "arrow.counterclockwise",
                 isEnabled: model.activeShot != nil && !model.activeEditState.isDefault
             ) {
                 model.resetAllSliders()
@@ -330,12 +369,13 @@ struct EditorToolbar: View {
     }
 
     private func historyButton(
-        title: String, systemImage: String, isEnabled: Bool, action: @escaping () -> Void
+        title: String, isTight: Bool, systemImage: String, isEnabled: Bool,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: systemImage).font(.system(size: 12))
-                Text(title).font(RPTheme.text(12))
+                if !isTight { Text(title).font(RPTheme.text(12)).fixedSize() }
             }
             .foregroundStyle(RPTheme.textSecondary)
             .padding(.horizontal, 9)

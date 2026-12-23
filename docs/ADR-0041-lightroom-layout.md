@@ -40,7 +40,7 @@ Mac. The phone keeps its layout.
 
 ## Not covered
 
-* The canvas still opens on Trước | Sau side by side; Y switches to one picture.
+* The canvas opens on Trước | Sau the first time; Y or "Hai khung" switches, and the choice is kept.
 * The filmstrip stays under the canvas and does not run under the panels, which need
   the height.
 * No eye icon to switch a group off for a moment, and no solo mode.

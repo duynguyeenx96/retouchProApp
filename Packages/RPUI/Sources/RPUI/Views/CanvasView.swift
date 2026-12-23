@@ -190,8 +190,7 @@ struct CanvasView: View {
     }
 
     private var isDualPane: Bool {
-        model.beforeAfter.mode == .sideBySide && !model.beforeAfter.showsOriginalFullFrame
-            && !isCropping
+        model.beforeAfter.mode == .sideBySide && !isCropping
     }
 
     /// `true` while the crop tool shows the whole photo with the rectangle on it.
@@ -225,16 +224,16 @@ struct CanvasView: View {
     private func imageLayer(original: PreviewImage, size: CGSize, paneSize: CGSize) -> some View {
         let frame = layout.map { layoutFrame($0, in: paneSize) } ?? .zero
 
+        let isPeeking = model.beforeAfter.showsOriginalFullFrame
+
         if isDualPane {
             HStack(spacing: RPTheme.Metrics.macCanvasGap) {
                 pane(badge: .before) { picture(original, frame: frame, in: paneSize) }
-                pane(badge: .after) {
-                    editedPicture(original, frame: frame, in: paneSize)
+                pane(badge: isPeeking ? .before : .after) {
+                    peekable(original, frame: frame, in: paneSize)
                 }
             }
-        } else if model.beforeAfter.mode == .split && !isCropping
-            && !model.beforeAfter.showsOriginalFullFrame
-        {
+        } else if model.beforeAfter.mode == .split && !isCropping && !isPeeking {
             ZStack {
                 editedPicture(original, frame: frame, in: size)
                 picture(original, frame: frame, in: size)
@@ -246,13 +245,20 @@ struct CanvasView: View {
                         if showsPaneBadges { badge(.before).padding(10) }
                     }
             }
-        } else if model.beforeAfter.showsOriginalFullFrame {
-            picture(original, frame: frame, in: size)
-                .overlay(alignment: .topLeading) {
-                    badge(.before).padding(10)
-                }
         } else {
-            pane(badge: nil) { editedPicture(original, frame: frame, in: size) }
+            pane(badge: isPeeking ? .before : nil) { peekable(original, frame: frame, in: size) }
+        }
+    }
+
+    /// The edited picture, with the original laid over it in the same place while
+    /// it is held up. The edited one stays underneath: neither its size nor its
+    /// zoom moves, and it is there again at once.
+    private func peekable(_ original: PreviewImage, frame: CGRect, in size: CGSize) -> some View {
+        ZStack {
+            editedPicture(original, frame: frame, in: size)
+            if model.beforeAfter.showsOriginalFullFrame {
+                picture(original, frame: frame, in: size).background(RPTheme.imageBackground)
+            }
         }
     }
 
@@ -264,7 +270,9 @@ struct CanvasView: View {
             .background(RPTheme.imageBackground)
             .clipShape(RoundedRectangle(cornerRadius: paneCornerRadius))
             .overlay(alignment: .topLeading) {
-                if showsPaneBadges, let kind { badge(kind).padding(10) }
+                if showsPaneBadges || model.beforeAfter.showsOriginalFullFrame, let kind {
+                    badge(kind).padding(10)
+                }
             }
     }
 
