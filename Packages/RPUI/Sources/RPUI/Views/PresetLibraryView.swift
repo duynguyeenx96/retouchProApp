@@ -253,6 +253,21 @@ struct PresetLibraryView: View {
                         model.setPresetApplyIntensity(value)
                     },
                     onCommit: { Task { await model.commitPresetApply() } })
+
+                // Picking a row changes the open photo only; the rest of the
+                // selection waits for this.
+                let count = model.pasteTargetIDs.count
+                if count > 1 {
+                    RPSecondaryButton(
+                        title: "Áp cho \(count) ảnh đang chọn",
+                        isEnabled: !model.isPastingSettings
+                    ) {
+                        let intensity =
+                            model.presetApply?.presetID == preset.id
+                            ? model.presetApply!.intensity : 100
+                        Task { await model.applyPresetToSelection(preset, intensity: intensity) }
+                    }
+                }
             }
 
             HStack(spacing: 8) {

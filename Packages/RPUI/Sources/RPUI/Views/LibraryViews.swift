@@ -61,6 +61,7 @@ enum LibraryFiltering {
         filter: EditorChrome.LibraryFilter,
         search: String,
         threeStarsAndUp: Bool = false,
+        flag: ShotFlag? = nil,
         edited: (Shot) -> Bool
     ) -> [Shot] {
         var result = shots
@@ -69,6 +70,7 @@ enum LibraryFiltering {
         case .edited: result = result.filter(edited)
         case .raw: result = result.filter(ShotDisplay.isRaw)
         }
+        if let flag { result = result.filter { $0.flag == flag } }
         if threeStarsAndUp { result = result.filter { $0.rating >= 3 } }
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !query.isEmpty {
@@ -243,9 +245,7 @@ struct PhoneLibraryView: View {
                         }
                     } label: {
                         RPThumbnail(
-                            request: PreviewRequest(
-                                originalURL: model.thumbnailURL(for: shot),
-                                maxPixelSize: RPTheme.Metrics.thumbnailPixelSize),
+                            request: model.thumbnailRequest(for: shot),
                             cache: cache,
                             cornerRadius: 8,
                             isSelected: shot.id == model.selection.activeShotID,
@@ -254,7 +254,7 @@ struct PhoneLibraryView: View {
                             )
                         ) {
                             RPThumbnailCaption(
-                                name: shot.originalFileName, rating: shot.rating,
+                                name: shot.originalFileName, rating: shot.rating, flag: shot.flag,
                                 fontSize: 8.5, hasBackground: true)
                         }
                         .overlay { selectionOverlay(for: shot) }
@@ -347,10 +347,13 @@ struct PhoneLibraryView: View {
                 .accessibilityLabel("Xuất \(count) ảnh đã chọn")
             }
             if let message = model.lastSettingsMessage {
-                Text(message)
-                    .font(RPTheme.text(11.5))
-                    .foregroundStyle(RPTheme.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Text(message)
+                        .font(RPTheme.text(11.5))
+                        .foregroundStyle(RPTheme.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    BatchUndoButtons(model: model)
+                }
             }
             HStack(spacing: 8) {
                 // Copy takes exactly one source photo, so it is the open one —
@@ -443,6 +446,7 @@ struct MacLibraryView: View {
     let importFromFiles: () -> Void
     let importFromPhotos: () -> Void
     let openInEditor: (Shot) -> Void
+    var library: PresetLibraryModel = PresetLibraryModel()
 
     @State private var source: LibrarySource = .shoot
     /// The rubber band while a drag is in flight, in the grid's content space.
@@ -463,7 +467,7 @@ struct MacLibraryView: View {
     private var shots: [Shot] {
         LibraryFiltering.apply(
             sourceShots, filter: chrome.libraryFilter, search: "",
-            threeStarsAndUp: chrome.showsThreeStarsAndUp, edited: model.isEdited)
+            threeStarsAndUp: chrome.showsThreeStarsAndUp, flag: chrome.flagFilter, edited: model.isEdited)
     }
 
     var body: some View {
@@ -480,7 +484,17 @@ struct MacLibraryView: View {
             .frame(maxHeight: .infinity)
         }
         .background(RPTheme.canvas)
-        .task { await model.refreshEditedIndex() }
+        .task {
+            await model.refreshEditedIndex()
+            await library.reload()
+        }
+        .onEditorKey(isEnabled: !chrome.isShowingExport) { key in
+            // Never a photo the filters hide.
+            model.handle(
+                key, columns: RPTheme.Metrics.macLibraryColumns,
+                targets: { shots.map(\.id).filter(model.selection.isSelected) },
+                visible: { shots })
+        }
     }
 
     // MARK: Sidebar
@@ -551,9 +565,25 @@ struct MacLibraryView: View {
                     }
                     Spacer(minLength: 0)
                 }
+                HStack(spacing: 6) {
+                    flagPill("Pick", .pick)
+                    flagPill("Loại", .reject)
+                    flagPill("Chưa xét", .unflagged)
+                    Spacer(minLength: 0)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 8)
+
+            RPSectionLabel(title: "Phím tắt", size: 10.5)
+                .padding(.horizontal, 8)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+            Text(EditorKey.summary)
+                .font(RPTheme.text(11))
+                .foregroundStyle(RPTheme.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
 
             Spacer(minLength: 12)
 
@@ -575,6 +605,40 @@ struct MacLibraryView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(RPTheme.chrome)
         .overlay(alignment: .trailing) { Rectangle().fill(RPTheme.hairline).frame(width: 1) }
+    }
+
+    private func flagPill(_ title: String, _ flag: ShotFlag) -> some View {
+        RPChoicePill(
+            title: title, isSelected: chrome.flagFilter == flag, fontSize: 11.5,
+            horizontalPadding: 10, verticalPadding: 4, cornerRadius: 6
+        ) {
+            chrome.flagFilter = chrome.flagFilter == flag ? nil : flag
+        }
+    }
+
+    /// The whole preset library, applied to the selection at full strength; the
+    /// editor's panel is where the strength can be changed.
+    private var presetMenu: some View {
+        Menu {
+            Section("Hệ thống") { presetItems(library.allFeatured) }
+            ForEach(library.mineGroupedByCollection) { group in
+                Menu(group.title) { presetItems(group.presets) }
+            }
+        } label: {
+            Text("Áp preset cho \(model.pasteTargetIDs.count) ảnh")
+                .font(RPTheme.text(12))
+                .foregroundStyle(RPTheme.accent)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(model.activeShot == nil || model.isPastingSettings)
+    }
+
+    private func presetItems(_ presets: [Preset]) -> some View {
+        ForEach(presets) { preset in
+            Button(preset.name) { Task { await model.applyPresetToSelection(preset) } }
+        }
     }
 
     // MARK: Centre
@@ -600,7 +664,15 @@ struct MacLibraryView: View {
                     .font(RPTheme.text(12))
                     .foregroundStyle(RPTheme.accent)
                     .disabled(shots.isEmpty)
+                presetMenu
                 Spacer()
+                if let message = model.lastSettingsMessage {
+                    Text(message)
+                        .font(RPTheme.text(11))
+                        .foregroundStyle(RPTheme.textTertiary)
+                        .lineLimit(1)
+                        .help(message)
+                }
                 RPStarRating(
                     rating: model.activeShot?.rating ?? 0, size: 14,
                     isEnabled: model.activeShot != nil
@@ -613,73 +685,79 @@ struct MacLibraryView: View {
             .padding(.vertical, 12)
             .overlay(alignment: .bottom) { Rectangle().fill(RPTheme.hairline).frame(height: 1) }
 
-            ScrollView {
-                LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: 12),
-                        count: RPTheme.Metrics.macLibraryColumns),
-                    spacing: 12
-                ) {
-                    ForEach(shots) { shot in
-                        Button {
-                            model.handleShotClick(shot.id, visible: shots)
-                        } label: {
-                            RPThumbnail(
-                                request: PreviewRequest(
-                                    originalURL: model.thumbnailURL(for: shot),
-                                    maxPixelSize: RPTheme.Metrics.thumbnailPixelSize),
-                                cache: cache,
-                                isSelected: shot.id == model.selection.activeShotID,
-                                formatTag: (ShotDisplay.formatTag(shot), ShotDisplay.isRaw(shot))
-                            ) {
-                                RPThumbnailCaption(name: shot.originalFileName, rating: shot.rating)
-                            }
-                            .overlay {
-                                if marquee != nil {
-                                    // While the band is out it alone says what
-                                    // will be selected; the old batch borders
-                                    // would only contradict it.
-                                    if marqueeHits.contains(shot.id) {
-                                        RoundedRectangle(cornerRadius: 6)
-                                            .strokeBorder(RPTheme.accent, lineWidth: 2)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVGrid(
+                        columns: Array(
+                            repeating: GridItem(.flexible(), spacing: 12),
+                            count: RPTheme.Metrics.macLibraryColumns),
+                        spacing: 12
+                    ) {
+                        ForEach(shots) { shot in
+                            Button {
+                                model.handleShotClick(shot.id, visible: shots)
+                            } label: {
+                                RPThumbnail(
+                                    request: model.thumbnailRequest(for: shot),
+                                    cache: cache,
+                                    isSelected: shot.id == model.selection.activeShotID,
+                                    formatTag: (ShotDisplay.formatTag(shot), ShotDisplay.isRaw(shot))
+                                ) {
+                                    RPThumbnailCaption(
+                                        name: shot.originalFileName, rating: shot.rating, flag: shot.flag)
+                                }
+                                .opacity(shot.flag == .reject ? 0.45 : 1)
+                                .overlay {
+                                    if marquee != nil {
+                                        // While the band is out it alone says what
+                                        // will be selected; the old batch borders
+                                        // would only contradict it.
+                                        if marqueeHits.contains(shot.id) {
+                                            RoundedRectangle(cornerRadius: 6)
+                                                .strokeBorder(RPTheme.accent, lineWidth: 2)
+                                        }
+                                    } else {
+                                        BatchSelectionBorder(model: model, shotID: shot.id, cornerRadius: 6)
                                     }
-                                } else {
-                                    BatchSelectionBorder(model: model, shotID: shot.id, cornerRadius: 6)
                                 }
                             }
+                            .buttonStyle(.plain)
+                            .background(
+                                GeometryReader { proxy in
+                                    Color.clear.preference(
+                                        key: LibraryCellFramesKey.self,
+                                        value: [shot.id: proxy.frame(in: .named(Self.gridSpace))])
+                                })
+                            .help(shot.originalFileName)
+                            .simultaneousGesture(
+                                TapGesture(count: 2).onEnded { openInEditor(shot) }
+                            )
+                            .accessibilityLabel("\(shot.originalFileName), \(shot.rating) sao")
                         }
-                        .buttonStyle(.plain)
-                        .background(
-                            GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: LibraryCellFramesKey.self,
-                                    value: [shot.id: proxy.frame(in: .named(Self.gridSpace))])
-                            })
-                        .help(shot.originalFileName)
-                        .simultaneousGesture(
-                            TapGesture(count: 2).onEnded { openInEditor(shot) }
-                        )
-                        .accessibilityLabel("\(shot.originalFileName), \(shot.rating) sao")
                     }
-                }
-                .padding(18)
-                .frame(maxWidth: .infinity, minHeight: gridViewportHeight, alignment: .top)
-                .overlay(alignment: .topLeading) {
-                    if let marquee {
-                        Rectangle()
-                            .fill(RPTheme.accent.opacity(0.12))
-                            .overlay(Rectangle().strokeBorder(RPTheme.accent.opacity(0.7), lineWidth: 1))
-                            .frame(width: marquee.width, height: marquee.height)
-                            .offset(x: marquee.minX, y: marquee.minY)
-                            .allowsHitTesting(false)
+                    .padding(18)
+                    .frame(maxWidth: .infinity, minHeight: gridViewportHeight, alignment: .top)
+                    .overlay(alignment: .topLeading) {
+                        if let marquee {
+                            Rectangle()
+                                .fill(RPTheme.accent.opacity(0.12))
+                                .overlay(Rectangle().strokeBorder(RPTheme.accent.opacity(0.7), lineWidth: 1))
+                                .frame(width: marquee.width, height: marquee.height)
+                                .offset(x: marquee.minX, y: marquee.minY)
+                                .allowsHitTesting(false)
+                        }
                     }
+                    .coordinateSpace(name: Self.gridSpace)
+                    .contentShape(Rectangle())
+                    .onPreferenceChange(LibraryCellFramesKey.self) { cellFrames = $0 }
+                    .simultaneousGesture(marqueeDrag)
                 }
-                .coordinateSpace(name: Self.gridSpace)
-                .contentShape(Rectangle())
-                .onPreferenceChange(LibraryCellFramesKey.self) { cellFrames = $0 }
-                .simultaneousGesture(marqueeDrag)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridViewportHeight = $0 }
+                // Only as far as it takes to show the photo an arrow key opened.
+                .onChange(of: model.selection.activeShotID) { _, id in
+                    if let id { proxy.scrollTo(id) }
+                }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridViewportHeight = $0 }
             .overlay {
                 if shots.isEmpty {
                     Text(
@@ -734,9 +812,7 @@ struct MacLibraryView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let shot = model.activeShot {
                 RPThumbnail(
-                    request: PreviewRequest(
-                        originalURL: model.thumbnailURL(for: shot),
-                        maxPixelSize: 512),
+                    request: model.thumbnailRequest(for: shot, maxPixelSize: 512),
                     cache: cache,
                     cornerRadius: 8)
 

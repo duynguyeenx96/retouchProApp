@@ -116,6 +116,13 @@ public final class EditorModel {
     /// `internal(set)` for the same reason ``copiedSettings`` is: one file
     /// owns the feature.
     public internal(set) var presetApply: PresetIntensityPreview?
+    /// What "Áp cho N ảnh" replaced on each photo while the preset panel is open.
+    @ObservationIgnored var presetBatchBaselines: [ShotID: EditChange] = [:]
+    /// Batch actions that can be taken back / done again (`EditorModel+BatchUndo`).
+    var batchUndoStack: [BatchEditRecord] = []
+    var batchRedoStack: [BatchEditRecord] = []
+    /// The last shortcut key still being carried out (`EditorKeys`).
+    @ObservationIgnored var keyTask: Task<Void, Never>?
 
     /// The render seam (docs/ADR-0004 §2), used for the **original** side of the
     /// canvas and for filmstrip thumbnails.
@@ -252,6 +259,26 @@ public final class EditorModel {
         await loadActiveEditState()
     }
 
+    /// Moves `delta` photos along `visible` (what the grid shows after its
+    /// filters), stopping at the ends. When the open photo has just been
+    /// filtered out, e.g. by flagging it, this goes on from where it was.
+    func selectShot(offsetBy delta: Int, in visible: [Shot]) async {
+        guard !visible.isEmpty else { return }
+        let target: Int
+        if let current = visible.firstIndex(where: { $0.id == activeShot?.id }) {
+            target = current + delta
+        } else {
+            let order = Dictionary(
+                uniqueKeysWithValues: project.shots.enumerated().map { ($1.id, $0) })
+            let here = activeShot.flatMap { order[$0.id] } ?? -1
+            let after = visible.firstIndex { (order[$0.id] ?? 0) > here } ?? visible.count
+            target = delta > 0 ? after + delta - 1 : after + delta
+        }
+        let index = min(max(target, 0), visible.count - 1)
+        guard visible[index].id != activeShot?.id else { return }
+        await select(shotID: visible[index].id)
+    }
+
     public func selectPreviousShot() async {
         await commitEditState()
         guard selection.selectPrevious(in: project.shots) else { return }
@@ -381,6 +408,17 @@ public final class EditorModel {
     /// The exact inverse of ``undo()``.
     public func redo() async {
         await stepHistory { history, snapshot in history.redo(&snapshot) }
+    }
+
+    /// The open shot's half of a batch undo / redo: its own next step when that
+    /// is the one, otherwise a new edit (see `ProjectStore.stepEditState`).
+    func stepOpenShot(to state: EditState, forward: Bool) async {
+        if (forward ? history.redoSteps.last : history.undoSteps.last) == .edit(state) {
+            await (forward ? redo() : undo())
+        } else {
+            replaceActiveEditState(state)
+            await commitEditState()
+        }
     }
 
     /// `true` while there is a step to undo. The history is **per shot and
@@ -516,10 +554,8 @@ public final class EditorModel {
         let failure = await enqueueWrite("edits") { try store.saveEditState(state, for: id) }.value
         if let failure {
             lastErrorMessage = "Could not save edits for \(shot.originalFileName): \(failure)"
-        } else if state.isDefault {
-            editedShotIDs.remove(id)
         } else {
-            editedShotIDs.insert(id)
+            indexEdits(state, for: id)
         }
     }
 
@@ -550,6 +586,33 @@ public final class EditorModel {
     /// whenever the active shot's edits are written, which is every place it can
     /// change from inside the app.
     public private(set) var editedShotIDs: Set<ShotID> = []
+    /// The colour section of each shot that has one, as last written: what the
+    /// thumbnails draw.
+    private var colourEdits: [ShotID: EditState] = [:]
+
+    private func indexEdits(_ state: EditState, for id: ShotID) {
+        if state.isDefault { editedShotIDs.remove(id) } else { editedShotIDs.insert(id) }
+        let colour = Self.colourOnly(state)
+        if colourEdits[id] != colour { colourEdits[id] = colour }
+    }
+
+    nonisolated private static func colourOnly(_ state: EditState) -> EditState? {
+        let section = state[section: EditState.SectionKey.color]
+        guard !section.isEmpty else { return nil }
+        var colour = EditState()
+        colour[section: EditState.SectionKey.color] = section
+        return colour
+    }
+
+    /// A grid or filmstrip cell: the photo with its saved colour edits
+    /// (``RPEngine/EditedThumbnailRenderer``).
+    public func thumbnailRequest(
+        for shot: Shot, maxPixelSize: Int = RPTheme.Metrics.thumbnailPixelSize
+    ) -> PreviewRequest {
+        PreviewRequest(
+            originalURL: thumbnailURL(for: shot), editState: colourEdits[shot.id] ?? EditState(),
+            maxPixelSize: maxPixelSize)
+    }
 
     public func isEdited(_ shot: Shot) -> Bool {
         if shot.id == activeShot?.id { return !activeEditState.isDefault }
@@ -559,16 +622,22 @@ public final class EditorModel {
     public func refreshEditedIndex() async {
         let store = self.store
         let ids = project.shots.map(\.id)
-        editedShotIDs = await Task.detached { () -> Set<ShotID> in
+        let (edited, colours) = await Task.detached { () -> (Set<ShotID>, [ShotID: EditState]) in
             var edited: Set<ShotID> = []
+            var colours: [ShotID: EditState] = [:]
             for id in ids {
                 guard let state = try? store.loadEditState(for: id), !state.isDefault else {
                     continue
                 }
                 edited.insert(id)
+                colours[id] = Self.colourOnly(state)
             }
-            return edited
+            return (edited, colours)
         }.value
+        editedShotIDs = edited
+        colourEdits = colours
+        // The open photo may have been written while the files were being read.
+        if let id = activeShot?.id, let saved = lastSavedEditState { indexEdits(saved, for: id) }
     }
 
     // MARK: - Face selection (Phase 2, docs/ADR-0013)
@@ -631,8 +700,13 @@ public final class EditorModel {
 
     /// Writes a 0–5 rating for `shotID` and saves the manifest.
     public func setRating(_ rating: Int, for shotID: ShotID) async {
+        await setRating(rating, for: [shotID])
+    }
+
+    func setRating(_ rating: Int, for shotIDs: [ShotID]) async {
+        guard !shotIDs.isEmpty else { return }
         await mutate { project, store in
-            project.updateShot(id: shotID) { $0.rating = rating }
+            for id in shotIDs { project.updateShot(id: id) { $0.rating = rating } }
             project = try store.save(project, touchingModifiedAt: Date())
         }
     }
@@ -645,8 +719,13 @@ public final class EditorModel {
     }
 
     public func setFlag(_ flag: ShotFlag, for shotID: ShotID) async {
+        await setFlag(flag, for: [shotID])
+    }
+
+    func setFlag(_ flag: ShotFlag, for shotIDs: [ShotID]) async {
+        guard !shotIDs.isEmpty else { return }
         await mutate { project, store in
-            project.updateShot(id: shotID) { $0.flag = flag }
+            for id in shotIDs { project.updateShot(id: id) { $0.flag = flag } }
             project = try store.save(project, touchingModifiedAt: Date())
         }
     }
@@ -687,7 +766,7 @@ public final class EditorModel {
             try store.removeShot(id: shotID, from: &project)
         }
         if removed {
-            editedShotIDs.remove(shotID)
+            indexEdits(EditState(), for: shotID)
         }
         if selection.activeShotID != previousSelection {
             viewport = CanvasViewport()

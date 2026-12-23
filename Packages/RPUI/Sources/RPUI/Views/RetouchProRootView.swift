@@ -43,7 +43,7 @@ public struct RetouchProRootView: View {
         self.live = live
         self.importer = importer
         self.opener = opener
-        self.cache = PreviewImageCache(renderer: renderer)
+        self.cache = PreviewImageCache(renderer: EditedThumbnailRenderer(original: renderer))
     }
 
     private struct Route: Hashable {

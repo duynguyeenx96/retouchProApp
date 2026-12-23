@@ -5,12 +5,7 @@ import RPEngine
 /// Where a preset lands (docs/PLAN.md §Phase 3: *"áp cho ảnh chọn / cả project,
 /// auto-apply mọi ảnh mới vào project"*).
 ///
-/// There is no "the selected photos" case even though the filmstrip *does* now
-/// have a batch selection (`FilmstripSelection.selectedShotIDs`). The preset
-/// library is a modal screen with no filmstrip on it, so a third scope there
-/// would point at a selection the user cannot see while choosing. Applying a
-/// look to a hand-picked set is the copy/paste-settings path instead
-/// (`EditorModel+CopySettings.swift`), which is driven from the strip itself.
+/// The photos the user has selected are ``EditorModel/applyPresetToSelection(_:intensity:)``.
 public enum PresetApplyScope: String, CaseIterable, Hashable, Sendable, Identifiable {
     /// The photo on the canvas.
     case activeShot
@@ -45,6 +40,13 @@ public struct PresetIntensityPreview: Sendable, Equatable {
     /// 0…100, default 100 — the preset at full strength, exactly like
     /// selecting it promises before the slider has been touched.
     public var intensity: Double = 100
+
+    init(_ preset: Preset, baseline: EditState) {
+        presetID = preset.id
+        sectionNames = preset.inferredKind.sectionNames
+        presetSections = preset.sections
+        self.baseline = baseline
+    }
 }
 
 /// Applying presets — the write half of the preset library.
@@ -81,20 +83,62 @@ extension EditorModel {
             return 1
 
         case .allShots:
-            let activeID = activeShot?.id
-            if activeID != nil {
-                replaceActiveEditState(
-                    activeEditState.applying(preset, replacingSections: sectionNames))
-                await commitEditState()
-            }
-            let others = project.shots.map(\.id).filter { $0 != activeID }
-            let result = await writeEdits(to: others) {
-                $0.applying(preset, replacingSections: sectionNames)
+            let result = await changeEdits(
+                of: project.shots.map(\.id), label: "Áp preset \(preset.name)"
+            ) { _, state in
+                state.applying(preset, replacingSections: sectionNames)
             }
             lastSettingsMessage = result.failureMessage
-            await refreshEditedIndex()
-            return result.written + (activeID == nil ? 0 : 1)
+            return result.written
         }
+    }
+
+    /// Applies `preset` to every selected photo, each blended from its **own**
+    /// edits by `intensity`, as one batch action.
+    ///
+    /// While the preset panel is open, trying another preset or strength starts
+    /// again from what each photo was before the panel session, exactly as it
+    /// does on the open photo; otherwise 50 % after 100 % would change nothing.
+    public func applyPresetToSelection(_ preset: Preset, intensity: Double = 100) async {
+        guard !isPastingSettings else { return }
+        let selected = pasteTargetIDs
+        // The open photo already carries what the panel is previewing.
+        let isOnCanvas = presetApply?.presetID == preset.id
+        let targets = selected.filter { !(isOnCanvas && $0 == activeShot?.id) }
+        guard !targets.isEmpty else { return }
+
+        isPastingSettings = true
+        defer { isPastingSettings = false }
+
+        var blend = PresetIntensityPreview(preset, baseline: EditState())
+        blend.intensity = Slider.clamp(intensity)
+        let settings = blend
+        let earlier = presetBatchBaselines
+        @Sendable func baseline(_ id: ShotID, _ state: EditState) -> EditState {
+            guard let known = earlier[id], known.after == state else { return state }
+            return known.before
+        }
+        var onCanvas: [ShotID: EditChange] = [:]
+        if isOnCanvas, let id = activeShot?.id, let before = presetApply?.baseline,
+            before != activeEditState
+        {
+            onCanvas[id] = EditChange(before: before, after: activeEditState)
+        }
+        let result = await changeEdits(
+            of: targets, label: "Áp preset \(preset.name)", also: onCanvas
+        ) { id, state in
+            Self.blend(settings, onto: baseline(id, state))
+        }
+        if isOnCanvas {
+            for (id, change) in result.changes {
+                presetBatchBaselines[id] = EditChange(
+                    before: baseline(id, change.before), after: change.after)
+            }
+        }
+        lastSettingsMessage = [
+            result.failureMessage,
+            "Đã áp \(preset.name) cho \(selected.count - result.failedFileNames.count) ảnh.",
+        ].compactMap { $0 }.joined(separator: " ")
     }
 
     // MARK: - Applying with intensity
@@ -125,9 +169,7 @@ extension EditorModel {
     public func beginPresetBlend(_ preset: Preset) {
         guard activeShot != nil else { return }
         let baseline = presetApply?.baseline ?? activeEditState
-        presetApply = PresetIntensityPreview(
-            presetID: preset.id, sectionNames: preset.inferredKind.sectionNames,
-            presetSections: preset.sections, baseline: baseline, intensity: 100)
+        presetApply = PresetIntensityPreview(preset, baseline: baseline)
         applyPresetIntensityPreview()
     }
 
@@ -149,6 +191,7 @@ extension EditorModel {
     /// and saved, so nothing is reverted; only the blending session ends
     /// (a drag still in flight is written first).
     public func endPresetApply() async {
+        presetBatchBaselines = [:]
         guard presetApply != nil else { return }
         presetApply = nil
         await commitEditState()
@@ -162,12 +205,18 @@ extension EditorModel {
     /// `sections` dictionary is empty — see ``Preset/inferredKind``.
     private func applyPresetIntensityPreview() {
         guard let preview = presetApply else { return }
-        var state = preview.baseline
+        replaceActiveEditState(Self.blend(preview, onto: preview.baseline))
+    }
+
+    nonisolated private static func blend(
+        _ preview: PresetIntensityPreview, onto baseline: EditState
+    ) -> EditState {
+        var state = baseline
         let t = preview.intensity / 100
         for sectionName in preview.sectionNames {
             var section = state[section: sectionName]
             let presetSection = preview.presetSections[sectionName] ?? EditSection()
-            for key in Self.allSliderKeys(inSection: sectionName) {
+            for key in allSliderKeys(inSection: sectionName) {
                 let target = presetSection.slider(key)
                 let start = section.slider(key)
                 guard start != target else { continue }
@@ -177,7 +226,7 @@ extension EditorModel {
             }
             state[section: sectionName] = section
         }
-        replaceActiveEditState(state)
+        return state
     }
 
     /// Every slider parameter a section can hold — RPEngine's own key list for
@@ -186,7 +235,7 @@ extension EditorModel {
     /// `eyesTeeth`) for the other five. Needed only so a preset that sets a
     /// handful of keys still resets the rest of its section to neutral rather
     /// than leaving them at whatever the photo already had.
-    private static func allSliderKeys(inSection sectionName: String) -> Set<String> {
+    nonisolated private static func allSliderKeys(inSection sectionName: String) -> Set<String> {
         guard sectionName != EditState.SectionKey.color else { return Set(ColorSliders.Key.all) }
         return Set(
             SliderPanelLayout.sections

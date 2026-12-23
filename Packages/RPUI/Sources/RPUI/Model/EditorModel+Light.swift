@@ -72,7 +72,7 @@ extension EditorModel {
         guard !targets.isEmpty, !isPastingSettings else { return }
         isPastingSettings = true
         defer { isPastingSettings = false }
-        let result = await changeEdits(of: targets) { _, state in
+        let result = await changeEdits(of: targets, label: "Trả màu As Shot") { _, state in
             LightCorrection(temperature: 0, tint: 0).applied(to: state)
         }
         lightMessage = Self.lightSummary("Đã trả màu gốc cho", result)
@@ -80,7 +80,9 @@ extension EditorModel {
 
     /// "Tự động": each photo balanced on its own.
     public func autoWhiteBalance() async {
-        await applyLight(to: lightTargetIDs, verb: "Đã cân bằng trắng", usesSkin: false) { measured in
+        await applyLight(
+            to: lightTargetIDs, label: "Cân bằng trắng", verb: "Đã cân bằng trắng", usesSkin: false
+        ) { measured in
             measured.neutral.flatMap(ColorMatch.neutralising)
         }
     }
@@ -125,7 +127,9 @@ extension EditorModel {
             temperature: sliders.wbTemperature, tint: sliders.wbTint,
             exposure: anchor == .skin ? sliders.exposure : 0, to: raw)
 
-        await applyLight(to: targets, verb: "Đã khớp màu", usesSkin: anchor == .skin) { measured in
+        await applyLight(
+            to: targets, label: "Khớp màu", verb: "Đã khớp màu", usesSkin: anchor == .skin
+        ) { measured in
             (anchor == .skin ? measured.skin : measured.neutral).flatMap {
                 ColorMatch.correction(from: $0, to: goal, matchesBrightness: anchor == .skin)
             }
@@ -157,7 +161,7 @@ extension EditorModel {
     /// Measures every photo first and writes at the end, so stopping halfway
     /// leaves the project exactly as it was.
     private func applyLight(
-        to targets: [ShotID], verb: String, usesSkin: Bool,
+        to targets: [ShotID], label: String, verb: String, usesSkin: Bool,
         _ solve: @escaping @Sendable (ColorMeasurement) -> LightCorrection?
     ) async {
         guard !targets.isEmpty, !isPastingSettings else { return }
@@ -189,7 +193,9 @@ extension EditorModel {
         }
 
         let answers = corrections
-        let result = await changeEdits(of: targets.filter { answers[$0] != nil }) { id, state in
+        let result = await changeEdits(
+            of: targets.filter { answers[$0] != nil }, label: label
+        ) { id, state in
             answers[id]?.applied(to: state) ?? state
         }
         var parts = [Self.lightSummary(verb, result)]

@@ -978,13 +978,22 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
   ~1,3–2 GB bộ đệm RAW, không tăng theo số ảnh và hệ thống tự thu hồi khi nghỉ.
 - **Thumbnail RAW** lấy preview nhúng: ~16 ms/ảnh thay vì ~230 ms. File RAW đầu tiên mỗi lần mở app vẫn mất ~5 s vì
   macOS nạp bộ xử lý RAW. `PreviewImageCache` giới hạn theo byte, thumbnail và preview tách riêng.
-- **Chưa kiểm**: iPhone thật. **Thấy khi bấm thử, chưa sửa**: chuyển ảnh trong tab Chỉnh sửa thì canvas nhảy về 100 %
-  thay vì vừa khung.
+- **Chưa kiểm**: iPhone thật.
 
 **Cập nhật (2026-12-23) — cân bằng trắng tự động, As Shot, chấm điểm trắng, khớp màu theo ảnh mẫu** (docs/ADR-0029)
 - Đầu panel Màu; tác động lên các ảnh đang chọn và chỉ ghi Nhiệt độ / Sắc độ (thêm Phơi sáng khi khớp theo da mặt).
 - Mặc định khớp theo toàn ảnh: đo trên ảnh thật thì khớp theo da làm đồ trắng ngả hồng khi hai ảnh khác nền.
 - Còn lại: khớp phong cách màu (cần tone curve, split toning, HSL đủ ba trục); kiểm trên ảnh trong nhà bị lệch màu thật.
+
+**Cập nhật (2026-12-23) — đợt 2 chuẩn bị Tết: tốc độ thao tác hàng loạt**
+- **Canvas** không còn nhảy về 100 % khi chuyển ảnh (viewport vừa đặt lại không được fit nếu hai ảnh cùng kích thước).
+- **Áp preset cho ảnh đang chọn**: nút trong panel Preset (theo Cường độ đang đặt) và menu ở đầu lưới Thư viện (100 %).
+- **Thumbnail hiện màu đã chỉnh** (`EditedThumbnailRenderer`): chỉ nhóm màu. Da, mặt, mắt/răng cần phân tích mặt từng
+  ảnh nên không vẽ ở cỡ 256 px.
+- **Hoàn tác / làm lại cả lượt** (`EditorModel+BatchUndo`): cho dán, preset, cân bằng trắng, khớp màu. Ảnh đã chỉnh
+  thêm sau đó thì giữ nguyên. Danh sách lượt chỉ nằm trong bộ nhớ; mở lại project thì hoàn tác từng ảnh.
+- **Phím tắt Mac** (`EditorKeys`): 0–5, P / X / U, mũi tên, ⌘Z, ⇧⌘Z, ⌥⌘Z (cả lượt). Thư viện: mọi ảnh đang chọn;
+  Chỉnh sửa: ảnh đang mở. Lọc theo cờ ở thanh bên.
 
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 

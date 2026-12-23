@@ -147,6 +147,8 @@ public final class EditorChrome {
     public var libraryFilter: LibraryFilter = .all
     /// The macOS sidebar's "★ 3+" chip.
     public var showsThreeStarsAndUp = false
+    /// The macOS sidebar's flag chips; `nil` shows every photo.
+    public var flagFilter: ShotFlag?
     public var isShowingExport = false
     public var export = ExportOptions()
     /// Which half of the preset library is on screen, or `nil` when it is not

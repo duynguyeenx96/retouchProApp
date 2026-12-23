@@ -68,12 +68,18 @@ extension RPThumbnail where Caption == EmptyView {
 struct RPThumbnailCaption: View {
     let name: String
     var rating: Int = 0
+    var flag: ShotFlag = .unflagged
     var showsStars: Bool = true
     var fontSize: CGFloat = 9
     var hasBackground: Bool = true
 
     var body: some View {
         HStack(spacing: 4) {
+            if flag != .unflagged {
+                Image(systemName: flag == .pick ? "flag.fill" : "xmark")
+                    .font(.system(size: fontSize, weight: .bold))
+                    .foregroundStyle(flag == .pick ? RPTheme.accent : .orange)
+            }
             Text(name)
                 .font(RPTheme.mono(fontSize))
                 .foregroundStyle(RPTheme.textMono)

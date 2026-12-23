@@ -153,6 +153,11 @@ struct CanvasView: View {
             .onAppear { adopt(size: content) }
             .onChange(of: content) { _, size in adopt(size: size) }
             .onChange(of: original?.pixelSize) { _, _ in adopt(size: content) }
+            // Opening a photo resets the viewport to "fit, 100 %". Shots from one
+            // camera share a pixel size, so neither line above would fire then.
+            .onChange(of: model.viewport) { _, viewport in
+                if viewport.isFittingToWindow { adopt(size: content) }
+            }
         }
         .task(id: taskKey) { await load() }
     }

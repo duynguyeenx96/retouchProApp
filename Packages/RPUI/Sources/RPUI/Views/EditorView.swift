@@ -182,7 +182,7 @@ public struct EditorView: View {
                 model: model, chrome: chrome, cache: cache, back: close,
                 importFromFiles: { isPickingFiles = true },
                 importFromPhotos: { isPickingPhotos = true },
-                openInEditor: open)
+                openInEditor: open, library: presetLibrary)
         case (.threePane, .edit):
             MacEditorView(
                 model: model, chrome: chrome, cache: cache, back: close,

@@ -44,6 +44,11 @@ struct MacEditorView: View {
         }
         .background(RPTheme.canvas)
         .background { shortcuts }
+        // Only the open photo: the rest of a selection is off to the side here.
+        .onEditorKey(isEnabled: !chrome.isShowingExport) { key in
+            model.handle(
+                key, targets: { model.activeShot.map { [$0.id] } ?? [] }, visible: { model.shots })
+        }
         .onAppear {
             // 1b opens on the before/after comparison. Set it once, on appear,
             // so switching to a single pane with **Y** is not undone by the next
@@ -171,6 +176,7 @@ struct EditorToolbar: View {
                 }
                 historyButtons
             }
+            BatchUndoButtons(model: model)
 
             Spacer(minLength: 8)
 

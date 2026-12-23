@@ -4,13 +4,14 @@ import RPCore
 /// What a write over many photos did.
 public struct BatchEditResult: Hashable, Sendable {
     /// Photos whose edits actually changed.
-    public var written = 0
+    public var written: Int { changes.count }
+    public var changes: [ShotID: EditChange] = [:]
     /// Photos left exactly as they were because their edits could not be read
     /// or saved.
     public var failedFileNames: [String] = []
 
-    public init(written: Int = 0, failedFileNames: [String] = []) {
-        self.written = written
+    public init(changes: [ShotID: EditChange] = [:], failedFileNames: [String] = []) {
+        self.changes = changes
         self.failedFileNames = failedFileNames
     }
 
@@ -30,14 +31,7 @@ extension EditorModel {
     /// A document that cannot be read is left alone, not replaced by a fresh
     /// one: it may be damaged but recoverable, or written by a newer build, and
     /// overwriting it would throw that photo's work away without a word.
-    func writeEdits(
-        to ids: [ShotID], _ change: @escaping @Sendable (EditState) -> EditState
-    ) async -> BatchEditResult {
-        await writeEdits(to: ids) { _, state in change(state) }
-    }
-
-    /// The same, for a change that differs from photo to photo.
-    func writeEdits(
+    private func writeEdits(
         to ids: [ShotID], _ change: @escaping @Sendable (ShotID, EditState) -> EditState
     ) async -> BatchEditResult {
         let store = self.store
@@ -51,7 +45,7 @@ extension EditorModel {
                     guard updated != current else { continue }
                     try store.saveEditStateRecordingHistory(
                         updated, replacing: current, for: shot.id)
-                    result.written += 1
+                    result.changes[shot.id] = EditChange(before: current, after: updated)
                 } catch {
                     result.failedFileNames.append(shot.originalFileName)
                 }
@@ -62,8 +56,11 @@ extension EditorModel {
 
     /// Rewrites the edits of `targets`, the open photo included: that one goes
     /// through memory so the canvas repaints, the rest through their files.
+    /// Changing more than one photo makes one ``BatchEditRecord`` named `label`;
+    /// `also` is a change already written that belongs to the same action.
     func changeEdits(
-        of targets: [ShotID], _ change: @escaping @Sendable (ShotID, EditState) -> EditState
+        of targets: [ShotID], label: String, also: [ShotID: EditChange] = [:],
+        _ change: @escaping @Sendable (ShotID, EditState) -> EditState
     ) async -> BatchEditResult {
         // The open photo may carry an uncommitted drag; write it before anything
         // reads `edits/` underneath us.
@@ -72,21 +69,23 @@ extension EditorModel {
         var result = BatchEditResult()
         let openedID = activeShot?.id
         if let openedID, targets.contains(openedID) {
-            let updated = change(openedID, activeEditState)
-            if updated != activeEditState {
+            let current = activeEditState
+            let updated = change(openedID, current)
+            if updated != current {
                 replaceActiveEditState(updated)
                 await commitEditState()
-                result.written += 1
+                result.changes[openedID] = EditChange(before: current, after: updated)
             }
         }
 
         let others = targets.filter { $0 != openedID }
         if !others.isEmpty {
             let batch = await writeEdits(to: others, change)
-            result.written += batch.written
+            result.changes.merge(batch.changes) { $1 }
             result.failedFileNames = batch.failedFileNames
         }
 
+        recordBatch(label, result.changes.merging(also) { $1 })
         await refreshEditedIndex()
         // The user may have moved to another photo while the batch ran; if that
         // photo is one the batch rewrote, what is on screen is now stale.

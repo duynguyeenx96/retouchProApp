@@ -66,17 +66,16 @@ struct FilmstripView: View {
                 click(shot)
             } label: {
                 RPThumbnail(
-                    request: PreviewRequest(
-                        originalURL: model.thumbnailURL(for: shot),
-                        maxPixelSize: RPTheme.Metrics.thumbnailPixelSize),
+                    request: model.thumbnailRequest(for: shot),
                     cache: cache,
                     aspectRatio: nil,
                     cornerRadius: 4,
                     isSelected: shot.id == model.selection.activeShotID
                 ) {
                     RPThumbnailCaption(
-                        name: shot.originalFileName, rating: shot.rating, fontSize: 8)
+                        name: shot.originalFileName, rating: shot.rating, flag: shot.flag, fontSize: 8)
                 }
+                .opacity(shot.flag == .reject ? 0.45 : 1)
                 .frame(
                     width: RPTheme.Metrics.macFilmstripThumbnail.width,
                     height: RPTheme.Metrics.macFilmstripThumbnail.height)

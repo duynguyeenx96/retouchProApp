@@ -230,7 +230,7 @@ extension EditorModel {
         defer { isPastingSettings = false }
 
         let preset = clipboard.preset
-        return await changeEdits(of: targets) { _, state in
+        return await changeEdits(of: targets, label: "Dán thiết lập") { _, state in
             state.applying(preset, mode: .replace)
         }
     }
