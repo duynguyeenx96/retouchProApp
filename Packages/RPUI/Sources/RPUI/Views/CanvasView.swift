@@ -109,7 +109,10 @@ struct CanvasView: View {
                     gestureZoomBaseline: $gestureZoomBaseline,
                     holdOriginal: { isHolding in
                         guard model.activeShot != nil else { return }
-                        model.beforeAfter.isHoldingOriginal = isHolding
+                        // Two panes show the original already, and a slow start
+                        // to a pan must not close them.
+                        if isHolding, isDualPane { return }
+                        model.beforeAfter.holdOriginal(isHolding)
                     },
                     isBrushing: isBrushing,
                     brush: { phase, point in
@@ -229,9 +232,7 @@ struct CanvasView: View {
         if isDualPane {
             HStack(spacing: RPTheme.Metrics.macCanvasGap) {
                 pane(badge: .before) { picture(original, frame: frame, in: paneSize) }
-                pane(badge: isPeeking ? .before : .after) {
-                    peekable(original, frame: frame, in: paneSize)
-                }
+                pane(badge: .after) { editedPicture(original, frame: frame, in: paneSize) }
             }
         } else if model.beforeAfter.mode == .split && !isCropping && !isPeeking {
             ZStack {

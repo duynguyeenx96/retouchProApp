@@ -77,7 +77,7 @@
                 try #require(model.viewport.zoom < 1)
                 #expect((model.beforeAfter.mode == .sideBySide) == sideBySide)
                 model.viewport.setZoom(
-                    2, anchor: CGPoint(x: 40, y: 60), viewSize: CGSize(width: 400, height: 500))
+                    2, anchor: CGPoint(x: 160, y: 190), viewSize: CGSize(width: 400, height: 500))
                 try await settle()
                 let viewport = model.viewport
                 #expect(viewport.offset != .zero)
@@ -98,6 +98,9 @@
                     #expect(try press(.keyDown) && press(.keyDown, repeats: true))
                     try await settle()
                     #expect(model.beforeAfter.showsOriginalFullFrame)
+                    // Never both at once: Hai khung goes off, and stays off.
+                    #expect(model.beforeAfter.mode == .off)
+                    #expect(!UserDefaults.standard.bool(forKey: key))
                     #expect(model.viewport == viewport, "\(sideBySide)")
                     if lettingGo {
                         #expect(try press(.keyUp))
@@ -108,9 +111,28 @@
                     }
                     try await settle()
                     #expect(!model.beforeAfter.showsOriginalFullFrame)
+                    #expect(model.beforeAfter.mode == .off)
                     #expect(model.viewport == viewport)
                 }
                 #expect(try !press(.keyUp), "only the release of a press it took")
+
+                // Hai khung, chosen while the key is down, takes over.
+                #expect(try press(.keyDown))
+                try await settle()
+                UserDefaults.standard.set(true, forKey: key)
+                try await settle()
+                #expect(model.beforeAfter.mode == .sideBySide)
+                #expect(!model.beforeAfter.showsOriginalFullFrame)
+                #expect(try press(.keyUp))
+                // Fitted: the original fills the canvas, and so does the edit after it.
+                model.viewport = CanvasViewport()
+                try await settle()
+                #expect(try press(.keyDown))
+                try await settle()
+                let held = model.viewport
+                #expect(try press(.keyUp))
+                try await settle()
+                #expect(model.beforeAfter.mode == .off && model.viewport == held)
             }
         }
 

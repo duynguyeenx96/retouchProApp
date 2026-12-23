@@ -85,6 +85,13 @@ public struct BeforeAfterState: Hashable, Sendable {
         mode == .split || mode == .sideBySide
     }
 
+    /// Shows the original over the whole canvas while held. It takes over from a
+    /// comparison, which stays off afterwards: only one of the two is ever on.
+    public mutating func holdOriginal(_ isHeld: Bool) {
+        isHoldingOriginal = isHeld
+        if isHeld { mode = .off }
+    }
+
     public mutating func cycleMode() {
         let all = BeforeAfterMode.allCases
         let index = all.firstIndex(of: mode) ?? 0

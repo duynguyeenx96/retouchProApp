@@ -84,7 +84,7 @@ struct MacEditorView: View {
                 return true
             }
             if case .original(let isHeld) = key {
-                model.beforeAfter.isHoldingOriginal = isHeld && model.activeShot != nil
+                model.beforeAfter.holdOriginal(isHeld && model.activeShot != nil)
                 return true
             }
             return model.handle(
@@ -92,6 +92,11 @@ struct MacEditorView: View {
         }
         .onChange(of: comparesSideBySide, initial: true) { _, sideBySide in
             model.beforeAfter.mode = sideBySide ? .sideBySide : .off
+            if sideBySide { model.beforeAfter.isHoldingOriginal = false }
+        }
+        // Holding the original up switches the comparison off.
+        .onChange(of: model.beforeAfter.mode) { _, mode in
+            comparesSideBySide = mode == .sideBySide
         }
     }
 
@@ -316,7 +321,7 @@ struct EditorToolbar: View {
                     DragGesture(minimumDistance: 0)
                         .updating($isPressingOriginal) { _, pressing, _ in pressing = true })
                 .onChange(of: isPressingOriginal) { _, pressing in
-                    model.beforeAfter.isHoldingOriginal = pressing && model.activeShot != nil
+                    model.beforeAfter.holdOriginal(pressing && model.activeShot != nil)
                 }
                 .help("Giữ để xem ảnh gốc, thả ra để về ảnh đang sửa. Phím \\, hoặc đè chuột lên ảnh")
                 .accessibilityAddTraits(.isButton)

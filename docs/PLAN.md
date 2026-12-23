@@ -1488,7 +1488,9 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 **Cập nhật (2026-12-23) — Giữ để xem ảnh gốc**
 
 - Thanh công cụ có nút "Xem gốc": giữ thì hiện ảnh gốc, thả thì về ảnh đang sửa. Phím `\` cũng giữ và thả như vậy
-  (trước đây là bật / tắt), đè chuột lên ảnh cũng thế. Khung hình, mức zoom và vị trí giữ nguyên ở cả hai chế độ xem.
+  (trước đây là bật / tắt), đè chuột lên ảnh cũng thế. Khung hình, mức zoom và vị trí giữ nguyên.
+- Mỗi lúc chỉ một nút sáng: đang Hai khung mà giữ "Xem gốc" hay `\` thì Hai khung tắt, ảnh gốc hiện một khung lớn, thả ra
+  vẫn một khung. Đè chuột lên ảnh khi đang Hai khung thì không làm gì, vì ảnh gốc đã nằm bên cạnh.
 - Nút "Hai khung" (phím Y) đổi giữa một khung lớn và Trước | Sau. App nhớ lựa chọn này.
 - Cửa sổ hẹp thì ba nút hoàn tác chỉ còn biểu tượng, chữ không bị cắt.
 
