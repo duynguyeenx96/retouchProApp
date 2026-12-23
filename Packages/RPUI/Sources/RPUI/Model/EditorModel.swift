@@ -102,6 +102,8 @@ public final class EditorModel {
     public internal(set) var blemishProgress: LightProgress?
     /// What the last search found.
     public internal(set) var blemishMessage: String?
+    /// Red rings over what "Mụn" healed, while its panel is open. Screen only.
+    public var showsBlemishMarks = true
     /// Result of the last copy or paste, for the filmstrip's status line.
     /// Cleared by ``dismissSettingsMessage()``.
     public internal(set) var lastSettingsMessage: String?

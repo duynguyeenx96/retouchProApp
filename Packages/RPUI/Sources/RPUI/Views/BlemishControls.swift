@@ -43,7 +43,15 @@ struct BlemishControls: View {
                     detail: "Bình thường thì nốt ruồi được giữ lại.",
                     isOn: auto.healsMoles, isEnabled: true,
                     onChange: { isOn in Task { await model.setHealsMoles(isOn) } })
-                note("Đang xoá \(auto.spots.count) trong \(auto.marks.count) nốt tìm được.")
+                RPToggleRow(
+                    label: "Hiện chỗ đã xoá",
+                    detail: "Khoanh đỏ từng nốt trên ảnh, không ảnh hưởng ảnh xuất ra.",
+                    isOn: model.showsBlemishMarks, isEnabled: true,
+                    onChange: { model.showsBlemishMarks = $0 })
+                note(
+                    auto.spots.isEmpty
+                        ? "Chưa xoá nốt nào trong \(auto.marks.count) nốt tìm được."
+                        : "Đã xoá \(auto.spots.count) trong \(auto.marks.count) nốt tìm được.")
                 #if os(macOS)
                     note("Muốn giữ lại nốt nào thì chọn Tẩy vết rồi click vào nốt đó.")
                 #endif

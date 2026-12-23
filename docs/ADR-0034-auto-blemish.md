@@ -71,6 +71,13 @@ Two more photos, with small clustered marks on the jaw and cheek.
 * Still missed: raised bumps with no colour of their own, and the most irregular
   patch of the cluster.
 
+## Showing what was healed (2026-12-23, later)
+
+The panel only said how many marks were found, so nobody could tell what had been
+healed. While "Mụn" is open the healed marks are now red on "Trước" and thin red
+rings on "Sau", which leaves the skin inside them visible. "Hiện chỗ đã xoá" turns
+them off. They are drawn on the screen only and never reach an export.
+
 ## Not covered
 
 * **No heavy acne in the set.** Small clusters are found in part (see below);

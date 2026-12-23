@@ -140,6 +140,7 @@ struct CanvasView: View {
             // on macOS `CanvasEventCatcher` is an `NSView` overlay that would
             // otherwise swallow every click on a face outline or a chip.
             .overlay { maskOverlay(size: geometry.size, paneSize: content) }
+            .overlay { blemishMarksOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
             .overlay { cropOverlay(size: geometry.size) }
             .overlay(alignment: .top) {
@@ -610,6 +611,56 @@ struct CanvasView: View {
                     "Tẩy vết · Ø \(Int((2 * healRadius * Double(longSide)).rounded())) px · [ ] đổi cỡ · click vết đã có để gỡ"
                 )
             }
+        }
+    }
+
+    /// Where "Mụn" healed (docs/ADR-0034): red over each mark on "Trước", an
+    /// open ring on "Sau" so that the healed skin inside it stays visible. Only
+    /// while that panel is open; "Tẩy vết" draws its own rings.
+    @ViewBuilder
+    private func blemishMarksOverlay(size: CGSize, paneSize: CGSize) -> some View {
+        if model.showsBlemishMarks, chrome?.activeGroupKey == SliderPanelLayout.PanelKey.acne,
+            chrome?.isBrushing != true, chrome?.presetLibrary == nil, chrome?.macTool != .crop,
+            !isHealing, let original, let layout, let spots = model.autoBlemishes?.spots,
+            !spots.isEmpty
+        {
+            let frame = layoutFrame(layout, in: paneSize)
+            let longSide = max(original.pixelSize.width, original.pixelSize.height)
+            let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
+            let onlyOriginal = model.beforeAfter.showsOriginalFullFrame
+            let warp = onlyOriginal ? nil : model.live?.warpMap
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(origins.enumerated()), id: \.offset) { index, originX in
+                    let isEdited = index == origins.count - 1 && !onlyOriginal
+                    Canvas { context, _ in
+                        for spot in spots {
+                            let point = CGPoint(x: spot.x * longSide, y: spot.y * longSide)
+                            let shown = isEdited ? warp?.edited(point) : nil
+                            let centre = ManualMaskBrushGeometry.viewPoint(
+                                maskPoint: layout.outputPoint(ofImage: shown ?? point),
+                                imageSize: layout.size, frame: frame)
+                            let r = max(
+                                5,
+                                ManualMaskBrushGeometry.viewLength(
+                                    maskLength: spot.radius * Double(longSide),
+                                    imageSize: layout.size, frame: frame))
+                            let circle = Path(
+                                ellipseIn: CGRect(
+                                    x: originX + centre.x - r, y: centre.y - r,
+                                    width: 2 * r, height: 2 * r))
+                            if !isEdited {
+                                context.fill(circle, with: .color(.red.opacity(0.35)))
+                            }
+                            context.stroke(circle, with: .color(.red.opacity(0.9)), lineWidth: 1.2)
+                        }
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .clipShape(PaneRect(x: originX, width: paneSize.width))
+                }
+            }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .clipped()
+            .allowsHitTesting(false)
         }
     }
 

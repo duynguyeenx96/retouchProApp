@@ -256,6 +256,53 @@ struct CropToolTests {
             }
         }
 
+        @Test("Mụn: healed marks are red on Trước and only ringed on Sau, in its panel only")
+        func blemishMarks() async throws {
+            var temp = try TempProject(shots: 0)
+            defer { temp.cleanUp() }
+            let photo = temp.root.appendingPathComponent("photo.png")
+            try writePhoto(to: photo, width: 300, height: 300)
+            try temp.store.addShot(copyingOriginalAt: photo, into: &temp.project)
+            var state = EditState()
+            AutoBlemishes.write(
+                AutoBlemishes(marks: [
+                    .init(DetectedBlemish(
+                        spot: BlemishSpot(x: 0.25, y: 0.5, radius: 0.05), contrast: 0.4,
+                        isMole: false)),
+                    .init(DetectedBlemish(
+                        spot: BlemishSpot(x: 0.25, y: 0.8, radius: 0.05), contrast: 0.4,
+                        isMole: true)),
+                ]), into: &state)
+            try temp.store.saveEditState(state, for: temp.project.shots[0].id)
+            let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+            model.beforeAfter.mode = .sideBySide
+            let chrome = EditorChrome()
+            let gap = RPTheme.Metrics.macCanvasGap
+            // Two 300 pt panes, so a view point is a photo pixel. The photo's own
+            // red is 0.25 at the marks.
+            func reds() async throws -> [Double] {
+                let drawn = try await draw(
+                    CanvasView(model: model, cache: PreviewImageCache(), chrome: chrome),
+                    size: CGSize(width: 600 + gap, height: 300),
+                    isReady: { $0.colour(150, 250).blue > 0.4 })
+                return [(75.0, 150.0), (375 + gap, 150), (390 + gap, 150), (75, 240)].map {
+                    Double(drawn.colour($0.0, $0.1).red)
+                }
+            }
+            chrome.selectGroup(SliderPanelLayout.PanelKey.acne)
+            let shown = try await reds()
+            #expect(shown[0] > 0.4)
+            #expect(abs(shown[1] - 0.25) < 0.05)
+            #expect(shown[2] > 0.5)
+            #expect(abs(shown[3] - 0.25) < 0.05)
+
+            model.showsBlemishMarks = false
+            #expect(try await reds()[0] < 0.3)
+            model.showsBlemishMarks = true
+            chrome.selectGroup(SliderPanelLayout.PanelKey.smooth)
+            #expect(try await reds()[0] < 0.3)
+        }
+
         @Test("The crop tool draws the whole photo with the rectangle, and the panel")
         func toolDraws() async throws {
             let context = try #require(MetalContext.shared)
