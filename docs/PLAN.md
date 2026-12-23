@@ -1015,7 +1015,7 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 
 - Thêm Điểm trắng / Điểm đen, HSL ba trục, phối màu theo vùng và đường cong vẽ tay; panel Màu chia thành sáu nhóm gập được.
 - Nhập `.xmp` đọc được các mục trên. Nhiệt độ màu tuyệt đối trong preset không nhập nữa. Preset nhập từ trước cần nhập lại.
-- Chưa có: chỉnh méo ống kính, khử noise.
+- Chưa có: chỉnh méo ống kính.
 
 **Cập nhật (2026-12-23) — Calibration, đường cong tham số, click trên mặt đã bóp (ADR-0035)**
 
@@ -1484,3 +1484,8 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - `NSExtensionActivationSupportsImageWithMaxCount`: Apple Developer Documentation
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
+
+**Cập nhật (2026-12-23) — Khử noise, DNG hiện đen (ADR-0037)**
+
+- Nhóm "Khử noise" trong panel Màu: "Noise sáng tối" và "Noise màu"; nhập `.xmp` đọc noise sáng tối. Preset nhập từ trước cần nhập lại.
+- DNG nén "lossy" của Lightroom bị macOS dựng ra ảnh đen: app dùng ảnh xem trước trong file và báo ở dưới canvas.

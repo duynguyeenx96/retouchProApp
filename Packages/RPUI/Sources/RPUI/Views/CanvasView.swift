@@ -52,6 +52,8 @@ struct CanvasView: View {
     /// out from, and the CPU fallback when there is no live preview.
     @State private var original: PreviewImage?
     @State private var loadFailure: String?
+    /// Only the preview inside the file could be read (``UnreadableDNG``).
+    @State private var isPreviewOnly = false
     /// Live pinch scale on iOS, applied on top of `viewport.zoom`.
     @State private var gestureZoomBaseline: CGFloat?
     /// The stroke the finger is drawing, kept here because ``ManualMaskSession``
@@ -728,6 +730,19 @@ struct CanvasView: View {
                 .padding(.vertical, 7)
                 .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
                 .padding(.bottom, 14)
+        } else if model.activeShot != nil, isPreviewOnly, let original {
+            let size = original.sourcePixelSize ?? original.pixelSize
+            Label(
+                "macOS không đọc được DNG nén kiểu này, đang dùng ảnh xem trước trong file (\(Int(size.width))×\(Int(size.height)))",
+                systemImage: "info.circle"
+            )
+            .font(RPTheme.text(11))
+            .foregroundStyle(RPTheme.textSecondary)
+            .lineLimit(2)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.bottom, 14)
         }
     }
 
@@ -802,6 +817,7 @@ struct CanvasView: View {
                 for: request.originalURL, image: decoded, editState: model.activeEditState)
             guard !Task.isCancelled else { return }
             original = decoded
+            isPreviewOnly = UnreadableDNG.contains(request.originalURL)
             await model.live?.open(
                 decoded,
                 contentHash: shot.contentHash ?? shot.id.rawValue,

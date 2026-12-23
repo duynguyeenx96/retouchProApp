@@ -24,7 +24,7 @@ public struct RAWDevelopment: Hashable, Sendable {
     /// RAW, has no correction, or was corrected before RAW development existed.
     public init?(_ state: EditState, url: URL) {
         guard RPEngineFeatureFlags.rawDevelopment, state.correctsInRAW, state.hasCorrection,
-            ExportRenderer.isRawExtension(url.pathExtension)
+            ExportRenderer.isRawExtension(url.pathExtension), !UnreadableDNG.contains(url)
         else { return nil }
         let color = state[section: EditState.SectionKey.color]
         self.init(

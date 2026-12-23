@@ -22,6 +22,11 @@ public enum ImageDecoder {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             throw RPEngineError.cannotOpenImage(path: url.path)
         }
+        if UnreadableDNG.contains(url),
+            let image = UnreadableDNG.preview(of: source, maxPixelSize: maxPixelSize)
+        {
+            return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(ofImageAt: url))
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -71,6 +76,12 @@ public enum ImageDecoder {
     /// applied. `nil` when the file is not readable as an image.
     public static func pixelSize(ofImageAt url: URL) -> CGSize? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        // The preview may be cropped otherwise than the picture beside it.
+        if UnreadableDNG.contains(url),
+            let image = UnreadableDNG.preview(of: source, maxPixelSize: 20_000)
+        {
+            return CGSize(width: image.width, height: image.height)
+        }
         return pixelSize(of: source)
     }
 

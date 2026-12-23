@@ -5,6 +5,9 @@ import RPCore
 /// colour section, so a preset carries them.
 public struct EffectSliders: Sendable, Equatable {
     public enum Key {
+        /// Brightness noise and colour noise (docs/ADR-0037).
+        public static let noise = "noise"
+        public static let noiseColour = "noiseColour"
         public static let texture = "texture"
         public static let clarity = "clarity"
         public static let dehaze = "dehaze"
@@ -16,10 +19,13 @@ public struct EffectSliders: Sendable, Equatable {
         public static let grainSize = "grainSize"
 
         public static let all = [
-            texture, clarity, dehaze, vignette, vignetteReach, grain, grainSize,
+            noise, noiseColour, texture, clarity, dehaze, vignette, vignetteReach, grain,
+            grainSize,
         ]
     }
 
+    public var noise = 0.0
+    public var noiseColour = 0.0
     public var texture = 0.0
     public var clarity = 0.0
     public var dehaze = 0.0
@@ -34,6 +40,8 @@ public struct EffectSliders: Sendable, Equatable {
         func read(_ key: String) -> Double {
             Slider.clamp(section.slider(key), for: key, in: EditState.SectionKey.color)
         }
+        noise = read(Key.noise)
+        noiseColour = read(Key.noiseColour)
         texture = read(Key.texture)
         clarity = read(Key.clarity)
         dehaze = read(Key.dehaze)
@@ -50,6 +58,8 @@ public struct EffectSliders: Sendable, Equatable {
         func sum(_ value: KeyPath<EffectSliders, Double>) -> Double {
             min(max(own[keyPath: value] + look[keyPath: value], -100), 100)
         }
+        noise = sum(\.noise)
+        noiseColour = sum(\.noiseColour)
         texture = sum(\.texture)
         clarity = sum(\.clarity)
         dehaze = sum(\.dehaze)
@@ -61,6 +71,7 @@ public struct EffectSliders: Sendable, Equatable {
         grainSize = own.grain >= look.grain ? own.grainSize : look.grainSize
     }
 
+    var changesNoise: Bool { noise > 0 || noiseColour > 0 }
     var changesDetail: Bool { texture != 0 || clarity != 0 || dehaze != 0 }
     var changesFinish: Bool { vignette != 0 || grain > 0 }
 }

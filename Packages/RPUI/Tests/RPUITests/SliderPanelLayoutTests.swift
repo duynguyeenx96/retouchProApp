@@ -361,7 +361,9 @@ struct SliderPanelLayoutTests {
         let oneDirectional = color.parameters.filter { $0.range == 0...100 }.map(\.key)
         #expect(
             oneDirectional == [ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn]
-                + GradeZone.allCases.map(\.saturationKey) + [EffectSliders.Key.grain])
+                + GradeZone.allCases.map(\.saturationKey) + [
+                    EffectSliders.Key.noise, EffectSliders.Key.noiseColour, EffectSliders.Key.grain,
+                ])
     }
 
     @Test("Every colour slider sits under exactly one heading")

@@ -772,6 +772,8 @@ public enum SliderPanelLayout {
                     GradeZone.balanceKey: (
                         "Cân bằng hai vùng", "+ nghiêng về màu vùng sáng · − nghiêng về màu vùng tối"
                     ),
+                    EffectSliders.Key.noise: ("Noise sáng tối", "bớt hạt noise, giữ nét viền (chỉ một chiều)"),
+                    EffectSliders.Key.noiseColour: ("Noise màu", "bớt đốm xanh đỏ (chỉ một chiều)"),
                     EffectSliders.Key.texture: ("Kết cấu", "+ rõ chi tiết nhỏ · − mịn lại"),
                     EffectSliders.Key.clarity: ("Độ trong", "+ nổi khối · − mềm lại"),
                     EffectSliders.Key.dehaze: ("Khử mù", "+ bớt mù · − thêm mù"),
@@ -984,7 +986,7 @@ extension CalibrationAxis {
 
 /// The headings the "Màu" panel folds its sliders under.
 enum ColorPanelGroup: String, CaseIterable {
-    case light, colour, curve, hsl, grade, calibration, effects
+    case light, colour, curve, hsl, grade, calibration, noise, effects
 
     var title: String {
         switch self {
@@ -994,6 +996,7 @@ enum ColorPanelGroup: String, CaseIterable {
         case .hsl: "HSL theo từng màu"
         case .grade: "Phối màu theo vùng"
         case .calibration: "Màu gốc (Calibration)"
+        case .noise: "Khử noise"
         case .effects: "Hiệu ứng"
         }
     }
@@ -1013,7 +1016,10 @@ enum ColorPanelGroup: String, CaseIterable {
             return GradeZone.allCases.flatMap { [$0.hueKey, $0.saturationKey] }
                 + [GradeZone.balanceKey]
         case .calibration: return CalibrationAxis.allCases.map(\.key)
-        case .effects: return EffectSliders.Key.all + [Key.autoDodgeBurn]
+        case .noise: return [EffectSliders.Key.noise, EffectSliders.Key.noiseColour]
+        case .effects:
+            return EffectSliders.Key.all.filter { !Self.noise.keys.contains($0) }
+                + [Key.autoDodgeBurn]
         }
     }
 

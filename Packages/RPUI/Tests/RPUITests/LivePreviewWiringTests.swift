@@ -52,7 +52,7 @@ struct LivePreviewWiringTests {
             let section = try #require(SliderPanelLayout.section(forKey: key))
             #expect(section.parameters.map(\.key) == keys, "\(key)")
         }
-        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 59 + 1)
+        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 61 + 1)
     }
 
     @Test("Every working slider has a label and a stated direction")

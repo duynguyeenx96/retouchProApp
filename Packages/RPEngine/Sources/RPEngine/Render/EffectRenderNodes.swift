@@ -187,7 +187,7 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
 }
 
 extension MetalContext {
-    fileprivate func encodeEffect<Params>(
+    func encodeEffect<Params>(
         _ function: String, _ textures: [any MTLTexture], _ params: inout Params, width: Int,
         height: Int, into commandBuffer: any MTLCommandBuffer
     ) throws {

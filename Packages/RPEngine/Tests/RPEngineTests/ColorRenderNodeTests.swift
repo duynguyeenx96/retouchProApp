@@ -904,6 +904,7 @@ struct ColorRenderNodeTests {
         let oneDirectional = Set(
             [
                 ColorSliders.Key.curves, ColorSliders.Key.autoDodgeBurn, EffectSliders.Key.grain,
+                EffectSliders.Key.noise, EffectSliders.Key.noiseColour,
             ]
                 + GradeZone.allCases.map(\.saturationKey))
         let hues = Set(GradeZone.allCases.map(\.hueKey))

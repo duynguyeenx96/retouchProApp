@@ -313,7 +313,8 @@ public final class EditorModel {
     /// The photo's exposure and white balance can go into its RAW development.
     func isRAWDeveloped(_ id: ShotID) -> Bool {
         guard RPEngineFeatureFlags.rawDevelopment, let shot = project.shot(id: id) else { return false }
-        return ExportRenderer.isRawExtension(originalURL(for: shot).pathExtension)
+        let url = originalURL(for: shot)
+        return ExportRenderer.isRawExtension(url.pathExtension) && !UnreadableDNG.contains(url)
     }
 
     /// Decides how the open photo's correction is applied, against what it held

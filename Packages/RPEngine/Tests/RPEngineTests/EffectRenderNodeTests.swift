@@ -176,7 +176,9 @@ struct EffectRenderNodeTests {
                 usage: [.shaderRead, .shaderWrite, .renderTarget])
         }
         var state = EditState()
-        for key in Key.all { state.setSlider(key, in: EditState.SectionKey.color, to: 50) }
+        for key in Key.all where key != Key.noise && key != Key.noiseColour {
+            state.setSlider(key, in: EditState.SectionKey.color, to: 50)
+        }
         let graph = try RenderGraph.standard(context: context)
         let reports = try (0..<3).map { _ in
             try graph.render(

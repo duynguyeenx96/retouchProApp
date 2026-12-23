@@ -30,7 +30,7 @@ carries it separately, and only when there is a vignette.
 
 Texture, Clarity, Dehaze, grain amount and size, and both vignettes (lens
 correction and post-crop, added together). Not read: grain roughness, vignette
-feather / roundness / style, noise reduction, sharpening, lens correction.
+feather / roundness / style, sharpening, lens correction.
 
 The strengths are this app's own and have not been compared with Lightroom's.
 There is no `Double` reference either: the tests check what each slider does.

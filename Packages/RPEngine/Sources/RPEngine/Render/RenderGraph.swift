@@ -10,6 +10,8 @@ import RPCore
 /// The raw values are the sort key, spaced so a stage can be inserted without
 /// renumbering the ones around it.
 public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
+    /// "Khử noise" (docs/ADR-0037), before anything can amplify it.
+    case noise = 50
     case color = 100
     /// The preset layer, graded on top of the corrected photo (docs/ADR-0030).
     case look = 110
@@ -128,6 +130,9 @@ public struct RenderRequest: Sendable {
     /// What the photo is cropped to, for the vignette. The document's own crop
     /// unless the caller strips that from the document (the canvas does).
     public var crop: PhotoCrop
+    /// Pixels being rendered per pixel of the file. Noise belongs to the file's
+    /// pixels, so a shrunk picture has less of it.
+    public var sourceScale = 1.0
 
     public init(
         editState: EditState = EditState(), faces: [FaceRenderInput] = [],
@@ -322,6 +327,7 @@ public final class RenderGraph: @unchecked Sendable {
     public static func standard(context: MetalContext) throws -> RenderGraph {
         var nodes: [any RenderNode] = []
         if RPEngineFeatureFlags.colorSliders {
+            nodes.append(try NoiseRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context))
             nodes.append(try ColorRenderNode(context: context, layer: .look))
             nodes.append(try DetailRenderNode(context: context))

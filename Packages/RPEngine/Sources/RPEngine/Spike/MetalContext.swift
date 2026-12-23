@@ -112,6 +112,8 @@ public final class MetalContext: @unchecked Sendable {
         ("RenderShaderSources", "BlemishShaders"),
         // docs/ADR-0036. Reads `kRPLuma`; last for the same reason.
         ("RenderShaderSources", "EffectShaders"),
+        // docs/ADR-0037. Reads `kRPLuma` too.
+        ("RenderShaderSources", "NoiseShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

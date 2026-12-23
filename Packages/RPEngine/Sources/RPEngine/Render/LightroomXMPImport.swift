@@ -225,6 +225,9 @@ extension LightroomXMPSettings {
             case "ColorGradeMidtoneSat": settings.tintSaturation[.midtones] = number
             case "ColorGradeGlobalHue": settings.tintHue[.global] = number
             case "ColorGradeGlobalSat": settings.tintSaturation[.global] = number
+            // Not the colour one: 25 there is only Lightroom's default for RAW, and
+            // the system's RAW development has already done its own.
+            case "LuminanceSmoothing": settings.effects[EffectSliders.Key.noise] = number
             case "Texture": settings.effects[EffectSliders.Key.texture] = number
             case "Clarity2012": settings.effects[EffectSliders.Key.clarity] = number
             case "Dehaze": settings.effects[EffectSliders.Key.dehaze] = number

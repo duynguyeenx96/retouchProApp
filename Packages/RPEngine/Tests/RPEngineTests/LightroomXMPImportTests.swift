@@ -229,5 +229,8 @@ struct LightroomXMPImportTests {
             try section(
                 #"crs:Texture="5" crs:GrainAmount="0" crs:GrainSize="25" crs:VignetteAmount="0" crs:PostCropVignetteAmount="-6" crs:PostCropVignetteMidpoint="50""#
             ) == EditSection(values: ["texture": 5, "vignette": -6]))
+        #expect(
+            try section(#"crs:LuminanceSmoothing="22" crs:ColorNoiseReduction="25""#)
+                == EditSection(values: ["noise": 22]))
     }
 }
