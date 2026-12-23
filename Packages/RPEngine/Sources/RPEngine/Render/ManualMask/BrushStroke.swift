@@ -106,6 +106,19 @@ public struct BrushStroke: Sendable, Equatable, Hashable, Codable {
         return radius * scale
     }
 
+    /// How many stamps' worth of paint a pixel on the middle of a straight stroke
+    /// receives while a brush that builds up passes once.
+    var stampsPerPass: Double {
+        max(1, 2 * radius / Self.spacing(radius: radius) * (1 + hardness) / 2)
+    }
+
+    /// What one stamp of such a brush adds, so that one pass leaves `1 - flow` of
+    /// what was not painted yet. Exponents add up, so the order and the grouping
+    /// of the stamps do not matter: a live stroke and its replay are the same.
+    var exposurePerStamp: Double { -log(1 - min(flow, 0.98)) / stampsPerPass }
+
+    static func spacing(radius: Double) -> Double { max(0.75, radius * stampSpacingFraction) }
+
     /// Turns incoming points into evenly spaced stamps, **incrementally**.
     ///
     /// The state it carries (the previous point and the leftover distance since
@@ -121,7 +134,7 @@ public struct BrushStroke: Sendable, Equatable, Hashable, Codable {
 
         public init(stroke: BrushStroke) {
             self.radius = stroke.radius
-            self.spacing = max(0.75, stroke.radius * BrushStroke.stampSpacingFraction)
+            self.spacing = BrushStroke.spacing(radius: stroke.radius)
             self.minimumScale = BrushStroke.minimumPressureScale
         }
 

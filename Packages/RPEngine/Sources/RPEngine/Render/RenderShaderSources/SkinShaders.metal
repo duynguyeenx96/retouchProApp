@@ -96,7 +96,7 @@ kernel void rp_skin_mask(
 //   source — the incoming picture;
 //   base   — the same picture through the guided filter (edge-preserving, radius
 //            ~0.03 x face width): high-frequency skin texture removed, edges kept;
-//   reference, even — SkinToneShaders.metal;
+//   healthy, calm, even, evenCalm, band — SkinToneShaders.metal;
 //   low    — the same picture through a large-radius double box blur (the guided
 //            filter with epsilon >> any local variance degenerates to exactly
 //            that, which GuidedFilterTests.hugeEpsilonIsDoubleBox proves), radius
@@ -121,6 +121,8 @@ struct SkinCompositeParams {
     float brighten;       // 0…1
     float darkCircle;     // 0…1
     float wrinkle;        // 0…1
+    uint hasMask;         // 0: nothing was found, only "Cọ da" works
+    uint painted;         // bits: smooth, redness, evenTone, lighten, darken
 };
 
 // Rec.709 luma weights. Applied to gamma-encoded values, which is not
@@ -128,7 +130,8 @@ struct SkinCompositeParams {
 // make, and commands.js (the code this is ported from) worked the same way.
 // Defined in SkinToneShaders.metal.
 float3 rp_tone_apply(
-    float3 c, float4 reference, float3 even, float redness, float evenTone);
+    float3 c, float3 healthy, float3 calm, float4 even, float3 evenCalm, float redness,
+    float evenTone);
 
 constant float3 kRPLuma = float3(0.2126, 0.7152, 0.0722);
 /// Luma excess over the local mean at which shine removal reaches full strength.
@@ -139,6 +142,8 @@ constant float kRPDarkKnee = 0.10;
 /// [[0,0],[64,74],[128,143],[255,255]]: 0.25 -> 0.290 needs gamma 0.893 and
 /// 0.50 -> 0.561 needs 0.835; 0.86 is between them and monotone everywhere.
 constant float kRPBrightenGamma = 0.86;
+/// Gamma of "Cọ da · Sáng lên" at full coverage; "Tối đi" is its inverse.
+constant float kRPPaintGamma = 0.7;
 
 kernel void rp_skin_composite(
     texture2d<float, access::read> source [[texture(0)]],
@@ -146,20 +151,33 @@ kernel void rp_skin_composite(
     texture2d<float, access::read> low [[texture(2)]],
     texture2d<float, access::read> mask [[texture(3)]],
     texture2d<float, access::write> destination [[texture(4)]],
-    texture2d<float, access::sample> reference [[texture(5)]],
-    texture2d<float, access::sample> even [[texture(6)]],
+    texture2d<float, access::sample> healthy [[texture(5)]],
+    texture2d<float, access::sample> calm [[texture(6)]],
+    texture2d<float, access::sample> even [[texture(7)]],
+    texture2d<float, access::sample> evenCalm [[texture(8)]],
+    texture2d<float, access::sample> band [[texture(9)]],
+    array<texture2d<float, access::sample>, 5> paint [[texture(10)]],
     constant SkinCompositeParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
     float4 src = source.read(gid);
-    float m = mask.read(gid).r;
+    float m = prm.hasMask != 0 ? mask.read(gid).r : 0.0;
+    constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
+    float2 uv = (float2(gid) + 0.5) / float2(prm.size);
+    // "Cọ da" (docs/ADR-0040): 0…1, each pass adding to the last.
+    float p[5];
+    float painted = 0.0;
+    for (uint i = 0; i < 5; ++i) {
+        p[i] = (prm.painted >> i & 1) != 0 ? saturate(paint[i].sample(bilinear, uv).r) : 0.0;
+        painted += p[i];
+    }
 
     // Bit-exact passthrough outside the mask. Every operation below is a mix()
     // that is the identity at m == 0, but the final clamp is not, and "slider at
     // 0 changes nothing" has to hold for out-of-range values too.
     float active = m * (prm.smoothAmount + prm.evenTone + prm.redness + prm.shine
-                        + prm.brighten + prm.darkCircle + prm.wrinkle);
+                        + prm.brighten + prm.darkCircle + prm.wrinkle) + painted;
     if (!(active > 0.0)) {
         destination.write(src, gid);
         return;
@@ -176,12 +194,23 @@ kernel void rp_skin_composite(
     //    keepTexture = 1 -> S + detail == I, i.e. the smoothing is cancelled.
     c = mix(c, S + detail * prm.keepTexture, prm.smoothAmount * m);
 
+    //    The brush takes out what is coarser than pores, of the detail the
+    //    slider left.
+    if (p[0] > 0.0) {
+        float4 coarse = band.sample(bilinear, uv);
+        c -= coarse.rgb / max(coarse.a, 1e-4) * p[0]
+            * (1.0 - prm.smoothAmount * m * (1.0 - prm.keepTexture));
+    }
+
     // 2 + 3. Khử đỏ, then Đều màu da (docs/ADR-0039, SkinToneShaders.metal).
-    if (prm.redness > 0.0 || prm.evenTone > 0.0) {
-        constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
-        float2 uv = (float2(gid) + 0.5) / float2(prm.size);
-        c = rp_tone_apply(c, reference.sample(bilinear, uv), even.sample(bilinear, uv).rgb,
-                          prm.redness * m, prm.evenTone * m);
+    float redness = 1.0 - (1.0 - prm.redness * m) * (1.0 - p[1]);
+    float evenTone = 1.0 - (1.0 - prm.evenTone * m) * (1.0 - p[2]);
+    if (redness > 0.0 || evenTone > 0.0) {
+        float4 h = healthy.sample(bilinear, uv);
+        float4 k = calm.sample(bilinear, uv);
+        c = rp_tone_apply(c, h.rgb / max(h.a, 1e-4), k.rgb / max(k.a, 1e-4),
+                          even.sample(bilinear, uv), evenCalm.sample(bilinear, uv).rgb,
+                          redness, evenTone);
     }
 
     // 4. Khử bóng dầu. commands.js: blurred layer, "Darken" blend at 70 %.
@@ -208,6 +237,11 @@ kernel void rp_skin_composite(
     // 7. Nếp nhăn. Fine wrinkles are the negative half of the high-frequency
     //    residual; filling only the negative half leaves highlights untouched.
     c -= prm.wrinkle * m * min(detail, 0.0);
+
+    // 8. Cọ da: Sáng lên, Tối đi.
+    if (p[3] + p[4] > 0.0) {
+        c = pow(max(c, 0.0), float3(pow(kRPPaintGamma, p[3] - p[4])));
+    }
 
     destination.write(float4(clamp(c, 0.0, 1.0), src.a), gid);
 }

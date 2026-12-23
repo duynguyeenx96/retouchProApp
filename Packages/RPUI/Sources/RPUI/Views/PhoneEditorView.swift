@@ -264,6 +264,11 @@ struct PhoneEditorView: View {
                                 .padding(.top, 10)
                         }
                         if chrome.activeSection.worksOnSkin {
+                            SkinPaintControls(
+                                model: model, chrome: chrome,
+                                thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 10)
                             SkinRegionControls(
                                 model: model, chrome: chrome,
                                 thumbSize: RPTheme.Metrics.phoneSliderThumb)

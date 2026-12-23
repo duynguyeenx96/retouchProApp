@@ -62,9 +62,10 @@ struct SkinRenderNodeTests {
             }
         }
         return SkinReference.Tone(
-            width: width, height: height, gridWidth: layers.reference.width,
-            gridHeight: layers.reference.height, reference: try planes(layers.reference, 4),
-            even: try planes(layers.even, 3))
+            width: width, height: height, gridWidth: layers.healthy.width,
+            gridHeight: layers.healthy.height, healthy: try planes(layers.healthy, 4),
+            calm: try planes(layers.calm, 4), even: try planes(layers.even, 4),
+            evenCalm: try planes(layers.evenCalm, 3))
     }
 
     // MARK: - Layout
@@ -73,8 +74,8 @@ struct SkinRenderNodeTests {
     func parameterStructsMatchShaderLayout() {
         #expect(MemoryLayout<SkinMaskParams>.stride == 24)  // uint2, uint2, uint
         #expect(MemoryLayout<SkinMaskTransform>.stride == 32)  // float3, float3
-        #expect(MemoryLayout<SkinCompositeParams>.stride == 40)  // uint2 + 8 floats
-        #expect(MemoryLayout<SkinToneParams>.stride == 40)  // uint2 x2, float2, 2 floats, uint
+        #expect(MemoryLayout<SkinCompositeParams>.stride == 48)  // uint2, 8 floats, 2 uints
+        #expect(MemoryLayout<SkinToneParams>.stride == 32)  // uint2 x2, float2, float, uint
         #expect(MemoryLayout<SkinRegionParams>.stride == 16)  // uint2, uint
     }
 

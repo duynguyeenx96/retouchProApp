@@ -111,13 +111,13 @@
             }
 
             override func mouseMoved(with event: NSEvent) {
-                guard isHealing else { return }
+                guard isHealing || isBrushing else { return }
                 NSCursor.crosshair.set()
                 onHover?(location(of: event))
             }
 
             override func mouseExited(with event: NSEvent) {
-                guard isHealing else { return }
+                guard isHealing || isBrushing else { return }
                 NSCursor.arrow.set()
                 onHover?(nil)
             }
@@ -197,6 +197,7 @@
 
             override func mouseDragged(with event: NSEvent) {
                 if isPainting {
+                    onHover?(location(of: event))
                     onBrush?(.moved, location(of: event))
                     return
                 }

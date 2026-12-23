@@ -26,7 +26,8 @@ marks grey-brown.
 * **Tone goes to the healthy skin nearby**: a blur over skin only, in which redder
   and darker skin counts for little (`SkinToneShaders.metal`), worked out on a grid
   that gives a face 100 px, so canvas and export agree. Only colour and lightness
-  of a patch move; pores stay.
+  of a patch move. (This first version did cost pores: 0.86 of their contrast left
+  on a nose with "Khử đỏ" at 100. Corrected in ADR-0040.)
 * **Shade is not redness.** Shadow on skin is warmer than lit skin. It darkens red
   as well as green, blood hardly darkens red; measured over an area wider than a
   mark, that part is taken out of the correction. It can only reduce a correction.

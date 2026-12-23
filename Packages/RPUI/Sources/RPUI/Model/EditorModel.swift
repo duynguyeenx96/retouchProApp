@@ -523,9 +523,14 @@ public final class EditorModel {
     /// "Về vùng tự nhận": the skin area is the one the app found again.
     public func resetSkinArea() { removeStrokes(painting: .skin) }
 
-    public var hasSkinStrokes: Bool { activeStrokes.contains { $0.target == .skin } }
+    public var hasSkinStrokes: Bool { hasStrokes(of: .skin) }
 
-    private func removeStrokes(painting target: ManualMaskStroke.Target) {
+    public func hasStrokes(of target: ManualMaskStroke.Target) -> Bool {
+        activeStrokes.contains { $0.target == target }
+    }
+
+    /// Every stroke of one brush goes, in one undo step.
+    public func removeStrokes(painting target: ManualMaskStroke.Target) {
         let kept = activeStrokes.filter { $0.target != target }
         guard activeShot != nil, kept.count != activeStrokes.count else { return }
         history.record(.replaceStrokes(activeStrokes))

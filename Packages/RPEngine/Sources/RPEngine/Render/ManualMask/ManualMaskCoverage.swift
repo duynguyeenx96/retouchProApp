@@ -50,6 +50,7 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
     private let lock = NSLock()
     private var front: any MTLTexture
     private var back: any MTLTexture
+    private let isFine: Bool
 
     /// Creates an empty (nothing painted) mask.
     ///
@@ -57,7 +58,9 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
     ///   is off. The gate is here, at the producer, so that with the flag off no
     ///   `RenderRequest` can carry a manual mask at all and every node is
     ///   bit-identical to its pre-Phase-6.1 self.
-    public init(context: MetalContext, width: Int, height: Int) throws {
+    /// - Parameter isFine: half-float instead of 8 bits, for a brush whose passes
+    ///   add up: one stamp of it is less than an 8-bit step.
+    public init(context: MetalContext, width: Int, height: Int, isFine: Bool = false) throws {
         guard RPEngineFeatureFlags.manualMask else {
             throw RPEngineFeatureDisabled(feature: "manualMask")
         }
@@ -68,8 +71,14 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
         self.width = width
         self.height = height
         self.maskToImage = .identity
-        self.front = try Self.makeTexture(width: width, height: height, device: context.device)
-        self.back = try Self.makeTexture(width: width, height: height, device: context.device)
+        self.isFine = isFine
+        func make() throws -> any MTLTexture {
+            try SpikeTextureIO.makeTexture(
+                width: width, height: height, device: context.device,
+                pixelFormat: isFine ? .r16Float : .r8Unorm, usage: [.shaderRead, .shaderWrite])
+        }
+        self.front = try make()
+        self.back = try make()
     }
 
     /// The texture holding the current coverage.
@@ -80,7 +89,7 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
     }
 
     /// Bytes of GPU memory this mask holds (both ping-pong sides).
-    public var allocatedBytes: Int { width * height * 2 }
+    public var allocatedBytes: Int { width * height * (isFine ? 4 : 2) }
 
     // MARK: - RenderGateMask
     //
@@ -177,6 +186,7 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
     ///
     /// Stalls the GPU — for tests and benches, never per frame.
     public func readValues() throws -> [UInt8] {
+        precondition(!isFine, "a fine coverage is read with SpikeTextureIO")
         let source = texture
         let bytesPerRow = width
         guard
@@ -196,13 +206,5 @@ public final class ManualMaskCoverage: RenderGateMask, @unchecked Sendable {
         commandBuffer.waitUntilCompleted()
         let raw = UnsafeRawBufferPointer(start: buffer.contents(), count: bytesPerRow * height)
         return [UInt8](raw)
-    }
-
-    private static func makeTexture(width: Int, height: Int, device: any MTLDevice) throws
-        -> any MTLTexture
-    {
-        try SpikeTextureIO.makeTexture(
-            width: width, height: height, device: device, pixelFormat: .r8Unorm,
-            usage: [.shaderRead, .shaderWrite])
     }
 }

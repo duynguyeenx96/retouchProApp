@@ -34,6 +34,17 @@ public struct ManualMaskStroke: Sendable, Hashable {
         case limit
         /// "Thêm / Bớt vùng da": what counts as skin (docs/ADR-0039).
         case skin
+        // "Cọ da" (docs/ADR-0040): what the brush does where it passes. Every
+        // pass adds to the one before.
+        case smooth
+        case redness
+        case evenTone
+        case lighten
+        case darken
+
+        /// The brushes that retouch, in the order of the panel.
+        public static let retouching: [Target] = [.smooth, .redness, .evenTone, .lighten, .darken]
+        public var retouches: Bool { Self.retouching.contains(self) }
     }
 
     public struct Point: Sendable, Hashable {
@@ -138,14 +149,16 @@ extension ManualMaskStroke: Codable {
 public struct ManualMaskStrokeDocument: Sendable, Hashable {
     /// Bump when the stroke encoding changes in a way this build cannot read.
     /// 2: strokes with a ``ManualMaskStroke/target``, which a build that knows
-    /// only 1 would take for "Cọ mask".
-    public static let currentFormatVersion = 2
+    /// only 1 would take for "Cọ mask". 3: strokes of "Cọ da".
+    public static let currentFormatVersion = 3
 
     public var formatVersion: Int
     public var strokes: [ManualMaskStroke]
 
     public init(strokes: [ManualMaskStroke]) {
-        formatVersion = strokes.contains { $0.target != .limit } ? 2 : 1
+        formatVersion =
+            strokes.contains(where: \.target.retouches) ? 3
+            : strokes.contains { $0.target != .limit } ? 2 : 1
         self.strokes = strokes
     }
 }

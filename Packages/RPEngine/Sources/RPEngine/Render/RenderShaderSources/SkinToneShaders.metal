@@ -18,7 +18,6 @@ struct SkinToneParams {
     uint2 fullSize;  // of the picture
     float2 direction;
     float sigma;
-    float redness;   // 0…1
     uint pass;
 };
 
@@ -219,65 +218,117 @@ kernel void rp_tone_excess(
     out.write(float4(e * v.a, 0.0, 0.0, v.a), gid);
 }
 
-/// Writes the healthy colour with "how wide is the red patch" in `.a`, and the
-/// skin as "Khử đỏ" will leave it.
-kernel void rp_tone_reference(
+/// What "Khử đỏ" adds at 1, and the skin as it leaves it. On the grid, whose
+/// pixels are wider than a pore, so that pores keep all of their contrast.
+kernel void rp_tone_calm(
     texture2d<float, access::read> skin [[texture(0)]],
     texture2d<float, access::read> healthy [[texture(1)]],
     texture2d<float, access::read> excess [[texture(2)]],
     texture2d<float, access::read> excessAround [[texture(3)]],
-    texture2d<float, access::write> reference [[texture(4)]],
+    texture2d<float, access::write> calm [[texture(4)]],
     texture2d<float, access::write> calmed [[texture(5)]],
     constant SkinToneParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
     float4 v = skin.read(gid);
+    if (v.a < 0.02) {
+        calm.write(float4(0.0), gid);
+        calmed.write(float4(0.0), gid);
+        return;
+    }
     float3 a = rp_tone_mean(v);
-    float3 r = rp_tone_mean(healthy.read(gid));
     float e = rp_tone_mean(excess.read(gid)).r;
     float around = rp_tone_mean(excessAround.read(gid)).r;
+    // How wide the red patch is: 0 for a mark, 1 for a flushed cheek.
     float broad = e > 1e-4 ? saturate(around / e) : 0.0;
-    reference.write(float4(r, broad), gid);
-    float3 b = a + prm.redness * rp_tone_unredden(a, r, broad);
-    calmed.write(float4(b * v.a, v.a), gid);
+    float3 add = rp_tone_unredden(a, rp_tone_mean(healthy.read(gid)), broad);
+    // A cell with little skin in it, the edge of a nostril say, asks for much and
+    // counts for little where the composite samples between cells.
+    float weight = v.a * v.a;
+    calm.write(float4(add * weight, weight), gid);
+    calmed.write(float4((a + add) * v.a, v.a), gid);
 }
 
 /// What "Đều màu da" adds at 1: the healthy skin's colour, and blotches of
-/// lightness evened out against the skin a little further round.
+/// lightness evened out against the skin a little further round. `.a`: how light the
+/// skin is here.
 kernel void rp_tone_even(
-    texture2d<float, access::read> calmed [[texture(0)]],
+    texture2d<float, access::read> skin [[texture(0)]],
     texture2d<float, access::read> around [[texture(1)]],
-    texture2d<float, access::read> reference [[texture(2)]],
+    texture2d<float, access::read> healthy [[texture(2)]],
     texture2d<float, access::write> out [[texture(3)]],
     constant SkinToneParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
-    float4 v = calmed.read(gid);
+    float4 v = skin.read(gid);
     if (v.a < 0.02) {
-        out.write(float4(0.0), gid);
+        out.write(float4(0.0, 0.0, 0.0, -2.0), gid);
         return;
     }
     float3 b = rp_tone_mean(v);
-    float3 r = reference.read(gid).rgb;
+    float3 r = rp_tone_mean(healthy.read(gid));
     float dr = clamp((r.r - r.g) - (b.r - b.g), -0.35, 0.35) * 0.85;
     float db = clamp((r.b - r.g) - (b.b - b.g), -0.35, 0.35) * 0.85;
     float dg = -(kRPToneLuma.r * dr + kRPToneLuma.b * db);
     float lift = dot(rp_tone_mean(around.read(gid)) - b, kRPToneLuma);
     lift = clamp(lift > 0.0 ? lift : 0.5 * lift, -0.08, 0.2);
-    out.write(float4(float3(dr + dg, dg, db + dg) + lift, 0.0), gid);
+    out.write(float4(float3(dr + dg, dg, db + dg) + lift, dot(b, kRPToneLuma)), gid);
 }
 
-/// Both sliders on one pixel. `c` is gamma-encoded.
+/// Both on one pixel. `c` is gamma-encoded; `even` is for skin as it is, `evenCalm`
+/// for skin without its redness, which must not be corrected twice.
 float3 rp_tone_apply(
-    float3 c, float4 reference, float3 even, float redness, float evenTone)
+    float3 c, float3 healthy, float3 calm, float4 even, float3 evenCalm, float redness,
+    float evenTone)
 {
     float3 x = log(max(c, 0.0) + kRPToneOffset);
-    float skin = rp_tone_is_skin(x, reference.rgb);
-    float3 y = x + skin * (redness * rp_tone_unredden(x, reference.rgb, reference.a)
-                           + evenTone * even);
+    float skin = rp_tone_is_skin(x, healthy);
+    // `calm` lifts the skin here as a whole. What is lighter than that by more than
+    // pores make it, such as the rim of a nostril, needs that much less.
+    float lighter = max(dot(x, kRPToneLuma) - even.a - 0.05, 0.0);
+    calm -= min(lighter, max(dot(calm, kRPToneLuma), 0.0));
+    float3 y = x + skin * (redness * calm + evenTone * mix(even.rgb, evenCalm, redness));
     return exp(y) - kRPToneOffset;
+}
+
+/// The skin "Cọ da" looks at: what was found counts fully, and round a stroke
+/// everything counts a little, or fully where nothing was found.
+kernel void rp_tone_area(
+    texture2d<float, access::read> found [[texture(0)]],
+    texture2d<float, access::sample> around [[texture(1)]],
+    texture2d<float, access::write> out [[texture(2)]],
+    constant SkinToneParams &prm [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
+    constexpr sampler bilinear(coord::normalized, address::clamp_to_edge, filter::linear);
+    float near = around.sample(bilinear, (float2(gid) + 0.5) / float2(prm.size)).r;
+    float m = prm.pass == 1 ? max(found.read(gid).r, 0.15 * near) : near;
+    out.write(float4(m, 0.0, 0.0, 1.0), gid);
+}
+
+/// `source - base` averaged onto a small grid (SkinBandLayer).
+kernel void rp_skin_band_down(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::read> base [[texture(1)]],
+    texture2d<float, access::write> out [[texture(2)]],
+    constant SkinToneParams &prm [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
+    float2 scale = float2(prm.fullSize) / float2(prm.size);
+    int n = clamp(int(ceil(max(scale.x, scale.y))), 1, 8);
+    float3 sum = float3(0.0);
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < n; ++i) {
+            float2 p = (float2(gid) + (float2(i, j) + 0.5) / float(n)) * scale;
+            uint2 q = min(uint2(p), prm.fullSize - 1);
+            sum += source.read(q).rgb - base.read(q).rgb;
+        }
+    }
+    out.write(float4(sum / float(n * n), 1.0), gid);
 }
 
 // ---------------------------------------------------------------------------

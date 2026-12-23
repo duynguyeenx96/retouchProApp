@@ -130,7 +130,7 @@ public final class EditorChrome {
     }
     /// Which slider group the sheet / panel / rail is showing.
     public var activeGroupKey: String = SliderPanelLayout.defaultSectionKey {
-        didSet { if activeGroupKey != oldValue { skinBrush = nil } }
+        didSet { if activeGroupKey != oldValue { disarmPanelBrushes() } }
     }
     /// The toolbar tool. Picking "Tẩy vết" puts the mask brush away: both take
     /// over a click on the canvas, and two armed modes would leave the user
@@ -140,7 +140,7 @@ public final class EditorChrome {
         didSet {
             if macTool.takesClicks {
                 isBrushing = false
-                skinBrush = nil
+                disarmPanelBrushes()
             }
             // The crop tool also takes the panel slot.
             if macTool == .crop { presetLibrary = nil }
@@ -168,7 +168,7 @@ public final class EditorChrome {
     /// chrome: the library writes through ``EditorModel``, and closing it
     /// changes nothing on disk.
     public var presetLibrary: PresetLibraryKind? {
-        didSet { if presetLibrary != nil { skinBrush = nil } }
+        didSet { if presetLibrary != nil { disarmPanelBrushes() } }
     }
 
     /// `true` while "Cọ mask thủ công" is armed (docs/PLAN.md §6.1,
@@ -183,7 +183,7 @@ public final class EditorChrome {
     /// paint for a different group now, arm the brush again after switching —
     /// see ``selectRailItem(_:)``.
     public var isBrushing = false {
-        didSet { if isBrushing { skinBrush = nil } }
+        didSet { if isBrushing { disarmPanelBrushes() } }
     }
     /// "Thêm vùng da" / "Bớt vùng da" while one of them is armed
     /// (docs/ADR-0039). Unlike ``isBrushing`` it leaves its panel open.
@@ -191,6 +191,7 @@ public final class EditorChrome {
         didSet {
             guard skinBrush != nil else { return }
             isBrushing = false
+            skinPaint = nil
             if macTool.takesClicks { macTool = .pan }
         }
     }
@@ -199,13 +200,42 @@ public final class EditorChrome {
     /// "Hiện vùng da".
     public var showsSkinArea = false
 
+    /// The brush of "Cọ da" that is armed (docs/ADR-0040), one of
+    /// ``RPCore/ManualMaskStroke/Target/retouching``.
+    public var skinPaint: ManualMaskStroke.Target? {
+        didSet {
+            guard skinPaint != nil else { return }
+            isBrushing = false
+            skinBrush = nil
+            if macTool.takesClicks { macTool = .pan }
+        }
+    }
+    /// Shared by those brushes. `flow` is what one pass adds.
+    public var skinPaintSettings = ManualMaskBrushSettings(size: 14, hardness: 20, flow: 30)
+    /// A pass that adds nothing would look like a broken brush.
+    public static let skinPaintFlow = 5.0...100.0
+    /// "Hiện chỗ đã tô".
+    public var showsSkinPaint = false
+    /// The brush whose strokes the canvas shows in red.
+    public var tintedSkinPaint: ManualMaskStroke.Target? { showsSkinPaint ? skinPaint : nil }
+
     /// `true` while a drag on the canvas paints, whatever it paints.
-    public var isPainting: Bool { isBrushing || skinBrush != nil }
+    public var isPainting: Bool { isBrushing || skinBrush != nil || skinPaint != nil }
+    /// The settings of the brush in hand.
+    public var brushInHand: ManualMaskBrushSettings {
+        skinPaint != nil ? skinPaintSettings : skinBrush != nil ? skinBrushSettings : brush
+    }
+
+    /// The brushes that belong to an open panel and go with it.
+    private func disarmPanelBrushes() {
+        skinBrush = nil
+        skinPaint = nil
+    }
     /// `true` while the canvas shows the skin area in red: only next to the
     /// switch that turns it off.
     public var tintsSkin: Bool {
         (showsSkinArea || skinBrush != nil) && activeSection.worksOnSkin && !isBrushing
-            && presetLibrary == nil && macTool != .crop
+            && presetLibrary == nil && macTool != .crop && skinPaint == nil
     }
     /// Size / hardness / flow / add-or-erase. Chrome, not document —
     /// ``ManualMaskBrushSettings`` says why at length.
@@ -324,7 +354,7 @@ public final class EditorChrome {
     /// on.
     public func disarmBrush() {
         isBrushing = false
-        skinBrush = nil
+        disarmPanelBrushes()
         previewedMaskStrokeIndex = nil
     }
 

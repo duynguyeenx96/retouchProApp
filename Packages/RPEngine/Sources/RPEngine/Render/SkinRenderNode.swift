@@ -131,7 +131,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     private let tone: SkinToneLayers
     /// The skin area with the user's corrections, allocated on first use.
     private var regionMask: (any MTLTexture)?
-    private var lastTone: (reference: any MTLTexture, even: any MTLTexture)?
+    private var lastTone: SkinToneLayers.Output?
+    private let band: SkinBandLayer
+    /// What "Khử đỏ" and "Đều màu" of "Cọ da" look at.
+    private var toneArea: (any MTLTexture)?
 
     /// Phase 6.1: multiplies a ``RenderGateMask`` into the skin coverage.
     ///
@@ -284,6 +287,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         self.bodyMask = try MaskRasteriser(wholeFrame: context)
         self.compositePipeline = try context.computePipeline("rp_skin_composite")
         self.tone = try SkinToneLayers(context: context)
+        self.band = SkinBandLayer(context: context)
     }
 
     public func prewarm() throws {
@@ -303,6 +307,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         if RPEngineFeatureFlags.manualMask {
             try ManualMaskRasteriser.prewarm(context: context)
             _ = try context.computePipeline("rp_skin_region")
+            try SkinBandLayer.prewarm(context: context)
         }
         if RPEngineFeatureFlags.manualMask || RPEngineFeatureFlags.backgroundLock {
             try GateMaskCompositor.prewarm(context: context)
@@ -316,6 +321,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     }
 
     public func isActive(for request: RenderRequest) -> Bool {
+        if request.skinPaint != nil { return true }
         guard request.showsSkinArea || !SkinSliders(request.editState).isIdentity else {
             return false
         }
@@ -390,8 +396,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         let layers = cache?.byteCount ?? 0
         let gated = gatedMasks.reduce(0) { $0 + $1.width * $1.height }
             + (regionMask.map { $0.width * $0.height } ?? 0)
+            + (toneArea.map { $0.width * $0.height } ?? 0)
         lock.unlock()
-        return layers + gated + tone.allocatedBytes + skinMask.allocatedBytes + bodyMask.allocatedBytes
+        return layers + gated + tone.allocatedBytes + band.allocatedBytes
+            + skinMask.allocatedBytes + bodyMask.allocatedBytes
     }
 
     public func releaseIntermediates() {
@@ -400,6 +408,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         gatedMasks = []
         regionMask = nil
         lastTone = nil
+        toneArea = nil
         lastBoundMask = nil
         // "Forget what you know about the last shot" includes the last shot's
         // coverage verdict; keeping it would answer the next shot's first frame
@@ -407,6 +416,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         lastBodyCoverage = nil
         lock.unlock()
         tone.releaseIntermediates()
+        band.releaseIntermediates()
         skinMask.releaseIntermediates()
         bodyMask.releaseIntermediates()
     }
@@ -446,7 +456,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     }
 
     /// The layers "Khử đỏ" and "Đều màu da" last read, or `nil` when neither was up.
-    func debugToneLayers() -> (reference: any MTLTexture, even: any MTLTexture)? {
+    func debugToneLayers() -> SkinToneLayers.Output? {
         lock.lock()
         defer { lock.unlock() }
         return lastTone
@@ -487,8 +497,16 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     ) throws {
         let sliders = SkinSliders(request.editState)
         let faces = request.faces.filter { $0.masks[.skin] != nil }
-        guard request.showsSkinArea || !sliders.isIdentity,
-            !faces.isEmpty || request.skinRegion != nil
+        let paint = request.skinPaint
+        if let target = request.showsSkinPaint, let layer = paint?.layers[target] {
+            try encodeTint(
+                into: commandBuffer, source: source, mask: layer.texture, destination: destination)
+            return
+        }
+        guard
+            paint != nil
+                || (request.showsSkinArea || !sliders.isIdentity)
+                    && (!faces.isEmpty || request.skinRegion != nil)
         else {
             // Not reachable through RenderGraph (isActive gates it), but a direct
             // caller must still get the picture rather than an empty texture.
@@ -556,7 +574,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
                 region, into: commandBuffer, found: maskTexture, width: source.width,
                 height: source.height)
         }
-        guard var maskTexture else {
+        guard maskTexture != nil || (paint != nil && !request.showsSkinArea) else {
             try RenderGraph.encodeCopy(
                 into: commandBuffer, context: context, source: source, destination: destination)
             return
@@ -570,25 +588,32 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // byte-for-byte its pre-Phase-6 self, which is what keeps ADR-0009's
         // golden PSNR valid.
         let area = maskTexture
-        maskTexture = try gate(
-            maskTexture, with: request.gateMasks, into: commandBuffer,
-            width: source.width, height: source.height)
+        maskTexture = try maskTexture.map {
+            try gate(
+                $0, with: request.gateMasks, into: commandBuffer,
+                width: source.width, height: source.height)
+        }
         lock.lock()
         lastBoundMask = maskTexture
         lock.unlock()
 
-        if request.showsSkinArea {
+        if request.showsSkinArea, let maskTexture {
             try encodeTint(
                 into: commandBuffer, source: source, mask: maskTexture, destination: destination)
             return
         }
 
-        let faceWidth = faces.map(\.faceWidth).max() ?? request.skinRegion?.faceWidth ?? 0
+        // Without a face the brush takes one half as wide as the photo is short.
+        // Not a guess from the strokes: that would change with every one.
+        let faceWidth =
+            faces.map(\.faceWidth).max() ?? request.skinRegion?.faceWidth
+            ?? CGFloat(min(source.width, source.height)) / 2
         var baseTexture: (any MTLTexture)?
         var lowTexture: (any MTLTexture)?
-        cache.lastBaseUsed = sliders.needsSmoothLayer
+        let smooths = sliders.needsSmoothLayer || paint?.has(.smooth) == true
+        cache.lastBaseUsed = smooths
         cache.lastLowUsed = sliders.needsLowFrequencyLayer
-        if sliders.needsSmoothLayer {
+        if smooths {
             let texture = try cache.base()
             baseTexture = texture
             let options = GuidedFilter.Options(
@@ -613,12 +638,23 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
 
         // From all of the skin, gated or not: "Cọ mask" chooses where to work, not
         // what healthy skin looks like.
-        let toneLayers =
-            sliders.needsToneLayers
-            ? try tone.encode(
-                into: commandBuffer, source: source, mask: area, faceWidth: faceWidth,
-                redness: Float(sliders.redness / 100))
-            : nil
+        var toneLayers: SkinToneLayers.Output?
+        if let around = paint?.around, paint?.needsTone == true {
+            let wider = try toneAreaTexture(width: source.width, height: source.height)
+            try tone.encodeArea(
+                into: commandBuffer, found: area, around: around.texture, output: wider)
+            toneLayers = try tone.encode(
+                into: commandBuffer, source: source, mask: wider, faceWidth: faceWidth)
+        } else if sliders.needsToneLayers, let area {
+            toneLayers = try tone.encode(
+                into: commandBuffer, source: source, mask: area, faceWidth: faceWidth)
+        }
+        let bandTexture =
+            paint?.has(.smooth) == true
+            ? try baseTexture.map {
+                try band.encode(
+                    into: commandBuffer, source: source, base: $0, faceWidth: faceWidth)
+            } : nil
         lock.lock()
         lastTone = toneLayers
         lock.unlock()
@@ -630,10 +666,15 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // the identity whatever it contains, and binding nothing is undefined.
         encoder.setTexture(baseTexture ?? source, index: 1)
         encoder.setTexture(lowTexture ?? source, index: 2)
-        encoder.setTexture(maskTexture, index: 3)
+        encoder.setTexture(maskTexture ?? source, index: 3)
         encoder.setTexture(destination, index: 4)
-        encoder.setTexture(toneLayers?.reference ?? source, index: 5)
-        encoder.setTexture(toneLayers?.even ?? source, index: 6)
+        for index in 0..<4 {
+            encoder.setTexture(toneLayers?.all[index] ?? source, index: 5 + index)
+        }
+        encoder.setTexture(bandTexture ?? source, index: 9)
+        for (index, target) in ManualMaskStroke.Target.retouching.enumerated() {
+            encoder.setTexture(paint?.layers[target]?.texture ?? source, index: 10 + index)
+        }
         var params = SkinCompositeParams(
             size: SIMD2<UInt32>(UInt32(source.width), UInt32(source.height)),
             smoothAmount: Float(sliders.smooth / 100),
@@ -643,7 +684,8 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
             shine: Float(sliders.shine / 100),
             brighten: Float(sliders.brighten / 100),
             darkCircle: Float(sliders.darkCircle / 100),
-            wrinkle: Float(sliders.wrinkle / 100))
+            wrinkle: Float(sliders.wrinkle / 100),
+            hasMask: maskTexture == nil ? 0 : 1, painted: paint?.bits ?? 0)
         encoder.setBytes(&params, length: MemoryLayout<SkinCompositeParams>.stride, index: 0)
         let dispatch = MetalContext.threadgroups(
             forWidth: source.width, height: source.height, pipeline: compositePipeline)
@@ -698,6 +740,17 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         encoder.dispatchThreadgroups(
             dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
         encoder.endEncoding()
+    }
+
+    private func toneAreaTexture(width: Int, height: Int) throws -> any MTLTexture {
+        lock.lock()
+        defer { lock.unlock() }
+        if let toneArea, toneArea.width == width, toneArea.height == height { return toneArea }
+        let made = try SpikeTextureIO.makeTexture(
+            width: width, height: height, device: context.device, pixelFormat: .r8Unorm,
+            usage: [.shaderRead, .shaderWrite])
+        toneArea = made
+        return made
     }
 
     private func regionTexture(width: Int, height: Int) throws -> any MTLTexture {
@@ -924,4 +977,6 @@ struct SkinCompositeParams {
     var brighten: Float
     var darkCircle: Float
     var wrinkle: Float
+    var hasMask: UInt32 = 1
+    var painted: UInt32 = 0
 }

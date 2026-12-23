@@ -89,7 +89,8 @@ final class ManualMaskRasteriser: @unchecked Sendable {
     /// side in front.
     func encodeSplat(
         into commandBuffer: any MTLCommandBuffer, coverage: ManualMaskCoverage,
-        stamps: [BrushStamp], hardness: Double, flow: Double, mode: BrushMode
+        stamps: [BrushStamp], hardness: Double, flow: Double, mode: BrushMode,
+        buildsUp: Bool = false
     ) {
         guard !stamps.isEmpty else { return }
         var index = 0
@@ -97,14 +98,14 @@ final class ManualMaskRasteriser: @unchecked Sendable {
             let batch = Array(stamps[index..<min(stamps.count, index + Self.maximumStampsPerBatch)])
             encodeBatch(
                 into: commandBuffer, coverage: coverage, stamps: batch, hardness: hardness,
-                flow: flow, mode: mode)
+                flow: flow, mode: mode, buildsUp: buildsUp)
             index += Self.maximumStampsPerBatch
         }
     }
 
     private func encodeBatch(
         into commandBuffer: any MTLCommandBuffer, coverage: ManualMaskCoverage,
-        stamps: [BrushStamp], hardness: Double, flow: Double, mode: BrushMode
+        stamps: [BrushStamp], hardness: Double, flow: Double, mode: BrushMode, buildsUp: Bool
     ) {
         guard let box = Self.boundingBox(of: stamps, width: coverage.width, height: coverage.height)
         else {
@@ -127,7 +128,7 @@ final class ManualMaskRasteriser: @unchecked Sendable {
                 size: SIMD2<UInt32>(UInt32(coverage.width), UInt32(coverage.height)),
                 hardness: Float(hardness), flow: Float(flow),
                 stampCount: UInt32(payload.count),
-                subtract: mode.isSubtract ? 1 : 0,
+                subtract: (mode.isSubtract ? 1 : 0) + (buildsUp ? 2 : 0),
                 origin: SIMD2<UInt32>(UInt32(box.x), UInt32(box.y)))
             encoder.setBytes(&params, length: MemoryLayout<ManualMaskSplatParams>.stride, index: 1)
             let size = MetalContext.threadgroups(

@@ -176,6 +176,7 @@ final class ExportMaskResolver: @unchecked Sendable {
         var gateMasks: [any RenderGateMask] = []
         var bodySkinMask: RenderMask?
         var skinRegion: SkinRegionCoverage?
+        var skinPaint: SkinPaintCoverage?
         /// Which masks actually reached the request, for the export's notes.
         var applied: [String] = []
         /// Wall-clock ms of rasterising the brush strokes at render size.
@@ -227,6 +228,13 @@ final class ExportMaskResolver: @unchecked Sendable {
             resolved.skinRegion = try SkinRegionSession.rasterize(
                 skin, width: width, height: height, context: context)
             resolved.applied.append("skinRegion")
+        }
+        if RPEngineFeatureFlags.manualMask,
+            let paint = try SkinPaintCoverage.rasterize(
+                masks.brushStrokes, width: width, height: height, context: context)
+        {
+            resolved.skinPaint = paint
+            resolved.applied.append("skinPaint")
         }
         if RPEngineFeatureFlags.manualMask, !limits.isEmpty {
             let started = DispatchTime.now().uptimeNanoseconds

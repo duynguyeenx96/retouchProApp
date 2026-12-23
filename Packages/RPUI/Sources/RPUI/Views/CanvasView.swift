@@ -143,6 +143,7 @@ struct CanvasView: View {
             .overlay { maskOverlay(size: geometry.size, paneSize: content) }
             .overlay { blemishMarksOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
+            .overlay { brushRing(size: geometry.size, paneSize: content) }
             .overlay { cropOverlay(size: geometry.size) }
             .overlay(alignment: .top) {
                 if isPickingWhite {
@@ -181,6 +182,9 @@ struct CanvasView: View {
         .task(id: taskKey) { await load() }
         .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
             model.live?.showsSkinArea = tints
+        }
+        .onChange(of: chrome?.tintedSkinPaint, initial: true) { _, target in
+            model.live?.showsSkinPaint = target
         }
     }
 
@@ -471,8 +475,11 @@ struct CanvasView: View {
         let start = CFAbsoluteTimeGetCurrent()
         switch phase {
         case .began:
-            let settings = chrome.skinBrush == nil ? chrome.brush : chrome.skinBrushSettings
-            if let mode = chrome.skinBrush {
+            let settings = chrome.brushInHand
+            if let target = chrome.skinPaint {
+                strokeTarget = target
+                live.beginSkinPaint(at: point, painting: target, settings: settings)
+            } else if let mode = chrome.skinBrush {
                 strokeTarget = .skin
                 live.beginSkinStroke(at: point, mode: mode, settings: settings)
             } else {
@@ -493,6 +500,7 @@ struct CanvasView: View {
             switch strokeTarget {
             case .skin: live.extendSkinStroke(to: point)
             case .limit: live.extendManualMaskStroke(to: point)
+            case .smooth, .redness, .evenTone, .lighten, .darken: live.extendSkinPaint(to: point)
             }
             liveStroke?.points.append(BrushPoint(location: point))
         case .ended:
@@ -507,7 +515,9 @@ struct CanvasView: View {
         // `edits/<id>.strokes.json` and one step of the shot's history
         // (docs/ADR-0025) — not something the canvas keeps to itself.
         let finished =
-            strokeTarget == .skin ? live.endSkinStroke() : live.endManualMaskStroke()
+            strokeTarget.retouches
+            ? live.endSkinPaint()
+            : strokeTarget == .skin ? live.endSkinStroke() : live.endManualMaskStroke()
         if let finished, let size = live.manualMaskPixelSize {
             model.recordBrushStroke(finished, maskSize: size, target: strokeTarget)
         }
@@ -636,7 +646,7 @@ struct CanvasView: View {
     @ViewBuilder
     private func blemishMarksOverlay(size: CGSize, paneSize: CGSize) -> some View {
         if model.showsBlemishMarks, chrome?.activeGroupKey == SliderPanelLayout.PanelKey.acne,
-            chrome?.isBrushing != true, chrome?.tintsSkin != true, chrome?.presetLibrary == nil,
+            chrome?.isPainting != true, chrome?.tintsSkin != true, chrome?.presetLibrary == nil,
             chrome?.macTool != .crop,
             !isHealing, let original, let layout, let spots = model.autoBlemishes?.spots,
             !spots.isEmpty
@@ -678,6 +688,26 @@ struct CanvasView: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
             .allowsHitTesting(false)
+        }
+    }
+
+    /// How far the brush in hand reaches, round the pointer.
+    @ViewBuilder
+    private func brushRing(size: CGSize, paneSize: CGSize) -> some View {
+        if isBrushing, let layout, let chrome, let hover = healHover,
+            hover.x >= paneOriginX(in: size)
+        {
+            let r = ManualMaskBrushGeometry.viewLength(
+                maskLength: chrome.brushInHand.radiusInMaskPixels, imageSize: layout.size,
+                frame: layoutFrame(layout, in: paneSize))
+            Circle()
+                .stroke(.black.opacity(0.5), lineWidth: 3)
+                .overlay(Circle().stroke(.white.opacity(0.95), lineWidth: 1.2))
+                .frame(width: max(4, 2 * r), height: max(4, 2 * r))
+                .position(hover)
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .clipped()
+                .allowsHitTesting(false)
         }
     }
 

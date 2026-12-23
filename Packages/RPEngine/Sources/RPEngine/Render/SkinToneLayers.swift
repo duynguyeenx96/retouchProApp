@@ -18,7 +18,7 @@ final class SkinToneLayers: @unchecked Sendable {
 
     private static let functions = [
         "rp_tone_down", "rp_tone_blur", "rp_tone_center", "rp_tone_weight", "rp_tone_shade",
-        "rp_tone_excess", "rp_tone_reference", "rp_tone_even",
+        "rp_tone_excess", "rp_tone_calm", "rp_tone_even", "rp_tone_area",
     ]
 
     init(context: MetalContext) throws {
@@ -50,20 +50,29 @@ final class SkinToneLayers: @unchecked Sendable {
         lock.unlock()
     }
 
-    /// - Parameter redness: 0…1; "Đều màu da" evens what "Khử đỏ" leaves.
+    /// Small textures the composite samples; see `rp_tone_apply`.
+    struct Output {
+        var healthy: any MTLTexture
+        var calm: any MTLTexture
+        var even: any MTLTexture
+        var evenCalm: any MTLTexture
+        var all: [any MTLTexture] { [healthy, calm, even, evenCalm] }
+    }
+
     func encode(
         into commandBuffer: any MTLCommandBuffer, source: any MTLTexture, mask: any MTLTexture,
-        faceWidth: CGFloat, redness: Float
-    ) throws -> (reference: any MTLTexture, even: any MTLTexture) {
+        faceWidth: CGFloat
+    ) throws -> Output {
         let grid = Self.gridSize(width: source.width, height: source.height, faceWidth: faceWidth)
         let t = try textures(width: grid.width, height: grid.height)
         let (skin, wide, healthy, excess) = (t[0], t[1], t[2], t[3])
-        let (around, calmed, reference, even, scratch) = (t[4], t[5], t[6], t[7], t[8])
+        let (around, calmed, shaded, even, scratch) = (t[4], t[5], t[6], t[7], t[8])
+        let (calm, evenCalm, cells) = (t[9], t[10], t[11])
         // Pixels of the grid per face width.
         let face = Float(faceWidth) * Float(grid.width) / Float(source.width)
         var params = SkinToneParams(
             size: SIMD2(UInt32(grid.width), UInt32(grid.height)),
-            fullSize: SIMD2(UInt32(source.width), UInt32(source.height)), redness: redness)
+            fullSize: SIMD2(UInt32(source.width), UInt32(source.height)))
 
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
             throw MetalContext.Failure.noCommandQueue
@@ -113,17 +122,43 @@ final class SkinToneLayers: @unchecked Sendable {
         try run("rp_tone_weight", [skin, wide, calmed], usesCenter: true)
         try blur(calmed, to: healthy, 0.13)
         // The skin once more, now without what is no skin beside `healthy`.
-        try run("rp_tone_down", [source, mask, calmed, healthy])
-        try blur(calmed, to: skin, 0.010)
-        try blur(calmed, to: wide, 0.04)
-        let shaded = even  // free until the last pass
+        try run("rp_tone_down", [source, mask, cells, healthy])
+        try blur(cells, to: skin, 0.010)
+        try blur(cells, to: wide, 0.04)
         try run("rp_tone_shade", [skin, wide, healthy, shaded])
         try run("rp_tone_excess", [skin, shaded, excess])
         try blur(excess, to: around, 0.045)
-        try run("rp_tone_reference", [skin, shaded, excess, around, reference, calmed])
+        try run("rp_tone_calm", [cells, shaded, excess, around, calm, calmed])
+        try blur(calmed, to: calmed, 0.010)
         try blur(calmed, to: around, 0.035)
-        try run("rp_tone_even", [calmed, around, reference, even])
-        return (reference, even)
+        try run("rp_tone_even", [calmed, around, shaded, evenCalm])
+        try blur(skin, to: around, 0.035)
+        try run("rp_tone_even", [skin, around, shaded, even])
+        return Output(healthy: shaded, calm: calm, even: even, evenCalm: evenCalm)
+    }
+
+    /// `rp_tone_area`: the area to look at with "Cọ da" in play.
+    func encodeArea(
+        into commandBuffer: any MTLCommandBuffer, found: (any MTLTexture)?,
+        around: any MTLTexture, output: any MTLTexture
+    ) throws {
+        let pipeline = try context.computePipeline("rp_tone_area")
+        guard let encoder = commandBuffer.makeComputeCommandEncoder() else {
+            throw MetalContext.Failure.noCommandQueue
+        }
+        encoder.setComputePipelineState(pipeline)
+        encoder.setTexture(found ?? around, index: 0)
+        encoder.setTexture(around, index: 1)
+        encoder.setTexture(output, index: 2)
+        let size = SIMD2(UInt32(output.width), UInt32(output.height))
+        var params = SkinToneParams(size: size, fullSize: size)
+        params.pass = found == nil ? 0 : 1
+        encoder.setBytes(&params, length: MemoryLayout<SkinToneParams>.stride, index: 0)
+        let dispatch = MetalContext.threadgroups(
+            forWidth: output.width, height: output.height, pipeline: pipeline)
+        encoder.dispatchThreadgroups(
+            dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
+        encoder.endEncoding()
     }
 
     private func textures(width: Int, height: Int) throws -> [any MTLTexture] {
@@ -133,7 +168,7 @@ final class SkinToneLayers: @unchecked Sendable {
             return textures
         }
         textures = []
-        textures = try (0..<9).map { _ in
+        textures = try (0..<12).map { _ in
             try SpikeTextureIO.makeTexture(
                 width: width, height: height, device: context.device, pixelFormat: .rgba16Float,
                 usage: [.shaderRead, .shaderWrite])
@@ -148,6 +183,5 @@ struct SkinToneParams {
     var fullSize: SIMD2<UInt32>
     var direction = SIMD2<Float>(0, 0)
     var sigma: Float = 1
-    var redness: Float = 0
     var pass: UInt32 = 0
 }

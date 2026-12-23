@@ -108,6 +108,11 @@ public struct RenderRequest: Sendable {
     public var skinRegion: SkinRegionCoverage?
     /// "Hiện vùng da": shows the area in red instead of retouching it.
     public var showsSkinArea = false
+    /// What "Cọ da" painted, or `nil` (docs/ADR-0040). Read by ``SkinRenderNode``;
+    /// neither the skin area nor ``gateMasks`` limit it.
+    public var skinPaint: SkinPaintCoverage?
+    /// "Hiện chỗ đã tô": shows one of its layers in red.
+    public var showsSkinPaint: ManualMaskStroke.Target?
 
     /// The colour temperature at which **this photograph is already neutral**,
     /// in Kelvin, or `nil` for "assume D65".

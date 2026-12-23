@@ -1485,6 +1485,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Share Extension UI testing pattern (XCUITest driving the system share sheet): SwiftLee, "Share Extension UI Tests
   written in Swift"
 
+**Cập nhật (2026-12-23) — Cọ da (ADR-0040)**
+
+- Panel Mịn da, Bóng dầu và Mụn có "Cọ da": Mịn da, Khử đỏ, Đều màu, Sáng lên, Tối đi. Tô tới đâu xử lý tới đó, tô lại thì mạnh thêm, có "Tẩy bớt" và "Hiện chỗ đã tô".
+- Cọ mịn da giữ lỗ chân lông. "Khử đỏ" và "Đều màu da" không còn làm mất lỗ chân lông.
+- Thanh "Mịn da" vẫn làm nhạt lỗ chân lông như trước.
+- Chưa làm: click thử trong app.
+
 **Cập nhật (2026-12-23) — Vùng da và màu da (ADR-0039)**
 
 - Ảnh không có đủ mặt: tự tìm vùng da từ cả ảnh; ảnh nào không nhận ra thì tô bằng cọ.

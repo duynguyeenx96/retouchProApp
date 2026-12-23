@@ -167,6 +167,14 @@ public final class LivePreviewController {
     /// first such stroke of a shot.
     @ObservationIgnored
     var skinRegion: SkinRegionSession?
+    /// What "Cọ da" painted on this shot (docs/ADR-0040), built with its first
+    /// stroke.
+    @ObservationIgnored
+    var skinPaint: SkinPaintSession?
+    /// "Hiện chỗ đã tô": shows what one of its brushes painted in red.
+    public var showsSkinPaint: ManualMaskStroke.Target? {
+        didSet { if showsSkinPaint != oldValue { invalidate() } }
+    }
     /// "Hiện vùng da": the canvas shows the area in red instead of the sliders'
     /// work on it.
     public var showsSkinArea = false {
@@ -548,6 +556,7 @@ public final class LivePreviewController {
     private func prepareManualMask(for image: PreviewImage) {
         manualMask = nil
         skinRegion = nil
+        skinPaint = nil
         guard RPEngineFeatureFlags.manualMask else { return }
         let width = Int(image.pixelSize.width)
         let height = Int(image.pixelSize.height)
@@ -560,6 +569,7 @@ public final class LivePreviewController {
                 "manual mask session: \(width, privacy: .public)x\(height, privacy: .public)")
             replayManualMaskDocument(into: session)
             replaySkinStrokes()
+            replaySkinPaint()
         } catch {
             // Not a canvas failure: every node keeps working, there is just
             // nothing to paint with.
@@ -596,6 +606,7 @@ public final class LivePreviewController {
         shotMasksReady = false
         manualMask = nil
         skinRegion = nil
+        skinPaint = nil
         bodySkinMask = nil
         bodySkinCoverageFraction = nil
         bodySkinUsedSubjectMask = false
@@ -676,6 +687,8 @@ public final class LivePreviewController {
         }
         request.skinRegion = skinRegion?.coverage
         request.showsSkinArea = showsSkinArea
+        request.skinPaint = skinPaint?.coverage
+        request.showsSkinPaint = showsSkinPaint
         return request
     }
 

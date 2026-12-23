@@ -89,6 +89,9 @@ struct SliderPanelView: View {
                             .padding(.top, 12)
                     }
                     if section.worksOnSkin {
+                        SkinPaintControls(model: model, chrome: chrome)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
                         SkinRegionControls(model: model, chrome: chrome)
                             .padding(.horizontal, 16)
                             .padding(.top, 12)

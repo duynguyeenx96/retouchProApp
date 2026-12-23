@@ -143,6 +143,10 @@ extension LivePreviewController {
             replaySkinStrokes()
             invalidate()
         }
+        if old.filter(\.target.retouches) != strokes.filter(\.target.retouches) {
+            replaySkinPaint()
+            invalidate()
+        }
         guard old.painting(.limit) != strokes.painting(.limit) else { return }
         let before = manualMask.generation
         replayManualMaskDocument(into: manualMask)
@@ -203,6 +207,64 @@ extension LivePreviewController {
         } catch {
             Self.log.error(
                 "skin area replay failed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    // MARK: - "Cọ da" (docs/ADR-0040)
+
+    public func beginSkinPaint(
+        at point: CGPoint, painting target: ManualMaskStroke.Target,
+        settings: ManualMaskBrushSettings
+    ) {
+        guard let session = skinPaintSession() else { return }
+        do {
+            try session.beginStroke(
+                BrushStroke(
+                    radius: settings.radiusInMaskPixels, hardness: settings.hardnessFraction,
+                    flow: settings.flowFraction, mode: settings.mode,
+                    points: [BrushPoint(location: point)]),
+                painting: target)
+        } catch {
+            Self.log.error(
+                "skin paint failed: \(String(describing: error), privacy: .public)")
+        }
+        invalidate()
+    }
+
+    public func extendSkinPaint(to point: CGPoint) {
+        guard let skinPaint else { return }
+        skinPaint.extendStroke(to: BrushPoint(location: point))
+        invalidate()
+    }
+
+    /// The finished stroke, in mask pixels, for `EditorModel.recordBrushStroke`.
+    public func endSkinPaint() -> BrushStroke? {
+        guard let skinPaint, let (finished, target) = skinPaint.endStroke() else { return nil }
+        manualMaskDocument.append(
+            finished.normalized(imageSize: skinPaint.pixelSize, target: target))
+        invalidate()
+        return finished
+    }
+
+    private func skinPaintSession() -> SkinPaintSession? {
+        if let skinPaint { return skinPaint }
+        guard let size = manualMaskPixelSize else { return nil }
+        skinPaint = SkinPaintSession(
+            context: renderer.context, width: Int(size.width), height: Int(size.height))
+        return skinPaint
+    }
+
+    func replaySkinPaint() {
+        let strokes = manualMaskDocument.filter(\.target.retouches)
+        guard !strokes.isEmpty, let session = skinPaintSession() else {
+            skinPaint = nil
+            return
+        }
+        do {
+            try session.replaceStrokes(strokes)
+        } catch {
+            Self.log.error(
+                "skin paint replay failed: \(String(describing: error), privacy: .public)")
         }
     }
 

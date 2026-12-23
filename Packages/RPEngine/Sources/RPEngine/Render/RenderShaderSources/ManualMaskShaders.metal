@@ -78,7 +78,7 @@ struct RPManualMaskSplatParams {
     float flow;
     uint stampCount;
     /// 0 = add (max), 1 = subtract (min against 1 - coverage).
-    uint subtract;
+    uint subtract;  // bit 0: rub out; bit 1: passes add up, `flow` is per stamp
     /// Top-left of the dispatched region (the batch's bounding box); the grid
     /// covers only that region since 2026-09-23 (ADR-0019 addendum).
     uint2 origin;
@@ -97,6 +97,18 @@ kernel void rp_manual_mask_splat(
 
     float2 q = float2(float(gid.x) + 0.5, float(gid.y) + 0.5);
     float plateau = clamp(prm.hardness, 0.0, 0.999);
+    if ((prm.subtract & 2) != 0) {
+        float exposure = 0.0;
+        for (uint i = 0; i < prm.stampCount; ++i) {
+            float t = length(q - stamps[i].center) / max(stamps[i].radius, 1e-4);
+            // Linear, unlike below: `BrushStroke.stampsPerPass` is its integral.
+            exposure += saturate((1.0 - t) / max(1.0 - plateau, 1e-3));
+        }
+        float left = exp(-exposure * prm.flow);
+        float built = (prm.subtract & 1) != 0 ? existing * left : 1.0 - (1.0 - existing) * left;
+        destination.write(float4(built, 0.0, 0.0, 1.0), gid);
+        return;
+    }
     float coverage = 0.0;
     for (uint i = 0; i < prm.stampCount; ++i) {
         float radius = max(stamps[i].radius, 1e-4);

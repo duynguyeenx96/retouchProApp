@@ -262,9 +262,11 @@ enum SkinReference {
     struct Tone {
         var width: Int, height: Int
         var gridWidth: Int, gridHeight: Int
-        /// Planes: healthy r, g, b in logarithms, how wide the red patch is.
-        var reference: [[Double]]
+        /// The planes of each, as the layers hold them; see `rp_tone_apply`.
+        var healthy: [[Double]]
+        var calm: [[Double]]
         var even: [[Double]]
+        var evenCalm: [[Double]]
 
         func apply(
             _ c: (Double, Double, Double), at i: Int, redness: Double, evenTone: Double
@@ -274,20 +276,25 @@ enum SkinReference {
             func at(_ plane: [Double]) -> Double {
                 bilinear(plane, width: gridWidth, height: gridHeight, u: u, v: v)
             }
-            let r = reference.map(at)
-            let e = even.map(at)
+            func weighted(_ planes: [[Double]]) -> [Double] {
+                let v = planes.map(at)
+                return (0..<3).map { v[$0] / max(v[3], 1e-4) }
+            }
+            let (r, k) = (weighted(healthy), weighted(calm))
+            let (e, f) = (even.map(at), evenCalm.map(at))
             let x = [c.0, c.1, c.2].map { log(max($0, 0) + 0.01) }
             let darker = 0.30 * (x[0] - r[0]) + 0.59 * (x[1] - r[1]) + 0.11 * (x[2] - r[2])
-            let redder = (x[0] - x[1]) - (r[0] - r[1])
-            let skin = smoothstep(-1.6, -1, darker) * smoothstep(0.25, 0.6, (x[0] - x[1]) / max(r[0] - r[1], 0.05))
-            let excess = min(max(redder - 0.015, 0), 0.4)
-            var green = (2.2 + (0.8 - 2.2) * r[3]) * excess
-            let blue =
-                min(max((r[2] - r[1]) - (x[2] - x[1]), -0.3), 0.5) * excess / (excess + 0.05) * 0.85
-            let lift = green - 0.30 * excess + 0.11 * blue
-            green -= max(lift - max(-darker, 0.5 * excess), 0)
-            let calm = [green - excess, green, green + blue]
-            let y = (0..<3).map { exp(x[$0] + skin * (redness * calm[$0] + evenTone * e[$0])) - 0.01 }
+            let skin =
+                smoothstep(-1.6, -1, darker)
+                * smoothstep(0.25, 0.6, (x[0] - x[1]) / max(r[0] - r[1], 0.05))
+            func luma(_ v: [Double]) -> Double { 0.30 * v[0] + 0.59 * v[1] + 0.11 * v[2] }
+            let over = min(max(luma(x) - e[3] - 0.05, 0), max(luma(k), 0))
+            let y = (0..<3).map {
+                exp(
+                    x[$0] + skin
+                        * (redness * (k[$0] - over) + evenTone * (e[$0] + (f[$0] - e[$0]) * redness)))
+                    - 0.01
+            }
             return (y[0], y[1], y[2])
         }
     }

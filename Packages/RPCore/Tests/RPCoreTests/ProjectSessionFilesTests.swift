@@ -56,6 +56,16 @@ struct ProjectSessionFilesTests {
         #expect(try RPJSON.decoder.decode(ManualMaskStrokeDocument.self, from: data) == document)
         #expect(document.strokes.painting(.skin) == [skin])
         #expect(document.strokes.painting(.limit) == [limit])
+
+        // "Cọ da" (docs/ADR-0040) is newer still.
+        for target in ManualMaskStroke.Target.retouching {
+            var paint = limit
+            paint.target = target
+            let painted = ManualMaskStrokeDocument(strokes: [skin, paint])
+            #expect(painted.formatVersion == 3)
+            let data = try RPJSON.encoder.encode(painted)
+            #expect(try RPJSON.decoder.decode(ManualMaskStrokeDocument.self, from: data) == painted)
+        }
     }
 
     @Test("A malformed or future strokes file throws; the loader never half-reads it")
@@ -65,8 +75,8 @@ struct ProjectSessionFilesTests {
         #expect(throws: DecodingError.self) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(odd.utf8))
         }
-        let future = #"{"formatVersion":3,"strokes":[]}"#
-        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 3, supported: 2)) {
+        let future = #"{"formatVersion":4,"strokes":[]}"#
+        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 4, supported: 3)) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(future.utf8))
         }
         // Optional fields default; a minimal stroke decodes.

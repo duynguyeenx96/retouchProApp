@@ -70,12 +70,20 @@ public final class ManualMaskSession: @unchecked Sendable {
     ///     stays the identity and a brush point needs no rescaling.
     /// - Throws: ``RPEngineFeatureDisabled`` when `RPEngineFeatureFlags.manualMask`
     ///   is off — the producer-side gate, see that flag's note.
-    public init(context: MetalContext, width: Int, height: Int) throws {
+    /// `true` for "Cọ da": every pass adds to what is there, also within one
+    /// stroke, and `flow` is the share one pass adds. `false`: a stroke covers.
+    private let buildsUp: Bool
+
+    public init(
+        context: MetalContext, width: Int, height: Int, buildsUp: Bool = false
+    ) throws {
         guard RPEngineFeatureFlags.manualMask else {
             throw RPEngineFeatureDisabled(feature: "manualMask")
         }
         self.context = context
-        self.coverage = try ManualMaskCoverage(context: context, width: width, height: height)
+        self.buildsUp = buildsUp
+        self.coverage = try ManualMaskCoverage(
+            context: context, width: width, height: height, isFine: buildsUp)
         self.rasteriser = try ManualMaskRasteriser(context: context)
         try clearCoverage()
     }
@@ -183,12 +191,19 @@ public final class ManualMaskSession: @unchecked Sendable {
     @discardableResult
     public func endStroke() -> BrushStroke? {
         lock.lock()
-        defer { lock.unlock() }
-        guard let stroke = active else { return nil }
+        guard let stroke = active else {
+            lock.unlock()
+            return nil
+        }
         active = nil
         stamper = nil
+        if !stroke.isEmpty { committed.append(stroke) }
+        lock.unlock()
         guard !stroke.isEmpty else { return nil }
-        committed.append(stroke)
+        if buildsUp, stroke.stamps.count == 1 {
+            // A click is a whole pass, of which it had painted one stamp.
+            splat(stroke.stamps, of: stroke, passes: stroke.stampsPerPass - 1)
+        }
         return stroke
     }
 
@@ -301,13 +316,15 @@ public final class ManualMaskSession: @unchecked Sendable {
     /// thread on the GPU, and a later command buffer on the same queue — the
     /// canvas's own render — is ordered after this one and sees the new pixels
     /// (Metal hazard-tracks the texture, which is not a heap resource).
-    private func splat(_ stamps: [BrushStamp], of stroke: BrushStroke) {
+    private func splat(_ stamps: [BrushStamp], of stroke: BrushStroke, passes: Double = 1) {
         guard !stamps.isEmpty, let commandBuffer = context.commandQueue.makeCommandBuffer() else {
             return
         }
         rasteriser.encodeSplat(
             into: commandBuffer, coverage: coverage, stamps: stamps,
-            hardness: stroke.hardness, flow: stroke.flow, mode: stroke.mode)
+            hardness: stroke.hardness,
+            flow: buildsUp ? stroke.exposurePerStamp * passes : stroke.flow, mode: stroke.mode,
+            buildsUp: buildsUp)
         commandBuffer.commit()
         bump()
     }
@@ -332,9 +349,13 @@ public final class ManualMaskSession: @unchecked Sendable {
             throw MetalContext.Failure.noCommandQueue
         }
         for stroke in strokes {
+            let stamps = stroke.stamps
+            let exposure =
+                stroke.exposurePerStamp * (stamps.count == 1 ? stroke.stampsPerPass : 1)
             rasteriser.encodeSplat(
-                into: commandBuffer, coverage: coverage, stamps: stroke.stamps,
-                hardness: stroke.hardness, flow: stroke.flow, mode: stroke.mode)
+                into: commandBuffer, coverage: coverage, stamps: stamps,
+                hardness: stroke.hardness, flow: buildsUp ? exposure : stroke.flow,
+                mode: stroke.mode, buildsUp: buildsUp)
         }
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()

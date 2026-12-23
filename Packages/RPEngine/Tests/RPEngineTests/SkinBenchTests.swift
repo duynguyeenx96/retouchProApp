@@ -64,8 +64,16 @@ struct SkinBenchTests {
             print("RPBENCH-P2SKIN-SKIP no Metal device")
             return
         }
-        let flags = RPEngineTestFlags.enterSkinRenderGraph()
-        defer { flags.leave() }
+        let flags = RPEngineTestFlags.enter {
+            RPEngineFeatureFlags.enableSkinRenderGraph()
+            RPEngineFeatureFlags.manualMask = true
+        }
+        defer {
+            flags.leave {
+                RPEngineFeatureFlags.manualMask = false
+                RPEngineFeatureFlags.disableSkinRenderGraph()
+            }
+        }
 
         var report: [String: Any] = [
             "suite": "Phase 2 Da (skin) slider group",
@@ -292,7 +300,19 @@ struct SkinBenchTests {
             return RenderRequest(editState: s, faces: [face], quality: quality)
         }())
 
+        // "Cọ da" (docs/ADR-0040): every brush in use, over the middle of the face.
+        let painted = try SkinPaintCoverage.rasterize(
+            ManualMaskStroke.Target.retouching.map {
+                ManualMaskStroke(
+                    radius: 0.05, hardness: 0.2, flow: 0.3, mode: .add,
+                    points: [.init(x: 0.4, y: 0.4), .init(x: 0.6, y: 0.5)], target: $0)
+            }, width: width, height: height, context: context)
+        var paintRequest = zeroRequest
+        paintRequest.skinPaint = painted
+        let paint = try time(paintRequest)
+
         var result: [String: Any] = [
+            "all_paint_brushes": paint,
             "smooth_radius_px": SkinRenderNode.smoothRadius(faceWidth: faceWidth),
             "low_radius_px": SkinRenderNode.lowRadius(faceWidth: faceWidth),
             "iterations": iterations,

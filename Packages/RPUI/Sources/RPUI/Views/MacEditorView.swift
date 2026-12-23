@@ -94,10 +94,15 @@ struct MacEditorView: View {
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
 
-        // **[** / **]** — "Tẩy vết" or skin area brush smaller / larger (docs/ADR-0028).
+        // **[** / **]** — "Tẩy vết" or a skin brush smaller / larger (docs/ADR-0028).
         // Disabled with any other tool, so the keys stay free there.
         ForEach([false, true], id: \.self) { larger in
             Button(larger ? "Tăng cỡ tẩy vết" : "Giảm cỡ tẩy vết") {
+                if chrome.skinPaint != nil {
+                    let size = chrome.skinPaintSettings.size + (larger ? 3 : -3)
+                    chrome.skinPaintSettings.size = min(100, max(0, size))
+                    return
+                }
                 if chrome.skinBrush != nil {
                     let size = chrome.skinBrushSettings.size + (larger ? 5 : -5)
                     chrome.skinBrushSettings.size = min(100, max(0, size))
@@ -107,7 +112,8 @@ struct MacEditorView: View {
                 chrome.healRadius = BlemishBrush.resized(current, larger: larger)
             }
             .keyboardShortcut(KeyEquivalent(larger ? "]" : "["), modifiers: [])
-            .disabled(chrome.macTool != .heal && chrome.skinBrush == nil)
+            .disabled(
+                chrome.macTool != .heal && chrome.skinBrush == nil && chrome.skinPaint == nil)
             .buttonStyle(.plain)
             .opacity(0)
             .frame(width: 0, height: 0)
