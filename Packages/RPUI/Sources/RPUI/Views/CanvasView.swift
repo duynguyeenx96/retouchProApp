@@ -91,7 +91,7 @@ struct CanvasView: View {
                     ProgressView().controlSize(.small).tint(RPTheme.accent)
                 }
 
-                if model.beforeAfter.mode == .split, original != nil,
+                if model.beforeAfter.mode == .split, original != nil, !isCropping,
                     !model.beforeAfter.showsOriginalFullFrame
                 {
                     SplitHandle(
@@ -106,7 +106,7 @@ struct CanvasView: View {
             .modifier(
                 CanvasInputModifier(
                     viewSize: content,
-                    imageSize: original?.pixelSize ?? .zero,
+                    imageSize: layout?.size ?? .zero,
                     viewport: $model.viewport,
                     gestureZoomBaseline: $gestureZoomBaseline,
                     holdOriginal: { isHolding in
@@ -135,6 +135,7 @@ struct CanvasView: View {
             // otherwise swallow every click on a face outline or a chip.
             .overlay { maskOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
+            .overlay { cropOverlay(size: geometry.size) }
             .overlay(alignment: .top) {
                 if isPickingWhite {
                     canvasHint("Chấm điểm trắng · click vào chỗ đáng lẽ phải trắng hoặc xám")
@@ -152,7 +153,11 @@ struct CanvasView: View {
             .overlay(alignment: .bottom) { livePreviewWarning }
             .onAppear { adopt(size: content) }
             .onChange(of: content) { _, size in adopt(size: size) }
-            .onChange(of: original?.pixelSize) { _, _ in adopt(size: content) }
+            .onChange(of: layout?.size) { _, _ in adopt(size: content) }
+            // The crop tool shows the whole photo, and what is left of it after.
+            .onChange(of: isCropping) { _, _ in
+                if let layout { model.viewport.fit(imageSize: layout.size, in: content) }
+            }
             // Opening a photo resets the viewport to "fit, 100 %". Shots from one
             // camera share a pixel size, so neither line above would fire then.
             .onChange(of: model.viewport) { _, viewport in
@@ -174,6 +179,27 @@ struct CanvasView: View {
 
     private var isDualPane: Bool {
         model.beforeAfter.mode == .sideBySide && !model.beforeAfter.showsOriginalFullFrame
+            && !isCropping
+    }
+
+    /// `true` while the crop tool shows the whole photo with the rectangle on it.
+    private var isCropping: Bool {
+        chrome?.macTool == .crop && chrome?.isBrushing != true && model.activeShot != nil
+    }
+
+    /// What the canvas shows of the photo: its crop, or all of it while the crop
+    /// tool is on (docs/ADR-0031). Everything is laid out from `size`; a point on
+    /// the photo goes through ``CropFrame/imagePoint(_:)`` or its inverse.
+    private var layout: CropFrame? {
+        guard let original else { return nil }
+        return isCropping
+            ? .whole(model.crop, imageSize: original.pixelSize)
+            : .cropped(model.crop, imageSize: original.pixelSize)
+    }
+
+    /// Where ``layout`` sits in a pane.
+    private func layoutFrame(_ layout: CropFrame, in paneSize: CGSize) -> CGRect {
+        model.viewport.imageFrame(imageSize: layout.size, viewSize: paneSize)
     }
 
     private var gap: CGFloat { RPTheme.Metrics.macCanvasGap }
@@ -182,7 +208,7 @@ struct CanvasView: View {
 
     @ViewBuilder
     private func imageLayer(original: PreviewImage, size: CGSize, paneSize: CGSize) -> some View {
-        let frame = model.viewport.imageFrame(imageSize: original.pixelSize, viewSize: paneSize)
+        let frame = layout.map { layoutFrame($0, in: paneSize) } ?? .zero
 
         if isDualPane {
             HStack(spacing: RPTheme.Metrics.macCanvasGap) {
@@ -191,7 +217,9 @@ struct CanvasView: View {
                     editedPicture(original, frame: frame, in: paneSize)
                 }
             }
-        } else if model.beforeAfter.mode == .split && !model.beforeAfter.showsOriginalFullFrame {
+        } else if model.beforeAfter.mode == .split && !isCropping
+            && !model.beforeAfter.showsOriginalFullFrame
+        {
             ZStack {
                 editedPicture(original, frame: frame, in: size)
                 picture(original, frame: frame, in: size)
@@ -248,7 +276,7 @@ struct CanvasView: View {
             // re-evaluates this view and the representable's `update` fires.
             // See `LivePreviewMetalView.version`.
             LivePreviewMetalView(
-                controller: live, version: live.version, imageFrame: frame,
+                controller: live, version: live.version, imageFrame: frame, crop: layout,
                 onDidRender: histogramHook
             )
             .frame(width: size.width, height: size.height)
@@ -259,10 +287,25 @@ struct CanvasView: View {
     }
 
     private func picture(_ image: PreviewImage, frame: CGRect, in size: CGSize) -> some View {
-        Image(decorative: image.cgImage, scale: 1)
+        // The photo at the canvas's scale, then turned and moved so the shown
+        // part lands on `frame`.
+        let layout = layout ?? .cropped(PhotoCrop(), imageSize: image.pixelSize)
+        let scale = max(frame.width / max(1, layout.size.width), 0.0001)
+        let place = CGAffineTransform(scaleX: 1 / scale, y: 1 / scale)
+            .concatenating(layout.toImage.inverted())
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+        return Image(decorative: image.cgImage, scale: 1)
             .resizable()
             .interpolation(.high)
-            .frame(width: max(1, frame.width), height: max(1, frame.height))
+            .frame(
+                width: max(1, layout.imageSize.width * scale),
+                height: max(1, layout.imageSize.height * scale)
+            )
+            .transformEffect(place)
+            .frame(
+                width: max(1, frame.width), height: max(1, frame.height), alignment: .topLeading
+            )
+            .clipped()
             .position(x: frame.midX, y: frame.midY)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipped()
@@ -348,7 +391,7 @@ struct CanvasView: View {
     ///    judgement needs to see, the real pixels under it.
     @ViewBuilder
     private func maskOverlay(size: CGSize, paneSize: CGSize) -> some View {
-        if let original, let live = model.live, chrome?.isBrushing == true,
+        if let layout, let live = model.live, chrome?.isBrushing == true,
             !model.beforeAfter.showsOriginalFullFrame
         {
             // `live.version` is read here so the overlay re-draws when the
@@ -360,9 +403,8 @@ struct CanvasView: View {
                 ManualMaskOverlay(
                     strokes: live.manualMaskStrokes,
                     liveStroke: liveStroke,
-                    imageSize: original.pixelSize,
-                    frame: model.viewport.imageFrame(
-                        imageSize: original.pixelSize, viewSize: paneSize),
+                    layout: layout,
+                    frame: layoutFrame(layout, in: paneSize),
                     paneOriginX: paneOriginX(in: size)
                 )
                 .frame(width: size.width, height: size.height)
@@ -373,9 +415,8 @@ struct CanvasView: View {
                 ManualMaskOverlay(
                     strokes: [live.manualMaskStrokes[index]],
                     liveStroke: nil,
-                    imageSize: original.pixelSize,
-                    frame: model.viewport.imageFrame(
-                        imageSize: original.pixelSize, viewSize: paneSize),
+                    layout: layout,
+                    frame: layoutFrame(layout, in: paneSize),
                     paneOriginX: paneOriginX(in: size)
                 )
                 .frame(width: size.width, height: size.height)
@@ -394,18 +435,17 @@ struct CanvasView: View {
         _ phase: CanvasBrushPhase, at viewPoint: CGPoint, paneSize: CGSize,
         paneOriginX: CGFloat
     ) {
-        guard let live = model.live, let settings = chrome?.brush, let original else { return }
+        guard let live = model.live, let settings = chrome?.brush, let layout else { return }
         if phase == .ended {
             endStroke(live: live)
             return
         }
-        let frame = model.viewport.imageFrame(
-            imageSize: original.pixelSize, viewSize: paneSize)
         guard
-            let point = ManualMaskBrushGeometry.maskPoint(
+            let shown = ManualMaskBrushGeometry.maskPoint(
                 viewPoint: viewPoint, paneOriginX: paneOriginX,
-                imageSize: original.pixelSize, frame: frame)
+                imageSize: layout.size, frame: layoutFrame(layout, in: paneSize))
         else { return }
+        let point = layout.imagePoint(shown)
 
         let start = CFAbsoluteTimeGetCurrent()
         switch phase {
@@ -463,13 +503,11 @@ struct CanvasView: View {
     }
 
     private func handleHeal(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) {
-        guard let original else { return }
+        guard let original,
+            let pixel = photoPixel(at: viewPoint, size: size, paneSize: paneSize)
+        else { return }
         let imageSize = original.pixelSize
-        let frame = model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize)
         guard
-            let pixel = BlemishBrush.imagePoint(
-                viewPoint: viewPoint, paneWidth: paneSize.width,
-                afterPaneOriginX: paneOriginX(in: size), imageSize: imageSize, frame: frame),
             let point = BlemishBrush.normalized(pixel, imageSize: imageSize)
         else { return }
         let radius = healRadius
@@ -486,6 +524,16 @@ struct CanvasView: View {
         }
     }
 
+    /// The photo pixel under a click on either pane, or `nil` off the picture.
+    private func photoPixel(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) -> CGPoint? {
+        guard let layout else { return nil }
+        return BlemishBrush.imagePoint(
+            viewPoint: viewPoint, paneWidth: paneSize.width,
+            afterPaneOriginX: paneOriginX(in: size), imageSize: layout.size,
+            frame: layoutFrame(layout, in: paneSize)
+        ).map(layout.imagePoint)
+    }
+
     /// Existing spots, faint, and the brush circle under the pointer — only
     /// while the tool is selected, so the picture is clean the rest of the
     /// time. Drawn over the "Sau" pane and, in the dual-pane comparison, over
@@ -493,17 +541,18 @@ struct CanvasView: View {
     /// ``BlemishBrush/imagePoint(viewPoint:paneWidth:afterPaneOriginX:imageSize:frame:)``).
     @ViewBuilder
     private func healOverlay(size: CGSize, paneSize: CGSize) -> some View {
-        if isHealing, let original {
-            let imageSize = original.pixelSize
-            let frame = model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize)
-            let longSide = max(imageSize.width, imageSize.height)
+        if isHealing, let original, let layout {
+            let imageSize = layout.size
+            let frame = layoutFrame(layout, in: paneSize)
+            let longSide = max(original.pixelSize.width, original.pixelSize.height)
             let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
             let spots = model.blemishSpots
             ZStack(alignment: .topLeading) {
                 ForEach(Array(origins.enumerated()), id: \.offset) { _, originX in
                     ForEach(Array(spots.enumerated()), id: \.offset) { _, spot in
                         let centre = ManualMaskBrushGeometry.viewPoint(
-                            maskPoint: CGPoint(x: spot.x * longSide, y: spot.y * longSide),
+                            maskPoint: layout.outputPoint(
+                                ofImage: CGPoint(x: spot.x * longSide, y: spot.y * longSide)),
                             imageSize: imageSize, frame: frame)
                         let r = ManualMaskBrushGeometry.viewLength(
                             maskLength: spot.radius * Double(longSide), imageSize: imageSize,
@@ -560,16 +609,25 @@ struct CanvasView: View {
     /// Reads the clicked spot off the untouched original. The tool puts itself
     /// away once it worked and stays armed when the spot was no use.
     private func pickWhite(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) {
-        guard let original else { return }
-        let imageSize = original.pixelSize
-        guard
-            let pixel = BlemishBrush.imagePoint(
-                viewPoint: viewPoint, paneWidth: paneSize.width,
-                afterPaneOriginX: paneOriginX(in: size), imageSize: imageSize,
-                frame: model.viewport.imageFrame(imageSize: imageSize, viewSize: paneSize))
+        guard let original,
+            let pixel = photoPixel(at: viewPoint, size: size, paneSize: paneSize)
         else { return }
         Task {
             if await model.pickWhite(at: pixel, in: original.cgImage) { chrome?.macTool = .pan }
+        }
+    }
+
+    // MARK: - Crop (docs/ADR-0031)
+
+    @ViewBuilder
+    private func cropOverlay(size: CGSize) -> some View {
+        if isCropping, let layout, let chrome, !model.beforeAfter.showsOriginalFullFrame {
+            CropOverlay(
+                model: model, aspect: chrome.cropAspect, whole: layout,
+                frame: layoutFrame(layout, in: size)
+            )
+            .frame(width: size.width, height: size.height)
+            .clipped()
         }
     }
 
@@ -583,11 +641,10 @@ struct CanvasView: View {
     /// these outlines say *which* face a chip means.
     @ViewBuilder
     private func faceOutlines(size: CGSize, paneSize: CGSize) -> some View {
-        if let live = model.live, live.faces.count > 1, let original,
+        if let live = model.live, live.faces.count > 1, let layout, !isCropping,
             !model.beforeAfter.showsOriginalFullFrame
         {
-            let frame = model.viewport.imageFrame(
-                imageSize: original.pixelSize, viewSize: paneSize)
+            let frame = layoutFrame(layout, in: paneSize)
             // In the dual-pane comparison the outlines belong over the *Sau*
             // pane, which starts half a canvas to the right.
             let originX = isDualPane ? (size.width + RPTheme.Metrics.macCanvasGap) / 2 : 0
@@ -596,7 +653,8 @@ struct CanvasView: View {
                 ForEach(Array(live.faces.indices), id: \.self) { index in
                     if let box = live.faceBox(index) {
                         let rect = FaceOverlayGeometry.viewRect(
-                            imageRect: box, imageSize: original.pixelSize, frame: frame)
+                            imageRect: layout.outputRect(ofImage: box), imageSize: layout.size,
+                            frame: frame)
                         FaceTarget(
                             number: index + 1,
                             isSelected: selected == index,
@@ -729,9 +787,9 @@ struct CanvasView: View {
     }
 
     private func adopt(size: CGSize) {
-        guard let image = original else { return }
-        model.viewport.refitIfFollowingWindow(imageSize: image.pixelSize, in: size)
-        model.viewport.clampOffset(imageSize: image.pixelSize, viewSize: size)
+        guard let layout else { return }
+        model.viewport.refitIfFollowingWindow(imageSize: layout.size, in: size)
+        model.viewport.clampOffset(imageSize: layout.size, viewSize: size)
     }
 }
 

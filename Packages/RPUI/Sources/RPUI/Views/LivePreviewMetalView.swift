@@ -1,6 +1,7 @@
 import CoreGraphics
 import Metal
 import MetalKit
+import RPCore
 import RPEngine
 import SwiftUI
 
@@ -54,6 +55,8 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
     /// scales it to drawable pixels, because that factor is the view's and
     /// SwiftUI does not know it.
     let imageFrame: CGRect
+    /// What part of the photo `imageFrame` shows (docs/ADR-0031).
+    var crop: CropFrame?
     /// Canvas background, sRGB-encoded.
     var background: SIMD4<Float> = SIMD4<Float>(0.08, 0.08, 0.08, 1)
     /// Called with the graph's output texture right after a redraw actually ran
@@ -113,6 +116,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
 
     private func update(_ view: MTKView, _ coordinator: Coordinator) {
         coordinator.imageFrameInPoints = imageFrame
+        coordinator.crop = crop
         coordinator.background = background
         coordinator.onDidRender = onDidRender
         view.setNeedsDisplay(view.bounds)
@@ -125,6 +129,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
     final class Coordinator: NSObject, MTKViewDelegate {
         let controller: LivePreviewController
         var imageFrameInPoints: CGRect = .zero
+        var crop: CropFrame?
         var background = SIMD4<Float>(0.08, 0.08, 0.08, 1)
         var onDidRender: ((any MTLTexture) -> Void)?
         /// The controller version whose graph output is currently in the
@@ -169,7 +174,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
             }
 
             let scale = view.bounds.width > 0 ? view.drawableSize.width / view.bounds.width : 1
-            let placement = PreviewPlacement(
+            var placement = PreviewPlacement(
                 destinationSize: view.drawableSize,
                 imageRect: CGRect(
                     x: imageFrameInPoints.origin.x * scale,
@@ -177,6 +182,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
                     width: imageFrameInPoints.width * scale,
                     height: imageFrameInPoints.height * scale),
                 background: background)
+            placement.crop = crop
             do {
                 let commandBuffer = try renderer.makePresentCommandBuffer(
                     into: drawable.texture, placement: placement)

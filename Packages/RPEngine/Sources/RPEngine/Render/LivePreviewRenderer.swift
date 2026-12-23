@@ -41,13 +41,19 @@ public struct PreviewPlacement: Sendable, Equatable {
     /// pixel-peeping and a bilinear tap would show them a blur that is not in
     /// their file. Below 1:1 it takes the linear filter.
     var wantsLinearFilter: Bool {
-        guard imageRect.width > 0, sourceWidth > 0 else { return true }
-        return imageRect.width / CGFloat(sourceWidth) < 0.999
+        if let crop, !crop.isPixelExact { return true }
+        let width = crop?.size.width ?? CGFloat(sourceWidth)
+        guard imageRect.width > 0, width > 0 else { return true }
+        return imageRect.width / width < 0.999
     }
 
     /// Set by ``LivePreviewRenderer`` before the check above; not part of the
     /// value the UI constructs.
     var sourceWidth: Int = 0
+
+    /// What part of the photo `imageRect` shows, and at which angle; `nil` is
+    /// all of it, upright.
+    public var crop: CropFrame?
 }
 
 /// The interactive preview: one decoded shot on the GPU, the real
@@ -312,6 +318,10 @@ public final class LivePreviewRenderer: @unchecked Sendable {
                 Float(placement.imageRect.width), Float(placement.imageRect.height)),
             background: placement.background,
             linearFilter: sized.wantsLinearFilter ? 1 : 0)
+        if let t = placement.crop?.unitTransform {
+            params.uvMatrix = SIMD4(Float(t.a), Float(t.b), Float(t.c), Float(t.d))
+            params.uvOffset = SIMD2(Float(t.tx), Float(t.ty))
+        }
         encoder.setBytes(&params, length: MemoryLayout<PresentParams>.stride, index: 0)
         let dispatch = MetalContext.threadgroups(
             forWidth: destination.width, height: destination.height, pipeline: pipeline)
@@ -344,5 +354,7 @@ public final class LivePreviewRenderer: @unchecked Sendable {
         var size: SIMD2<Float>
         var background: SIMD4<Float>
         var linearFilter: UInt32
+        var uvMatrix = SIMD4<Float>(1, 0, 0, 1)
+        var uvOffset = SIMD2<Float>(0, 0)
     }
 }

@@ -31,6 +31,8 @@ enum SliderValueUnit: Equatable, Sendable {
     /// uses — because it is what decides how many mired one slider unit is
     /// worth.
     case kelvin(neutral: Double)
+    /// An angle stored as tenths of a degree, because rows move in whole steps.
+    case tenthDegrees
 }
 
 /// One row's number, formatted and parsed.
@@ -57,6 +59,8 @@ struct SliderValueEntry: Equatable, Sendable {
             return isBidirectional && rounded > 0 ? "+\(rounded)" : "\(rounded)"
         case .kelvin:
             return "\(Int(kelvin(for: value).rounded()))K"
+        case .tenthDegrees:
+            return (value > 0 ? "+" : "") + String(format: "%.1f°", value / 10)
         }
     }
 
@@ -67,6 +71,7 @@ struct SliderValueEntry: Equatable, Sendable {
         switch unit {
         case .amount: return "\(Int(value.rounded()))"
         case .kelvin: return "\(Int(kelvin(for: value).rounded()))"
+        case .tenthDegrees: return String(format: "%.1f", value / 10)
         }
     }
 
@@ -76,6 +81,7 @@ struct SliderValueEntry: Equatable, Sendable {
         switch unit {
         case .amount: return ""
         case .kelvin: return "K"
+        case .tenthDegrees: return "°"
         }
     }
 
@@ -94,6 +100,8 @@ struct SliderValueEntry: Equatable, Sendable {
             let amount = WhiteBalance.amount(declaringKelvin: number, neutralKelvin: neutral)
             // `amount` is −1…1; the document stores −100…100.
             return clampToRange(amount * 100)
+        case .tenthDegrees:
+            return clampToRange(number * 10)
         }
     }
 
@@ -128,7 +136,7 @@ struct SliderValueEntry: Equatable, Sendable {
         var cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
         cleaned = cleaned.replacingOccurrences(of: "\u{2212}", with: "-")
         cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
-        if cleaned.lowercased().hasSuffix("k") { cleaned = String(cleaned.dropLast()) }
+        if cleaned.lowercased().hasSuffix("k") || cleaned.hasSuffix("°") { cleaned = String(cleaned.dropLast()) }
         if cleaned.hasPrefix("+") { cleaned = String(cleaned.dropFirst()) }
         cleaned = cleaned.trimmingCharacters(in: .whitespaces)
         guard !cleaned.isEmpty, let number = Double(cleaned), number.isFinite else { return nil }

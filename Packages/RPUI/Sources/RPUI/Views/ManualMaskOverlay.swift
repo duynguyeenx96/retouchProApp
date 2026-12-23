@@ -1,4 +1,5 @@
 import CoreGraphics
+import RPCore
 import RPEngine
 import SwiftUI
 
@@ -35,8 +36,9 @@ struct ManualMaskOverlay: View {
     /// The stroke the finger is drawing right now, if any. It is not in
     /// ``strokes`` until it ends, and only the view capturing the drag has it.
     let liveStroke: BrushStroke?
-    /// Pixel size of the picture the mask was painted on.
-    let imageSize: CGSize
+    /// What part of the picture the mask was painted on `frame` shows
+    /// (docs/ADR-0031).
+    let layout: CropFrame
     /// Where that picture is drawn, in the edited pane's coordinates.
     let frame: CGRect
     /// x of the edited pane inside the canvas — non-zero only in the Mac's
@@ -64,13 +66,14 @@ struct ManualMaskOverlay: View {
         layer.blendMode = stroke.mode == .add ? .normal : .destinationOut
 
         let width = ManualMaskBrushGeometry.viewLength(
-            maskLength: stroke.radius * 2, imageSize: imageSize, frame: frame)
+            maskLength: stroke.radius * 2, imageSize: layout.size, frame: frame)
         guard width > 0 else { return }
 
         var path = Path()
         let points = stroke.points.map {
             let view = ManualMaskBrushGeometry.viewPoint(
-                maskPoint: $0.location, imageSize: imageSize, frame: frame)
+                maskPoint: layout.outputPoint(ofImage: $0.location), imageSize: layout.size,
+                frame: frame)
             return CGPoint(x: view.x + paneOriginX, y: view.y)
         }
         if points.count == 1 {

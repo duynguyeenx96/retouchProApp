@@ -586,8 +586,8 @@ public final class EditorModel {
     /// whenever the active shot's edits are written, which is every place it can
     /// change from inside the app.
     public private(set) var editedShotIDs: Set<ShotID> = []
-    /// The colour section of each shot that has one, as last written: what the
-    /// thumbnails draw.
+    /// The colour sections and crop of each shot that has any, as last written:
+    /// what the thumbnails draw.
     private var colourEdits: [ShotID: EditState] = [:]
 
     private func indexEdits(_ state: EditState, for id: ShotID) {
@@ -601,6 +601,7 @@ public final class EditorModel {
         for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
             colour[section: name] = state[section: name]
         }
+        colour.crop = state.crop
         return colour.isDefault ? nil : colour
     }
 

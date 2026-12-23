@@ -310,6 +310,15 @@ public final class ExportRenderer: @unchecked Sendable {
         timings.graph = Self.milliseconds(since: graphStart)
         stages.append(.graph)
 
+        // ---- crop + straighten: after the graph, so faces, masks and spots
+        // all worked on the whole photo ----
+        var picture = destination
+        if !job.editState.crop.isIdentity {
+            picture = try CropPass.render(destination, crop: job.editState.crop, context: context)
+            stages.append(.crop)
+        }
+        let croppedSize = CGSize(width: picture.width, height: picture.height)
+
         // ---- read back ----
         let bits = job.settings.effectiveBitDepth.rawValue
         if job.settings.bitDepth == .sixteen, !job.settings.format.supportsDeepColor {
@@ -317,7 +326,7 @@ public final class ExportRenderer: @unchecked Sendable {
         }
         let readbackStart = DispatchTime.now().uptimeNanoseconds
         let rendered = try ExportImageBuilder.makeCGImage(
-            from: destination, queue: context.commandQueue, bitsPerComponent: bits,
+            from: picture, queue: context.commandQueue, bitsPerComponent: bits,
             colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
         timings.readback = Self.milliseconds(since: readbackStart)
         // The picture is in `rendered` now, so nothing needs the graph's
@@ -325,8 +334,8 @@ public final class ExportRenderer: @unchecked Sendable {
         releaseIntermediates()
 
         // ---- resize, then sharpen (never the other way round) ----
-        let outputSize = job.settings.resize.outputSize(for: renderedSize)
-        let needsResize = outputSize != renderedSize
+        let outputSize = job.settings.resize.outputSize(for: croppedSize)
+        let needsResize = outputSize != croppedSize
         let needsProfileConversion = job.settings.colorProfile != .sRGB
         let finishStart = DispatchTime.now().uptimeNanoseconds
         var finished = rendered

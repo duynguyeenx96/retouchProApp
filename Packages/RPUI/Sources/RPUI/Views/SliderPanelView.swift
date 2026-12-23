@@ -34,7 +34,9 @@ struct SliderPanelView: View {
             // but the view itself has no more kind to ask for — only whether
             // the panel is open at all (also 2026-09-22, dropping the
             // "Mẫu"/"Looks" split the kind used to pick between).
-            if chrome.presetLibrary != nil {
+            if chrome.macTool == .crop {
+                CropPanel(model: model, chrome: chrome)
+            } else if chrome.presetLibrary != nil {
                 PresetLibraryView(
                     model: model, library: library,
                     dismiss: { chrome.presetLibrary = nil })

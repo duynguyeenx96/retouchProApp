@@ -160,11 +160,11 @@ public struct ExportSettings: Sendable, Equatable, Codable {
 /// code, without a GPU and without an image.
 public enum ExportPipeline {
     public static let stageOrder: [Stage] = [
-        .decode, .upload, .graph, .resize, .sharpen, .encode, .write,
+        .decode, .upload, .graph, .crop, .resize, .sharpen, .encode, .write,
     ]
 
     public enum Stage: String, Sendable, CaseIterable, Codable {
-        case decode, upload, graph, resize, sharpen, encode, write
+        case decode, upload, graph, crop, resize, sharpen, encode, write
     }
 
     /// Index of a stage in the fixed order.

@@ -48,11 +48,12 @@ public final class EditorChrome {
     /// (``EditorToolbar/historyButtons``) once it had a real implementation
     /// to call (2026-09-22, user request — see `EditorModel.undo()`).
     public enum MacTool: String, CaseIterable, Hashable, Sendable {
-        case pan, heal, whitePicker, brush
+        case pan, crop, heal, whitePicker, brush
 
         public var title: String {
             switch self {
             case .pan: "Bàn tay"
+            case .crop: "Cắt & xoay"
             case .heal: "Tẩy vết"
             case .whitePicker: "Chấm điểm trắng"
             case .brush: "Cọ"
@@ -62,6 +63,7 @@ public final class EditorChrome {
         public var systemImage: String {
             switch self {
             case .pan: "hand.raised"
+            case .crop: "crop.rotate"
             case .heal: "bandage"
             case .whitePicker: "eyedropper"
             case .brush: "paintbrush"
@@ -72,7 +74,7 @@ public final class EditorChrome {
         public var isPlanned: Bool { self == .brush }
 
         /// `true` for the tools a click on the photo belongs to.
-        public var takesClicks: Bool { self == .heal || self == .whitePicker }
+        public var takesClicks: Bool { self == .heal || self == .whitePicker || self == .crop }
     }
 
     /// The canvas overlay's subject pill in screen 1a.
@@ -134,8 +136,12 @@ public final class EditorChrome {
     public var macTool: MacTool = .pan {
         didSet {
             if macTool.takesClicks { isBrushing = false }
+            // The crop tool also takes the panel slot.
+            if macTool == .crop { presetLibrary = nil }
         }
     }
+    /// The shape the crop rectangle keeps while it is dragged.
+    var cropAspect: CropAspect = .original
     /// "Tẩy vết" brush radius as a fraction of the image's long side
     /// (``RPEngine/BlemishSpot``'s unit), or `nil` for "the default for this
     /// photo" — derived from the face width when there is a face
@@ -230,6 +236,8 @@ public final class EditorChrome {
     public func selectRailItem(_ item: RailItemDescriptor) {
         guard !item.isLocked else { return }
         if let child = item.defaultChild { return selectRailItem(child) }
+        // Crop holds the panel slot too, so any rail item closes it.
+        if macTool == .crop { macTool = .pan }
         switch item.presentation {
         case .presetLibrary(let kind):
             // Exclusive with the brush, the same reason the brush branch below
@@ -275,7 +283,7 @@ public final class EditorChrome {
         if case .presetLibrary = item.presentation { return presetLibrary != nil }
         // A slider group cannot be "the open panel" while the brush or the
         // preset panel has taken the panel slot over — see ``selectRailItem``.
-        guard !isBrushing, presetLibrary == nil else { return false }
+        guard !isBrushing, presetLibrary == nil, macTool != .crop else { return false }
         return item.opensPanel(activeGroupKey)
     }
 

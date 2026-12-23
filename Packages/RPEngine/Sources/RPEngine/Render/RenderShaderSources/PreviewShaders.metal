@@ -38,6 +38,10 @@ struct RPPreviewPresentParams {
     // 0 = nearest neighbour (1:1 and integer zoom-in, so pixel peeping shows
     // the pixels rather than a blur).
     uint linearFilter;
+    // Crop and straighten (docs/ADR-0031): 0...1 of the shown rectangle to
+    // 0...1 of the photo, as the two columns (x, y) then the offset.
+    float4 uvMatrix;
+    float2 uvOffset;
 };
 
 kernel void rp_preview_present(
@@ -53,7 +57,9 @@ kernel void rp_preview_present(
     float2 uv = (centre - prm.origin) / max(prm.size, float2(1e-6f));
 
     float4 out = prm.background;
-    if (uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) {
+    bool shown = uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f;
+    uv = prm.uvMatrix.xy * uv.x + prm.uvMatrix.zw * uv.y + prm.uvOffset;
+    if (shown && uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f) {
         constexpr sampler linearSampler(
             coord::normalized, filter::linear, mip_filter::none, address::clamp_to_edge);
         constexpr sampler nearestSampler(
@@ -64,4 +70,57 @@ kernel void rp_preview_present(
         out = float4(rgb, 1.0f);
     }
     destination.write(out, gid);
+}
+
+// MARK: - Crop and straighten, for a file (docs/ADR-0031)
+
+struct RPCropParams {
+    // Output pixels to photo pixels, as the two columns then the offset.
+    float4 matrix;
+    float2 offset;
+    // 1 = every output pixel is a photo pixel: copy, never interpolate.
+    uint exact;
+};
+
+static inline float4 rpCatmullRom(float t)
+{
+    float t2 = t * t;
+    float t3 = t2 * t;
+    return float4(
+        -0.5f * t3 + t2 - 0.5f * t,
+        1.5f * t3 - 2.5f * t2 + 1.0f,
+        -1.5f * t3 + 2.0f * t2 + 0.5f * t,
+        0.5f * t3 - 0.5f * t2);
+}
+
+kernel void rp_crop(
+    texture2d<float, access::read> source [[texture(0)]],
+    texture2d<float, access::write> destination [[texture(1)]],
+    constant RPCropParams &prm [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= destination.get_width() || gid.y >= destination.get_height()) { return; }
+    float2 centre = float2(gid) + 0.5f;
+    // Photo position with texel centres on whole numbers.
+    float2 at = prm.matrix.xy * centre.x + prm.matrix.zw * centre.y + prm.offset - 0.5f;
+    int2 last = int2(source.get_width(), source.get_height()) - 1;
+
+    if (prm.exact != 0u) {
+        int2 texel = clamp(int2(rint(at)), int2(0), last);
+        destination.write(float4(source.read(uint2(texel)).rgb, 1.0f), gid);
+        return;
+    }
+    // Bicubic: a straightened photo keeps its sharpness, where bilinear would
+    // soften every hair.
+    float2 base = floor(at);
+    float4 wx = rpCatmullRom(at.x - base.x);
+    float4 wy = rpCatmullRom(at.y - base.y);
+    float3 sum = float3(0.0f);
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            int2 texel = clamp(int2(base) + int2(x - 1, y - 1), int2(0), last);
+            sum += source.read(uint2(texel)).rgb * wx[x] * wy[y];
+        }
+    }
+    destination.write(float4(sum, 1.0f), gid);
 }

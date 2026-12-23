@@ -261,7 +261,8 @@ public final class LivePreviewController {
         _ image: PreviewImage, contentHash: String, editState: EditState,
         manualMaskStrokes: [ManualMaskStroke] = []
     ) async {
-        self.editState = editState
+        // The crop is laid out by the canvas; dragging it must not re-run the graph.
+        self.editState = editState.withoutCrop
         manualMaskDocument = manualMaskStrokes
         guard openContentHash != contentHash || sourceSize != image.pixelSize else {
             // Same shot, new edits: keep the texture and the faces — and bring
@@ -552,6 +553,7 @@ public final class LivePreviewController {
     /// The new document to render. Cheap — it only bumps ``version``; the graph
     /// runs on the next draw.
     public func update(editState: EditState) {
+        let editState = editState.withoutCrop
         guard editState != self.editState else { return }
         self.editState = editState
         invalidate()

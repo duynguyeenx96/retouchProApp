@@ -999,6 +999,12 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Cân bằng trắng và phơi sáng của từng ảnh được giữ khi áp preset; preset có cường độ riêng, chỉnh và bỏ được trong
   panel Màu. Dán thiết lập có thêm lựa chọn giữ cân bằng trắng và phơi sáng từng ảnh.
 
+**Cập nhật (2026-12-23) — cắt, làm thẳng, xoay (ADR-0031)**
+
+- Công cụ "Cắt & xoay" trên toolbar Mac, phím R: tỉ lệ, đổi dọc ngang, làm thẳng, xoay 90°, cắt cả lượt ảnh đang chọn.
+- Canvas, thumbnail và file xuất dùng chung một phép đổi toạ độ; tẩy vết, cọ và khung mặt vẫn đúng chỗ trên ảnh đã cắt.
+- Chưa có: công cụ cắt trên iPhone.
+
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
 Hướng kỹ thuật và UX đích **đã chốt với user** (`docs/HANDOFF-remaining-features-2026-09-10.md` §4.1) — phần dưới

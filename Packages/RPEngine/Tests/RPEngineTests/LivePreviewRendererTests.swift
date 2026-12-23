@@ -269,8 +269,9 @@ struct LivePreviewRendererTests {
 
     @Test("The present parameter struct has the layout PreviewShaders.metal declares")
     func presentParamsMatchShaderLayout() {
-        // uint2(8) + float2(8) + float2(8) + pad(8) + float4(16) + uint(4) -> 64
-        #expect(MemoryLayout<LivePreviewRenderer.PresentParams>.stride == 64)
+        // uint2(8) + float2(8) + float2(8) + pad(8) + float4(16) + uint(4) + pad(12)
+        // + float4(16) + float2(8) -> 96
+        #expect(MemoryLayout<LivePreviewRenderer.PresentParams>.stride == 96)
     }
 
     @Test("Zoom decides the sampling filter: linear when shrunk, nearest at 1:1")

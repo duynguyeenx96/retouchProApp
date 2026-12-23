@@ -4,14 +4,14 @@ import Metal
 import OSLog
 import RPCore
 
-/// Thumbnails that show the photo's **colour** edits; every other request is
+/// Thumbnails that show the photo's **colour** edits and its crop; every other request is
 /// passed to `original` untouched.
 ///
 /// Colour only, on purpose: after a preset or a paste over 300 photos, colour is
 /// what a 256 px cell can show. The face groups need a face analysis per photo
 /// (hundreds of ms) and move a pixel or two at this size. Callers therefore put
-/// only the colour and look sections in the request, so a skin slider does not redraw the
-/// grid.
+/// only the colour and look sections and the crop in the request, so a skin
+/// slider does not redraw the grid.
 public final class EditedThumbnailRenderer: PreviewRendering {
     public var appliesEditState: Bool { true }
     public var preferredPreviewPixelSize: Int { original.preferredPreviewPixelSize }
@@ -33,7 +33,7 @@ public final class EditedThumbnailRenderer: PreviewRendering {
 
     func coloured(_ image: PreviewImage, for request: PreviewRequest) -> PreviewImage {
         guard request.maxPixelSize <= PassthroughPreviewRenderer.thumbnailPixelLimit,
-            !request.editState.isDefault, RPEngineFeatureFlags.colorSliders, let colour
+            !request.editState.isDefault, let colour
         else { return image }
         do {
             return PreviewImage(
@@ -57,18 +57,26 @@ public final class EditedThumbnailRenderer: PreviewRendering {
 
         init(context: MetalContext) { self.context = context }
 
+        /// With the colour feature off a crop still shows.
+        private func makeGraph() throws -> RenderGraph {
+            guard RPEngineFeatureFlags.colorSliders else {
+                return RenderGraph(context: context, nodes: [])
+            }
+            let made = RenderGraph(
+                context: context,
+                nodes: [
+                    try ColorRenderNode(context: context),
+                    try ColorRenderNode(context: context, layer: .look),
+                ])
+            graph = made
+            return made
+        }
+
         func render(_ image: CGImage, editState: EditState) throws -> CGImage {
             lock.lock()
             defer { lock.unlock() }
             return try autoreleasepool {
-                let graph = try self.graph
-                    ?? RenderGraph(
-                        context: context,
-                        nodes: [
-                            try ColorRenderNode(context: context),
-                            try ColorRenderNode(context: context, layer: .look),
-                        ])
-                self.graph = graph
+                let graph = try self.graph ?? makeGraph()
                 let source = try ExportImageBuilder.makeTexture(
                     from: image, space: RenderQuality.preview.pixelSpace,
                     device: context.device, queue: context.commandQueue)
@@ -78,8 +86,12 @@ public final class EditedThumbnailRenderer: PreviewRendering {
                 _ = try graph.render(
                     source: source, destination: destination,
                     request: RenderRequest(editState: editState, faces: [], quality: .preview))
+                let picture =
+                    editState.crop.isIdentity
+                    ? destination
+                    : try CropPass.render(destination, crop: editState.crop, context: context)
                 return try ExportImageBuilder.makeCGImage(
-                    from: destination, queue: context.commandQueue, bitsPerComponent: 8,
+                    from: picture, queue: context.commandQueue, bitsPerComponent: 8,
                     colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
             }
         }

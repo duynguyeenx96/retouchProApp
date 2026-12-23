@@ -46,7 +46,11 @@ struct MacEditorView: View {
         .background { shortcuts }
         // Only the open photo: the rest of a selection is off to the side here.
         .onEditorKey(isEnabled: !chrome.isShowingExport) { key in
-            model.handle(
+            if key == .crop {
+                chrome.macTool = chrome.macTool == .crop ? .pan : .crop
+                return true
+            }
+            return model.handle(
                 key, targets: { model.activeShot.map { [$0.id] } ?? [] }, visible: { model.shots })
         }
         .onAppear {
@@ -169,7 +173,8 @@ struct EditorToolbar: View {
                                     ? "Tẩy vết — click lên vết để tẩy, click lại để gỡ, [ ] đổi cỡ"
                                     : tool == .whitePicker
                                         ? "Chấm điểm trắng — click vào chỗ đáng lẽ phải trắng hoặc xám"
-                                        : tool.title)
+                                        : tool == .crop
+                                            ? "Cắt & xoay — phím R" : tool.title)
                         .disabled(tool.isPlanned)
                         .opacity(tool.isPlanned ? RPTheme.lockedOpacity : 1)
                     }
