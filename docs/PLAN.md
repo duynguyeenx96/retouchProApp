@@ -1505,6 +1505,9 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - iPhone ghi đúng kích thước ảnh RAW. Ảnh đã nhập được sửa khi mở dự án.
 - iPhone: ảnh RAW đầu tiên sau khi mở app phải chờ iOS 5 tới 10 giây. Trong lúc chờ, thư viện và màn hình chỉnh hiện ảnh nhỏ của máy ảnh (file Sony), app mở sẵn RAW ở nền (ADR-0055).
 - iPhone: xuất 33 MP tốn ít hơn khoảng 270 MB bộ nhớ.
+- Đã bấm thử trên Mac với 11 ảnh RAW: "Tự động" cả lượt (khoảng 1 giây mỗi ảnh, chạy lại ra y hệt), "Dừng", hoàn tác và làm lại cả lượt, ⌘U; "Tẩy vết" với ⌥, ⌘, ⌫; "Đặt lại" rồi ⌘Z; nhớ thư mục xuất khi rút và cắm lại ổ rời.
+- Sửa: tô bằng "Sao chép", hoặc "Vá" có lấy mẫu, xong thì phím ⌫ và nút "Bỏ vết này" không ăn vào vết vừa tô.
+- Xuất trên M1 Pro mất khoảng 2 giây mỗi ảnh RAW 24 đến 33 MP.
 - Chưa làm: bấm thử các phần trên trực tiếp trên iPhone.
 
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
@@ -1520,7 +1523,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - iPhone có thêm Tự động, Cắt & xoay, Tẩy vết, Chấm điểm trắng, Hoàn tác và Làm lại. Một ngón là của công cụ, hai ngón phóng và kéo ảnh; nút "Chọn nguồn", "Chọn vết" thay cho ⌥ và ⌘.
 - Cọ mask và cọ da trên iPhone cũng kéo được ảnh bằng hai ngón khi đang tô.
 - Icon: `App/AppIcon.icon` (Icon Composer), một file cho cả macOS và iOS.
-- Chưa có trên iPhone: histogram, hai khung.
+- iPhone không có histogram và hai khung, theo ý user.
 - Đã cài và mở được trên iPhone thật, chưa thử cử chỉ bằng tay.
 
 **Cập nhật (2026-12-24) — "Tẩy vết" có ba kiểu như Lightroom (ADR-0053)**
@@ -1530,8 +1533,8 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Các chấm cũ giữ nguyên. Kéo chuột giờ là tô; di chuyển ảnh bằng cuộn hoặc chuột phải.
 - Đã click thử trên app thật (2026-12-24): chấm, tô, kéo mẫu, ⌥ chọn mẫu, đổi kiểu, "Tìm nguồn khác", bỏ vết, các thanh trượt, ⌫, [ ], hoàn tác; "Hiện vùng da" với Cọ mask, "Bỏ Cọ mask", "Tìm lại" mụn, "Vùng sáng", "Tự động" cho 3 ảnh và hoàn tác cả lượt.
 - Click thử lòi ra ba lỗi, đã sửa: kéo ảnh bằng chuột bị ngược chiều lên xuống (có từ đầu); mục "Màu" vẫn sáng khi mở "Tẩy vết"; "Tự động" làm da ngả cam khi nền là mảng màu xanh lớn (ADR-0051).
-- Sau khi user dùng thử: "Xoá" bỏ được cục lồi ở mép da; bấm thường luôn thêm vết, không còn xoá mất vết cũ (⌥ bấm để bỏ, ⌘ bấm để chọn); "Sao chép" giữ ⌥ lấy mẫu rồi tô, thấy kết quả ngay khi đang tô; đổi kiểu không còn đổi luôn vết vừa tô. Chưa click thử trong app.
-- "Đặt lại" trên thanh công cụ đưa ảnh về như lúc mới nhập (trước đây chỉ đưa thanh trượt về 0, nên vết tẩy, "Mụn", khung cắt và nét cọ ở lại); một lần ⌘Z lấy lại hết. Chưa click thử trong app.
+- Sau khi user dùng thử: "Xoá" bỏ được cục lồi ở mép da; bấm thường luôn thêm vết, không còn xoá mất vết cũ (⌥ bấm để bỏ, ⌘ bấm để chọn); "Sao chép" giữ ⌥ lấy mẫu rồi tô, thấy kết quả ngay khi đang tô; đổi kiểu không còn đổi luôn vết vừa tô. Đã click thử trong app.
+- "Đặt lại" trên thanh công cụ đưa ảnh về như lúc mới nhập (trước đây chỉ đưa thanh trượt về 0, nên vết tẩy, "Mụn", khung cắt và nét cọ ở lại); một lần ⌘Z lấy lại hết. Đã click thử trong app.
 - Click thử nốt cùng ngày: "Tự động" trên ảnh nền xanh (da giữ màu), Dừng, ⌘U, ảnh không có mặt; "Sửa da" và "Bớt vùng da"; "Dán, giữ WB"; cọ "Lông tơ" và "Đều màu". Lòi thêm một lỗi, đã sửa: kéo ảnh đang vừa khung làm mất "Fit", nên lần sau mở dự án ảnh hiện nhỏ xíu.
 
 **Cập nhật (2026-12-24) — Vùng sáng theo Lightroom, mụn ở viền mặt (ADR-0052)**
@@ -1547,7 +1550,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   ống kính, mụn và da. Mức của từng thanh kéo được đo từ chính tấm ảnh, không phải công thức cố định.
 - Không đụng khuôn mặt, preset và các thanh khác. Má hồng, nốt ruồi và lỗ chân lông được giữ.
 - Có "Dừng", hoàn tác từng ảnh hoặc cả lượt. Ảnh không thấy mặt thì chỉ chỉnh màu và ống kính.
-- Đã click thử trên app thật: bấm nút cho từng ảnh RAW. Chưa click: chọn nhiều ảnh, "Dừng", hoàn tác cả lượt, ⌘U, ảnh
+- Đã click thử trên app thật: từng ảnh RAW, chọn nhiều ảnh, "Dừng", hoàn tác cả lượt, ⌘U. Chưa click: ảnh
   không có mặt.
 
 **Cập nhật (2026-12-24) — Sửa da phân biệt được da với quần áo (ADR-0050)**
@@ -1598,7 +1601,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Thư mục chọn trong hộp thoại Xuất được giữ lại cho lần mở app sau, kể cả khi thư mục đã đổi tên hay chuyển chỗ.
 - Ổ rời chưa cắm hoặc thư mục đã xoá: hộp thoại nói rõ là không thấy và xuất vào thư mục riêng của app. Cắm ổ lại rồi mở
   hộp thoại là thư mục cũ quay về.
-- Chưa bấm thử trên app thật.
+- Đã bấm thử trên app thật, với một ổ rời rút ra rồi cắm lại.
 
 **Cập nhật (2026-12-23) — Giữ để xem ảnh gốc**
 

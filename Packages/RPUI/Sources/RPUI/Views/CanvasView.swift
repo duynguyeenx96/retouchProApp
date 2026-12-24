@@ -624,8 +624,11 @@ struct CanvasView: View {
             switch press {
             case .painting(let points, _):
                 paintRetouch(moved ? points : [points[0]])
-            case .copying(_, let shot, _, _):
-                if model.activeShot?.id == shot { Task { await model.commitEditState() } }
+            case .copying(let index, let shot, _, _):
+                if model.activeShot?.id == shot {
+                    chrome.pickedRetouch = index
+                    Task { await model.commitEditState() }
+                }
             case .movingSource(_, _, let grabbed, let paneX):
                 // A click that only happened to fall on the source is one like any other.
                 if moved {

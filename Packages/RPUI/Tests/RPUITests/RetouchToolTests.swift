@@ -357,6 +357,8 @@ struct RetouchToolTests {
             })
             #expect(seen == 5 && model.retouchStrokes[4].points.count == 2)
             #expect(abs(model.retouchStrokes[4].offset.dy + 0.225) < 0.004)
+            // ⌫ and "Bỏ vết này" work on the one just painted.
+            #expect(chrome.pickedRetouch == 4 && !chrome.changesPickedRetouch)
             // The next goes on with the same picture; one of Vá starts at the source again.
             try stage.drag([CGPoint(x: 340, y: 160)])
             #expect(model.retouchStrokes[5].offset == model.retouchStrokes[4].offset)

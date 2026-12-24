@@ -1,7 +1,6 @@
 # ADR-0053 — "Tẩy vết" has Lightroom's three kinds: Xoá, Vá, Sao chép
 
-2026-12-24. Status: built, tested and clicked through in the app; "The hand" and the outline
-rule were changed the same day after use, and that is tested but not clicked through yet.
+2026-12-24. Status: built, tested and clicked through in the app, "The hand" included.
 
 The tool could only put down dots, and its bandage icon is the one Lightroom uses for
 Heal. The user asked for Lightroom's Remove, Heal and Clone.
