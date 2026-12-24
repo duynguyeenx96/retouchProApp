@@ -56,10 +56,12 @@ public struct CanvasViewport: Hashable, Sendable {
         isFittingToWindow = true
     }
 
-    /// Re-fits only while the user has not taken control of the zoom. Called on
-    /// every window resize.
+    /// Re-fits only while the user has not taken control of the zoom, or when the
+    /// zoom, chosen in a smaller window, would leave the photo smaller than it fits.
+    /// Called when a photo opens and on every window resize.
     public mutating func refitIfFollowingWindow(imageSize: CGSize, in viewSize: CGSize) {
-        guard isFittingToWindow else { return }
+        guard isFittingToWindow || zoom < Self.fitZoom(imageSize: imageSize, in: viewSize)
+        else { return }
         fit(imageSize: imageSize, in: viewSize)
     }
 
@@ -140,6 +142,15 @@ public struct CanvasViewport: Hashable, Sendable {
         guard delta.width.isFinite, delta.height.isFinite else { return }
         offset = CGSize(width: offset.width + delta.width, height: offset.height + delta.height)
         isFittingToWindow = false
+    }
+
+    /// ``pan(by:)`` that stays on the photo. Where there is nowhere to go, as with a
+    /// fitted photo, nothing changes, and it goes on following the window.
+    public mutating func pan(by delta: CGSize, imageSize: CGSize, viewSize: CGSize) {
+        var moved = self
+        moved.pan(by: delta)
+        moved.clampOffset(imageSize: imageSize, viewSize: viewSize)
+        if moved.offset != offset { self = moved }
     }
 
     /// Stops the image being dragged off screen.

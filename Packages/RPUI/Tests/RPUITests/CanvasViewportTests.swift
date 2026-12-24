@@ -89,6 +89,32 @@ struct CanvasViewportTests {
         #expect(CanvasViewport(zoom: CGFloat.infinity).zoom == 1)
     }
 
+    @Test("Dragging a fitted photo leaves it fitted; a zoomed one moves up to its edge")
+    func panKeepsFit() {
+        var viewport = CanvasViewport()
+        viewport.fit(imageSize: Self.image, in: Self.view)
+        let fitted = viewport
+        viewport.pan(by: CGSize(width: 9, height: -4), imageSize: Self.image, viewSize: Self.view)
+        #expect(viewport == fitted)
+
+        viewport.actualSize()
+        viewport.pan(by: CGSize(width: 9, height: -4), imageSize: Self.image, viewSize: Self.view)
+        #expect(viewport.offset == CGSize(width: 9, height: -4) && !viewport.isFittingToWindow)
+        viewport.pan(by: CGSize(width: 1e6, height: 0), imageSize: Self.image, viewSize: Self.view)
+        #expect(viewport.offset.width == CGFloat(6000 - 800) / 2)
+    }
+
+    @Test("A photo left smaller than it fits is fitted when it opens; a larger zoom is kept")
+    func refitsWhenTooSmall() {
+        let fit = CanvasViewport.fitZoom(imageSize: Self.image, in: Self.view)
+        var small = CanvasViewport(zoom: fit / 2, isFittingToWindow: false)
+        small.refitIfFollowingWindow(imageSize: Self.image, in: Self.view)
+        #expect(small.zoom == fit && small.isFittingToWindow)
+        var large = CanvasViewport(zoom: fit * 2, isFittingToWindow: false)
+        large.refitIfFollowingWindow(imageSize: Self.image, in: Self.view)
+        #expect(large.zoom == fit * 2 && !large.isFittingToWindow)
+    }
+
     @Test("An image smaller than the view is pinned centred; a larger one cannot be dragged off")
     func clampingOffsets() {
         // Fitted: displayed size <= view on both axes, so any pan snaps back.

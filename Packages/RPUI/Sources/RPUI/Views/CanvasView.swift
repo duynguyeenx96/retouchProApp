@@ -1189,8 +1189,7 @@ private struct CanvasInputModifier: ViewModifier {
             content.overlay {
                 CanvasEventCatcher(
                     onPan: { delta in
-                        viewport.pan(by: delta)
-                        viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
+                        viewport.pan(by: delta, imageSize: imageSize, viewSize: viewSize)
                     },
                     onZoom: { factor, anchor in
                         viewport.zoom(

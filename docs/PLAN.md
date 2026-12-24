@@ -1499,7 +1499,8 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Bảng riêng bên phải: cỡ, viền mềm, độ đậm, "Tìm nguồn khác", "Bỏ vết này". Phím Q, ⌫, [ ].
 - Các chấm cũ giữ nguyên. Kéo chuột giờ là tô; di chuyển ảnh bằng cuộn hoặc chuột phải.
 - Đã click thử trên app thật (2026-12-24): chấm, tô, kéo mẫu, ⌥ chọn mẫu, đổi kiểu, "Tìm nguồn khác", bỏ vết, các thanh trượt, ⌫, [ ], hoàn tác; "Hiện vùng da" với Cọ mask, "Bỏ Cọ mask", "Tìm lại" mụn, "Vùng sáng", "Tự động" cho 3 ảnh và hoàn tác cả lượt.
-- Click thử lòi ra ba lỗi, đã sửa: kéo ảnh bằng chuột bị ngược chiều lên xuống (có từ đầu); mục "Màu" vẫn sáng khi mở "Tẩy vết"; "Tự động" làm da ngả cam khi nền là mảng màu xanh lớn (ADR-0051). Bản sửa "Tự động" chưa click lại.
+- Click thử lòi ra ba lỗi, đã sửa: kéo ảnh bằng chuột bị ngược chiều lên xuống (có từ đầu); mục "Màu" vẫn sáng khi mở "Tẩy vết"; "Tự động" làm da ngả cam khi nền là mảng màu xanh lớn (ADR-0051).
+- Click thử nốt cùng ngày: "Tự động" trên ảnh nền xanh (da giữ màu), Dừng, ⌘U, ảnh không có mặt; "Sửa da" và "Bớt vùng da"; "Dán, giữ WB"; cọ "Lông tơ" và "Đều màu". Lòi thêm một lỗi, đã sửa: kéo ảnh đang vừa khung làm mất "Fit", nên lần sau mở dự án ảnh hiện nhỏ xíu.
 
 **Cập nhật (2026-12-24) — Vùng sáng theo Lightroom, mụn ở viền mặt (ADR-0052)**
 
