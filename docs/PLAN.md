@@ -1493,6 +1493,17 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24, chiều) — Thanh mặt chỉ đổi đúng vùng (ADR-0056), cọ mask**
+
+- Kéo thanh nào trong "Hình dáng mặt" thì chỉ vùng đó đổi, kể cả khi mặt nhỏ trong khung.
+- iPhone có lại nhóm "Ống kính".
+- Bảng cọ mask luôn chỉ có "Mịn da" và "Kiềm dầu", không còn các thanh của panel mở trước (ADR-0019).
+- Đã so file xuất 24 MP từ iPhone và Mac của cùng một ảnh RAW, đều bấm "Tự động": lệch trung bình 0,5 trên 255.
+- Việc tiếp theo:
+  - "Tự động" khử viền tím và viền xanh khi ảnh có viền.
+  - Dự án trên iPhone ghi kích thước ảnh RAW là 1616×1080 (ảnh xem trước trong file), phải là kích thước thật.
+- Chưa làm: bấm thử các phần trên trực tiếp trên iPhone; cài bản này lên Mac.
+
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
 
 - Mở ảnh ra chỉ thấy ảnh đang sửa, đặt ngón tay lên thì thấy ảnh gốc. Màu ghim bên trái, Tự động ghim bên phải; chạm nhóm nào thì bảng nhóm đó mở, chạm lần nữa thì đóng. Vuốt ngang để đổi ảnh.
