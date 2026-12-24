@@ -33,6 +33,8 @@ private struct LightGoal: Sendable {
     var from: SIMD3<Double>
     var to: SIMD3<Double>
     var matchesBrightness = false
+    /// Not all the way: worth a look.
+    var isHeldBack = false
 }
 
 public struct LightProgress: Hashable, Sendable {
@@ -90,7 +92,10 @@ extension EditorModel {
         await applyLight(
             to: lightTargetIDs, label: "Cân bằng trắng", verb: "Đã cân bằng trắng", usesSkin: false
         ) { measured in
-            measured.neutral.map { LightGoal(from: $0, to: SIMD3(1, 1, 1)) }
+            guard let neutral = measured.neutral,
+                let goal = AutoAdjustment.balancedNeutral(measured)
+            else { return nil }
+            return LightGoal(from: neutral, to: goal.color, isHeldBack: goal.isHeldBack)
         }
     }
 
@@ -198,7 +203,11 @@ extension EditorModel {
                     let answer = await correction(for: wanted, on: shot)
                 {
                     corrections[id] = answer
-                    if answer.isLimited || (!usesSkin && measured.neutralTrust < 0.5) { unsure += 1 }
+                    if answer.isLimited || wanted.isHeldBack
+                        || (!usesSkin && measured.neutralTrust < 0.5)
+                    {
+                        unsure += 1
+                    }
                 } else {
                     unmeasured.append(shot.originalFileName)
                 }

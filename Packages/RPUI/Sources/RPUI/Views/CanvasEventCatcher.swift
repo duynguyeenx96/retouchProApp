@@ -119,11 +119,11 @@
             }
 
             override func rightMouseDragged(with event: NSEvent) {
-                onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+                onPan?(CGSize(width: event.deltaX, height: event.deltaY))
             }
 
             override func otherMouseDragged(with event: NSEvent) {
-                onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+                onPan?(CGSize(width: event.deltaX, height: event.deltaY))
             }
 
             /// Where a white-picker press started, and whether it has since moved
@@ -254,14 +254,14 @@
                     let now = location(of: event)
                     if hypot(now.x - start.x, now.y - start.y) > 3 { healPressDragged = true }
                     if healPressDragged {
-                        onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+                        onPan?(CGSize(width: event.deltaX, height: event.deltaY))
                     }
                     onHover?(now)
                     return
                 }
                 // Any movement means "pan", not "peek".
                 cancelHold()
-                onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+                onPan?(CGSize(width: event.deltaX, height: event.deltaY))
             }
 
             override func mouseUp(with event: NSEvent) {

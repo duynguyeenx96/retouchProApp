@@ -29,6 +29,11 @@ to them; and asked whether the unevenness seen in frequency separation can set t
   fades out.
 * **The skin limits the white balance.** Pink blossom looks like pink light, and balancing
   it turned faces green. The balance is shrunk until the skin is still skin.
+  A face before a light blue wall went orange (temperature +73, tint +100), as only the
+  green side was checked. Now the warm side is too, and skin sent far past it (red over
+  blue above 1.3 as a logarithm; 23 balanced portraits end at 1.25) means the estimate is
+  the wall, so it is dropped. Of 30 photos only that one changed. "Tự động" of the white
+  balance (ADR-0029) drops it as well, and says the photo is worth a look.
 * **Exposure goes 60 % of the way, 0.8 stops at most**: a dark face may be meant so.
 * **One batch**: measured first, all written at the end. "Dừng" leaves every photo alone;
   undo is per photo or "Hoàn tác cả lượt". Without a clear face only light and lens are set,

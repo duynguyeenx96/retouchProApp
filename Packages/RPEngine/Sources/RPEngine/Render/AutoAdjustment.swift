@@ -83,9 +83,7 @@ public enum AutoAdjustment {
         return min(mostStops, max(-mostStops, lightShare * log2(nearest / luminance)))
     }
 
-    /// The balance of the scene as far as the skin allows it. Pink blossom or a
-    /// wall of one colour looks like coloured light; balancing it turns the face
-    /// green. So the skin may not lose more redness than leaves it skin.
+    /// The balance of the scene as far as the skin allows it: see ``share(of:skin:)``.
     public static func whiteBalance(_ measured: ColorMeasurement) -> LightCorrection? {
         guard let neutral = measured.neutral,
             let full = ColorMatch.neutralising(neutral)
@@ -95,17 +93,60 @@ public enum AutoAdjustment {
             let size = max(abs(full.temperature) / 15, abs(full.tint) / 30)
             return size > 1 ? scaled(full, 1 / size) : full
         }
-        func redness(_ share: Double) -> Double {
-            let c = ColorMatch.apply(
-                temperature: full.temperature * share, tint: full.tint * share, exposure: 0,
-                to: skin)
-            return log(c.x / max(c.y, 1e-6))
+        return scaled(full, share(of: full, skin: skin))
+    }
+
+    /// What "Tự động" of the white balance makes of ``ColorMeasurement/neutral``:
+    /// grey, unless the skin shows the estimate to be a wall. Pressed for the balance
+    /// alone, so a skin that merely gets paler does not hold it back.
+    public static func balancedNeutral(
+        _ measured: ColorMeasurement
+    ) -> (color: SIMD3<Double>, isHeldBack: Bool)? {
+        guard let neutral = measured.neutral else { return nil }
+        guard let skin = measured.skin, let full = ColorMatch.neutralising(neutral),
+            case let share = trust(in: full, skin: skin), share < 1
+        else { return (SIMD3(1, 1, 1), false) }
+        let part = scaled(full, share)
+        return (
+            ColorMatch.apply(
+                temperature: part.temperature, tint: part.tint, exposure: 0, to: neutral), true)
+    }
+
+    /// How much of `full` the skin allows. Pink blossom or a wall of one colour looks
+    /// like coloured light, and balancing it turns the face green, or orange before a
+    /// blue wall. The skin may not leave the colours of skin, unless it was outside
+    /// already. In 23 balanced portraits red over green ends at 0.76 and red over blue
+    /// at 1.25, as logarithms.
+    static func share(of full: LightCorrection, skin: SIMD3<Double>) -> Double {
+        let asShot = warmth(of: skin, under: full, share: 0)
+        let green = min(asShot.green, 0.55)...max(asShot.green, 0.95)
+        let blue = max(asShot.blue, 1.3)
+        func isSkin(_ share: Double) -> Bool {
+            let now = warmth(of: skin, under: full, share: share)
+            return green.contains(now.green) && now.blue <= blue
         }
-        let asShot = redness(0)
-        let limits = min(asShot, 0.55)...max(asShot, 0.95)
         var share = 1.0
-        while share > 0, !limits.contains(redness(share)) { share -= 0.05 }
-        return scaled(full, max(0, share))
+        while share > 0, !isSkin(share) { share -= 0.05 }
+        return max(0, share) * trust(in: full, skin: skin)
+    }
+
+    /// 0...1. Skin sent far past the warm end means the estimate is a wall and not the
+    /// light, so then nothing of it is used, not just as much as fits.
+    private static func trust(in full: LightCorrection, skin: SIMD3<Double>) -> Double {
+        let asShot = warmth(of: skin, under: full, share: 0)
+        let all = warmth(of: skin, under: full, share: 1)
+        let excess = max(
+            0, all.green - max(asShot.green, 0.95), all.blue - max(asShot.blue, 1.3))
+        return max(0, 1 - excess / 0.3)
+    }
+
+    /// Red over green and red over blue, as logarithms.
+    private static func warmth(
+        of skin: SIMD3<Double>, under full: LightCorrection, share: Double
+    ) -> (green: Double, blue: Double) {
+        let c = ColorMatch.apply(
+            temperature: full.temperature * share, tint: full.tint * share, exposure: 0, to: skin)
+        return (log(c.x / max(c.y, 1e-6)), log(c.x / max(c.z, 1e-6)))
     }
 
     private static func scaled(_ c: LightCorrection, _ share: Double) -> LightCorrection {

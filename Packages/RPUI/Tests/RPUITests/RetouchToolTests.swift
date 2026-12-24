@@ -129,6 +129,7 @@ struct RetouchToolTests {
         chrome.presetLibrary = .templates
         chrome.macTool = .heal
         #expect(chrome.presetLibrary == nil)
+        #expect(!RailLayout.allItems.contains { chrome.isRailItemActive($0) })
         chrome.retouchMode = .clone
         chrome.retouchAnchor = CGPoint(x: 0.1, y: 0.1)
         chrome.pickedRetouch = 2
@@ -227,6 +228,27 @@ struct RetouchToolTests {
             try #require(picture.representation(using: .png, properties: [:])).write(to: url)
             try temp.store.addShot(copyingOriginalAt: url, into: &temp.project)
             return (temp, temp.store.bundleURL)
+        }
+
+        /// `deltaY` of a mouse event grows downwards, as the offset of the canvas does.
+        @Test("The photo goes the way the mouse does, with any button")
+        func pan() throws {
+            let view = CanvasEventCatcher.EventView()
+            var moved: [CGSize] = []
+            view.onPan = { moved.append($0) }
+            func event(_ type: CGEventType, _ button: CGMouseButton) throws -> NSEvent {
+                let event = try #require(
+                    CGEvent(
+                        mouseEventSource: nil, mouseType: type, mouseCursorPosition: .zero,
+                        mouseButton: button))
+                event.setIntegerValueField(.mouseEventDeltaX, value: -12)
+                event.setIntegerValueField(.mouseEventDeltaY, value: 7)
+                return try #require(NSEvent(cgEvent: event))
+            }
+            view.mouseDragged(with: try event(.leftMouseDragged, .left))
+            view.rightMouseDragged(with: try event(.rightMouseDragged, .right))
+            view.otherMouseDragged(with: try event(.otherMouseDragged, .center))
+            #expect(moved == Array(repeating: CGSize(width: -12, height: 7), count: 3))
         }
 
         @Test("Paint, pick, drag the source, ⌥-click, click a dot")

@@ -366,9 +366,11 @@ public final class EditorChrome {
     public func isRailItemActive(_ item: RailItemDescriptor) -> Bool {
         if case .manualMaskBrush = item.presentation { return isBrushing }
         if case .presetLibrary = item.presentation { return presetLibrary != nil }
-        // A slider group cannot be "the open panel" while the brush or the
-        // preset panel has taken the panel slot over — see ``selectRailItem``.
-        guard !isBrushing, presetLibrary == nil, macTool != .crop else { return false }
+        // A slider group cannot be "the open panel" while the brush, the preset
+        // panel or a tool has taken the panel slot over — see ``selectRailItem``.
+        guard !isBrushing, presetLibrary == nil, macTool != .crop, macTool != .heal else {
+            return false
+        }
         return item.opensPanel(activeGroupKey)
     }
 

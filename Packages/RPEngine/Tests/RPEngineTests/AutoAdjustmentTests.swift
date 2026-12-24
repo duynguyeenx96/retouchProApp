@@ -144,6 +144,31 @@ struct AutoAdjustmentTests {
         #expect(log(shown.x / shown.y) > 0.5, "\(answer)")
     }
 
+    /// Measured on a face before a light blue wall, taken in neutral light.
+    @Test("A blue wall does not turn the face orange")
+    func blueWall() throws {
+        let wall = SIMD3(0.475, 1.127, 1.288)
+        let measured = ColorMeasurement(neutral: wall, skin: SIMD3(0.796, 0.439, 0.295))
+        let full = try #require(ColorMatch.neutralising(wall))
+        #expect(full.temperature > 50 && full.tint == 100)
+        let answer = try #require(AutoAdjustment.whiteBalance(measured))
+        #expect(abs(answer.temperature) < 1 && abs(answer.tint) < 1, "\(answer)")
+        let goal = try #require(AutoAdjustment.balancedNeutral(measured))
+        #expect(goal.isHeldBack)
+        #expect(abs(goal.color.x / goal.color.z - wall.x / wall.z) < 0.01)
+    }
+
+    @Test("Bluish light on skin and grey alike is balanced in full")
+    func blueLight() throws {
+        let light = SIMD3(0.8, 1, 1.25)
+        let measured = ColorMeasurement(neutral: light * 0.4, skin: Self.skin * light)
+        let goal = try #require(AutoAdjustment.balancedNeutral(measured))
+        #expect(!goal.isHeldBack && goal.color == SIMD3(1, 1, 1))
+        // Pale skin does not hold the button back.
+        let pale = ColorMeasurement(neutral: SIMD3(0.42, 0.4, 0.39), skin: SIMD3(0.5, 0.31, 0.26))
+        #expect(try #require(AutoAdjustment.balancedNeutral(pale)).isHeldBack == false)
+    }
+
     @Test("Without skin to check against, balance stays small")
     func noSkin() throws {
         let answer = AutoAdjustment.light(ColorMeasurement(neutral: SIMD3(0.6, 0.35, 0.2)))
