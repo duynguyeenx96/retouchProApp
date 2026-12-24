@@ -1,0 +1,90 @@
+{
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.99,0.99,1.0,1.0",
+          "srgb:0.86,0.87,0.90,1.0"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.23,0.24,0.26,1.0",
+          "srgb:0.09,0.09,0.10,1.0"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Stars",
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "star-yellow.png",
+          "name": "star-yellow"
+        },
+        {
+          "glass": false,
+          "image-name": "star-blue.png",
+          "name": "star-blue"
+        },
+        {
+          "glass": false,
+          "image-name": "star-pink.png",
+          "name": "star-pink"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Wand",
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "wand.png",
+          "name": "wand"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    },
+    {
+      "name": "Glow",
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glow.png",
+          "name": "glow"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
