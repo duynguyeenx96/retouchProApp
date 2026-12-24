@@ -49,7 +49,7 @@ struct RAWCorrectionWiringTests {
             model.setSlider("contrast", in: color, to: 12)
             #expect(model.activeEditState.correctsInRAW)
             await model.undo()
-            model.resetAllSliders()
+            model.resetPhoto()
             #expect(model.activeEditState.isDefault)
 
             await model.select(shotID: ids[2])

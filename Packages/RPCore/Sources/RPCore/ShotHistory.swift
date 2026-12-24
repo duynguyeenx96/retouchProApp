@@ -31,6 +31,8 @@ public enum ShotHistoryStep: Sendable, Hashable {
     case appendStroke(ManualMaskStroke)
     /// Replace the stroke list wholesale (undo/redo of "Xoá mask").
     case replaceStrokes([ManualMaskStroke])
+    /// Replace both at once (undo/redo of "Đặt lại" on a photo with strokes).
+    case replaceAll(ShotSnapshot)
 
     /// Applies the step and returns the step that undoes it, or `nil` when the
     /// step does not apply to this snapshot (``removeLastStroke`` with no
@@ -52,6 +54,10 @@ public enum ShotHistoryStep: Sendable, Hashable {
             let inverse = ShotHistoryStep.replaceStrokes(snapshot.strokes)
             snapshot.strokes = strokes
             return inverse
+        case .replaceAll(let whole):
+            let inverse = ShotHistoryStep.replaceAll(snapshot)
+            snapshot = whole
+            return inverse
         }
     }
 }
@@ -59,7 +65,7 @@ public enum ShotHistoryStep: Sendable, Hashable {
 extension ShotHistoryStep: Codable {
     private enum CodingKeys: String, CodingKey { case kind, editState, stroke, strokes }
     private enum Kind: String, Codable {
-        case edit, removeLastStroke, appendStroke, replaceStrokes
+        case edit, removeLastStroke, appendStroke, replaceStrokes, replaceAll
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,6 +80,11 @@ extension ShotHistoryStep: Codable {
         case .replaceStrokes:
             self = .replaceStrokes(
                 try container.decode([ManualMaskStroke].self, forKey: .strokes))
+        case .replaceAll:
+            self = .replaceAll(
+                ShotSnapshot(
+                    editState: try container.decode(EditState.self, forKey: .editState),
+                    strokes: try container.decode([ManualMaskStroke].self, forKey: .strokes)))
         }
     }
 
@@ -91,6 +102,10 @@ extension ShotHistoryStep: Codable {
         case .replaceStrokes(let strokes):
             try container.encode(Kind.replaceStrokes, forKey: .kind)
             try container.encode(strokes, forKey: .strokes)
+        case .replaceAll(let whole):
+            try container.encode(Kind.replaceAll, forKey: .kind)
+            try container.encode(whole.editState, forKey: .editState)
+            try container.encode(whole.strokes, forKey: .strokes)
         }
     }
 }

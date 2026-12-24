@@ -430,14 +430,43 @@ public final class EditorModel {
         Task { await commitEditState() }
     }
 
-    /// Sets every slider of every group back to 0, keeping ``EditState/perImage``
-    /// (the face selection and, later, the crop) — resetting the look must not
-    /// silently retarget the sliders onto a different face.
-    public func resetAllSliders() {
-        activeEditState.sections = [:]
-        markRAWCorrection()
+    /// "Đặt lại" of the toolbar: the photo as it was imported, in one undo step.
+    /// Sliders, preset, crop, what "Tẩy vết" and "Mụn" put on it and every brush
+    /// stroke go. Which face the sliders act on is not an edit and stays.
+    public func resetPhoto() {
+        guard canResetPhoto else { return }
+        presetSession = nil
+        blemishMessage = nil
+        let strokes = activeStrokes
+        activeEditState = untouchedState
         live?.update(editState: activeEditState)
-        Task { await commitEditState() }
+        guard !strokes.isEmpty else {
+            Task { await commitEditState() }
+            return
+        }
+        let state = activeEditState
+        history.record(
+            .replaceAll(ShotSnapshot(editState: lastSavedEditState ?? EditState(), strokes: strokes)))
+        activeStrokes = []
+        lastSavedEditState = state
+        live?.setManualMaskStrokes([])
+        // History first: the undo step lands before the change it undoes.
+        persistHistory()
+        persistStrokes()
+        Task { await persistToDisk(state) }
+    }
+
+    /// Whether ``resetPhoto()`` has anything to take away.
+    public var canResetPhoto: Bool {
+        guard activeShot != nil else { return false }
+        return !activeStrokes.isEmpty || !activeEditState.sections.values.allSatisfy(\.isEmpty)
+            || activeEditState.perImage != untouchedState.perImage
+    }
+
+    private var untouchedState: EditState {
+        var state = EditState(additionalValues: activeEditState.additionalValues)
+        state.perImage[FaceSelection.key] = activeEditState.perImage[FaceSelection.key]
+        return state
     }
 
     /// Persists the active shot's `EditState` to `edits/<id>.json`.
@@ -460,7 +489,7 @@ public final class EditorModel {
         let state = activeEditState
         // Set *before* the write, not after (see `persistToDisk`'s own doc
         // comment) — several call sites fire this from an un-awaited `Task {
-        // }` (``resetAllSliders()``, ``setToggle(_:in:to:)``, …), so two
+        // }` (``resetPhoto()``, ``setToggle(_:in:to:)``, …), so two
         // commits can genuinely race. Marking the state "spoken for" here,
         // synchronously, is what stops the second one from reading a stale
         // `lastSavedEditState` and pushing the same undo point twice.

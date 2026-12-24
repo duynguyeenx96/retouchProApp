@@ -325,8 +325,7 @@ struct EditorToolbar: View {
     /// commit is an undo point (`EditorModel.commitEditState()`'s own doc
     /// comment says why), so this covers a slider release, a preset apply, a
     /// paste, not only a brush stroke. "Đặt lại" is
-    /// ``EditorModel/resetAllSliders()``, which already existed; it only had
-    /// no button anyone could reach it from.
+    /// ``EditorModel/resetPhoto()``.
     ///
     /// Text next to every icon, not just a tooltip — the same fix the far
     /// rail and the preset panel already got, for the same reason: *"sao tao
@@ -388,15 +387,18 @@ struct EditorToolbar: View {
             }
             historyButton(
                 title: "Đặt lại", isTight: isTight, systemImage: "arrow.counterclockwise",
-                isEnabled: model.activeShot != nil && !model.activeEditState.isDefault
+                help: "Đưa ảnh về như lúc mới nhập: màu, khung cắt, vết tẩy và nét cọ đều bỏ. ⌘Z để lấy lại",
+                isEnabled: model.canResetPhoto
             ) {
-                model.resetAllSliders()
+                chrome.pickedRetouch = nil
+                chrome.cropAspect = .original
+                model.resetPhoto()
             }
         }
     }
 
     private func historyButton(
-        title: String, isTight: Bool, systemImage: String, isEnabled: Bool,
+        title: String, isTight: Bool, systemImage: String, help: String? = nil, isEnabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -413,7 +415,7 @@ struct EditorToolbar: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
-        .help(title)
+        .help(help ?? title)
         .accessibilityLabel(title)
     }
 }

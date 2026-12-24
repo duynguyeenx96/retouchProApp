@@ -44,7 +44,8 @@ stack:
 | `edit(EditState)` | a commit (slider release, preset, paste, reset, face pick, toggle) | the replaced document (~0.3–2 KB) |
 | `removeLastStroke` | a finished stroke | nothing (the stroke is the last entry of the strokes file) |
 | `appendStroke(stroke)` | redo side of the above | the one stroke |
-| `replaceStrokes([…])` | "Xoá mask" (undo side) / its redo (`[]`) | the cleared list, the one step that has to |
+| `replaceStrokes([…])` | "Xoá mask" (undo side) / its redo (`[]`) | the cleared list, which exists nowhere else |
+| `replaceAll(EditState, […])` | "Đặt lại" on a photo with strokes (since 2026-12-24) | both, so one ⌘Z brings everything back |
 
 **One timeline, not a stack per tool.** Undo means "take back the last thing I did", and on a shot that may be a
 stroke or a slider. Two stacks would make ⌘Z skip whatever it doesn't own. So the toolbar's Hoàn tác / Làm lại, ⌘Z

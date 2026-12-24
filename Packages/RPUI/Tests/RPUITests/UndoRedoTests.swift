@@ -7,7 +7,7 @@ import RPEngine
 @testable import RPUI
 
 /// Undo / redo / "Đặt lại" (`EditorModel.swift`'s `commitEditState`, `undo`,
-/// `redo`, `resetAllSliders`) — user request 2026-09-22: *"tao cần nút reset
+/// `redo`, `resetPhoto`) — user request 2026-09-22: *"tao cần nút reset
 /// … tao cần 2 nút undo, redo … phải lưu nhiều thao tác đó vì có thể undo
 /// cho tới khi ảnh vừa được import vào"*.
 ///
@@ -323,7 +323,7 @@ struct UndoRedoTests {
     }
 
     @Test("\"Đặt lại\" clears every slider and is itself an undo point")
-    func resetAllSlidersIsUndoable() async throws {
+    func resetIsUndoable() async throws {
         let temp = try TempProject()
         defer { temp.cleanUp() }
         let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
@@ -331,7 +331,7 @@ struct UndoRedoTests {
         model.setSlider("smooth", in: EditState.SectionKey.skin, to: 40)
         await model.commitEditState()
 
-        // `resetAllSliders()` mutates `activeEditState` synchronously (safe
+        // `resetPhoto()` mutates `activeEditState` synchronously (safe
         // to read right away, the same as every other test in this file that
         // reads it straight after a slider call) and fires its own commit on
         // an un-awaited `Task`. Following it with an explicit, awaited
@@ -339,7 +339,7 @@ struct UndoRedoTests {
         // is what makes the undo point it pushes deterministically visible
         // before this test moves on to `undo()`; `commitEditState()`'s own
         // doc comment is why calling it twice for the same change is safe.
-        model.resetAllSliders()
+        model.resetPhoto()
         #expect(model.activeEditState.isDefault)
         await model.commitEditState()
 
@@ -347,5 +347,55 @@ struct UndoRedoTests {
 
         #expect(model.slider(ColorSliders.Key.exposure, in: EditState.SectionKey.color) == 20)
         #expect(model.slider("smooth", in: EditState.SectionKey.skin) == 40)
+    }
+
+    /// The user's photo of 2026-12-24: "Đặt lại" took the sliders, and the marks of
+    /// "Tẩy vết" and "Mụn" stayed on it.
+    @Test("\"Đặt lại\" takes everything off the photo and one undo brings it back", arguments: [true, false])
+    func resetTakesEverything(painted: Bool) async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let id = try #require(model.activeShot?.id)
+        #expect(!model.canResetPhoto)
+
+        var state = EditState()
+        state.setSlider("smooth", in: EditState.SectionKey.skin, to: 40)
+        state.perImage[FaceSelection.key] = .number(1)
+        BlemishSpots.write([BlemishSpot(x: 0.3, y: 0.3, radius: 0.01)], into: &state)
+        RetouchStrokes.write(
+            [
+                RetouchStroke(
+                    mode: .remove, points: [CGPoint(x: 0.2, y: 0.2)], radius: 0.01,
+                    offset: CGVector(dx: 0.05, dy: 0))
+            ],
+            into: &state)
+        state.crop = PhotoCrop().turned(clockwise: true)
+        model.replaceActiveEditState(state)
+        await model.commitEditState()
+        if painted {
+            model.recordBrushStroke(
+                BrushStroke(radius: 4, points: [BrushPoint(location: CGPoint(x: 10, y: 10))]),
+                maskSize: CGSize(width: 40, height: 40), target: .skin)
+        }
+        let before = model.activeEditState
+        let strokes = model.activeStrokes
+        #expect(model.canResetPhoto && strokes.count == (painted ? 1 : 0))
+
+        model.resetPhoto()
+        await model.commitEditState()
+        await model.flushPendingWrites()
+        #expect(!model.canResetPhoto && !model.hasRetouching && model.activeStrokes.isEmpty)
+        #expect(model.activeEditState.crop.isIdentity)
+        #expect(FaceSelection(model.activeEditState).selectedIndex == 1)
+        #expect(try temp.store.loadEditState(for: id) == model.activeEditState)
+        #expect(try temp.store.loadManualMaskStrokes(for: id).isEmpty)
+
+        let reopened = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        await reopened.undo()
+        await reopened.flushPendingWrites()
+        #expect(reopened.activeEditState == before && reopened.activeStrokes == strokes)
+        await reopened.redo()
+        #expect(!reopened.canResetPhoto)
     }
 }

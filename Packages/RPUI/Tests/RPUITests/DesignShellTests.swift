@@ -229,7 +229,7 @@ struct DesignShellTests {
         #expect(model.isEdited(temp.project.shots[0]))
         #expect(!model.isEdited(temp.project.shots[1]))
 
-        model.resetAllSliders()
+        model.resetPhoto()
         await model.commitEditState()
         #expect(!model.isEdited(temp.project.shots[0]))
     }

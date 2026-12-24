@@ -1501,6 +1501,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Đã click thử trên app thật (2026-12-24): chấm, tô, kéo mẫu, ⌥ chọn mẫu, đổi kiểu, "Tìm nguồn khác", bỏ vết, các thanh trượt, ⌫, [ ], hoàn tác; "Hiện vùng da" với Cọ mask, "Bỏ Cọ mask", "Tìm lại" mụn, "Vùng sáng", "Tự động" cho 3 ảnh và hoàn tác cả lượt.
 - Click thử lòi ra ba lỗi, đã sửa: kéo ảnh bằng chuột bị ngược chiều lên xuống (có từ đầu); mục "Màu" vẫn sáng khi mở "Tẩy vết"; "Tự động" làm da ngả cam khi nền là mảng màu xanh lớn (ADR-0051).
 - Sau khi user dùng thử: "Xoá" bỏ được cục lồi ở mép da; bấm thường luôn thêm vết, không còn xoá mất vết cũ (⌥ bấm để bỏ, ⌘ bấm để chọn); "Sao chép" giữ ⌥ lấy mẫu rồi tô, thấy kết quả ngay khi đang tô; đổi kiểu không còn đổi luôn vết vừa tô. Chưa click thử trong app.
+- "Đặt lại" trên thanh công cụ đưa ảnh về như lúc mới nhập (trước đây chỉ đưa thanh trượt về 0, nên vết tẩy, "Mụn", khung cắt và nét cọ ở lại); một lần ⌘Z lấy lại hết. Chưa click thử trong app.
 - Click thử nốt cùng ngày: "Tự động" trên ảnh nền xanh (da giữ màu), Dừng, ⌘U, ảnh không có mặt; "Sửa da" và "Bớt vùng da"; "Dán, giữ WB"; cọ "Lông tơ" và "Đều màu". Lòi thêm một lỗi, đã sửa: kéo ảnh đang vừa khung làm mất "Fit", nên lần sau mở dự án ảnh hiện nhỏ xíu.
 
 **Cập nhật (2026-12-24) — Vùng sáng theo Lightroom, mụn ở viền mặt (ADR-0052)**

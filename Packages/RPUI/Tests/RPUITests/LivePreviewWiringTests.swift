@@ -168,7 +168,7 @@ struct LivePreviewWiringTests {
         #expect(EyesTeethSliders(model.activeEditState).teethWhiten == 0)
         #expect(EyesTeethSliders(model.activeEditState).eyeBrighten == 35)
 
-        model.resetAllSliders()
+        model.resetPhoto()
         #expect(model.activeEditState.sections.isEmpty)
         // The face selection is per-image state, not a look: resetting the look
         // must not silently retarget the sliders onto a different person.

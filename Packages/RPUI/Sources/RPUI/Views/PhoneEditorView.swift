@@ -106,8 +106,8 @@ struct PhoneEditorView: View {
                     model.resetSection(chrome.activeSection)
                 }
                 .disabled(chrome.activeSection.isNeutral(in: model.activeEditState))
-                Button("Đặt lại tất cả", role: .destructive) { model.resetAllSliders() }
-                    .disabled(model.activeEditState.sections.isEmpty)
+                Button("Đặt lại tất cả", role: .destructive) { model.resetPhoto() }
+                    .disabled(!model.canResetPhoto)
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15))
