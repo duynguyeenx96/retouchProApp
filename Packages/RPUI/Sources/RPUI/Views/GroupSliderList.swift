@@ -203,6 +203,8 @@ struct GroupSliderList: View {
 /// Leading because colour is the user's first step.
 struct GroupTabRow: View {
     @Bindable var chrome: EditorChrome
+    /// Has the tools of the Mac's toolbar in front of the groups (docs/ADR-0054).
+    var model: EditorModel?
     /// How many sliders of the panel behind each item the active shot carries,
     /// for the small "this group is doing something" dot. Takes the **panel**
     /// rather than a namespace string so that two panels sharing one namespace
@@ -210,11 +212,6 @@ struct GroupTabRow: View {
     /// no panel behind it can carry nothing, so it never shows the dot; a parent
     /// adds its children's up.
     var activeCount: (SliderSectionDescriptor) -> Int = { _ in 0 }
-
-    /// Wide enough for "Trang điểm" (the longest surviving label) at 9.5 pt with
-    /// the row's own scaling, and narrow enough that the phone shows ~6 items —
-    /// the mockup's proportions.
-    private let itemWidth: CGFloat = 58
 
     var body: some View {
         HStack(spacing: 0) {
@@ -228,6 +225,7 @@ struct GroupTabRow: View {
                 .padding(.horizontal, 3)
             ScrollView(.horizontal) {
                 HStack(spacing: 2) {
+                    if let model { PhoneToolTabs(model: model, chrome: chrome) }
                     ForEach(RailLayout.items) { railItem in
                         item(railItem)
                     }
@@ -248,27 +246,10 @@ struct GroupTabRow: View {
         Button {
             chrome.selectRailItem(item)
         } label: {
-            VStack(spacing: 5) {
-                ZStack(alignment: .topTrailing) {
-                    Image(systemName: item.systemImage)
-                        .font(.system(size: 17, weight: .regular))
-                    if RailDot.count(for: item, activeCount: activeCount) > 0 {
-                        Circle()
-                            .fill(RPTheme.accent)
-                            .frame(width: 5, height: 5)
-                            .offset(x: 6, y: -2)
-                    }
-                }
-                .frame(height: 20)
-                Text(item.label)
-                    .font(RPTheme.text(9.5, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(isActive ? RPTheme.accent : RPTheme.textMuted)
-            .frame(width: itemWidth)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
+            PhoneTab(
+                systemImage: item.systemImage, label: item.label, isActive: isActive,
+                hasDot: RailDot.count(for: item, activeCount: activeCount) > 0
+            )
             .opacity(item.isLocked ? RPTheme.lockedOpacity : 1)
         }
         .buttonStyle(.plain)
@@ -276,6 +257,94 @@ struct GroupTabRow: View {
         .accessibilityLabel(item.label)
         .accessibilityHint(item.isLocked ? item.lockedHint : "")
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Icon over label, as every tab of the phone's bottom row looks.
+struct PhoneTab: View {
+    let systemImage: String
+    let label: String
+    var isActive = false
+    var hasDot = false
+    var isBusy = false
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ZStack(alignment: .topTrailing) {
+                if isBusy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 17, weight: .regular))
+                }
+                if hasDot {
+                    Circle()
+                        .fill(RPTheme.accent)
+                        .frame(width: 5, height: 5)
+                        .offset(x: 6, y: -2)
+                }
+            }
+            .frame(height: 20)
+            Text(label)
+                .font(RPTheme.text(9.5, weight: .medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(isActive ? RPTheme.accent : RPTheme.textMuted)
+        // Wide enough for the longest label, narrow enough for about six of them.
+        .frame(width: 58)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+    }
+}
+
+/// "Tự động", "Cắt & xoay" and "Tẩy vết" in the phone's bottom row.
+struct PhoneToolTabs: View {
+    let model: EditorModel
+    @Bindable var chrome: EditorChrome
+
+    var body: some View {
+        auto
+        tool(.crop, label: "Cắt & xoay", hasDot: !model.crop.isIdentity)
+        tool(.heal, label: "Tẩy vết", hasDot: model.hasRetouching)
+        Rectangle()
+            .fill(RPTheme.hairlineStrong)
+            .frame(width: 1, height: 34)
+            .padding(.horizontal, 3)
+    }
+
+    @ViewBuilder private var auto: some View {
+        if let progress = model.autoProgress {
+            let isBatch = progress.total > 1
+            Button { model.stopAuto() } label: {
+                PhoneTab(
+                    systemImage: "", label: isBatch ? "Dừng \(progress.done)/\(progress.total)" : "Đang chỉnh",
+                    isBusy: true)
+            }
+            .buttonStyle(.plain)
+            .disabled(!isBatch || progress.isStopping)
+        } else {
+            let count = model.autoTargetIDs.count
+            let isEnabled = count > 0 && !model.isPastingSettings
+            Button { Task { await model.autoAdjust() } } label: {
+                PhoneTab(
+                    systemImage: "wand.and.rays", label: count > 1 ? "Tự động · \(count)" : "Tự động")
+            }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .opacity(isEnabled ? 1 : RPTheme.lockedOpacity)
+            .accessibilityLabel(count > 1 ? "Tự động chỉnh \(count) ảnh" : "Tự động chỉnh ảnh")
+        }
+    }
+
+    private func tool(_ tool: EditorChrome.MacTool, label: String, hasDot: Bool) -> some View {
+        let isEnabled = model.activeShot != nil
+        return Button { chrome.macTool = tool } label: {
+            PhoneTab(systemImage: tool.systemImage, label: label, hasDot: hasDot)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : RPTheme.lockedOpacity)
     }
 }
 

@@ -19,17 +19,6 @@ extension RetouchMode {
         case .clone: "square.on.square"
         }
     }
-
-    var help: String {
-        switch self {
-        case .remove:
-            "Bấm hoặc tô trùm lên vết, máy tự tìm chỗ lành gần đó để che rồi hoà màu cho khớp. Cục lồi ở mép da cũng làm vậy."
-        case .heal:
-            "Giữ ⌥ và bấm vào chỗ da đẹp, rồi tô lên vết. Vân lấy từ mẫu, còn màu và sáng thì theo chỗ được vá."
-        case .clone:
-            "Giữ ⌥ và bấm vào chỗ muốn chép, rồi tô sang chỗ cần che. Chép y nguyên, không hoà màu, nên hợp với viền áo, sợi tóc và các đường thẳng."
-        }
-    }
 }
 
 /// The strokes of the "Tẩy vết" tool (docs/ADR-0053). Points are fractions of the

@@ -7,8 +7,8 @@ import SwiftUI
 ///
 /// Layout, top to bottom, exactly as `docs/design/RetouchPro.dc.html#1a`:
 ///
-/// 1. top bar — `‹` back · "Nhập" · spacer · hold-to-compare eye · "Fit" ·
-///    `···` overflow · mint "Xuất";
+/// 1. top bar — `‹` back · undo · redo · spacer · "Fit" · `···` overflow, with
+///    "Nhập" in it · mint "Xuất";
 /// 2. the photo, filling everything left over, with the face chips top-left and
 ///    the "Đồng bộ" / subject / compare controls bottom;
 /// 3. the tool sheet: a 16 pt-radius `#141518` panel that overlaps the canvas by
@@ -51,22 +51,11 @@ struct PhoneEditorView: View {
                 systemImage: "chevron.left", accessibilityTitle: "Quay lại thư viện",
                 fontSize: 17, action: back)
 
-            if model.canImport {
-                Menu {
-                    Button("Từ Files…", action: importFromFiles)
-                    Button("Từ Photos…", action: importFromPhotos)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "photo.badge.plus")
-                            .font(.system(size: 13))
-                        Text("Nhập").font(RPTheme.text(12.5))
-                    }
-                    .foregroundStyle(RPTheme.textSecondary)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(model.isImporting)
+            historyButton("Hoàn tác", "arrow.uturn.backward", isEnabled: model.canUndo) {
+                await model.undo()
+            }
+            historyButton("Làm lại", "arrow.uturn.forward", isEnabled: model.canRedo) {
+                await model.redo()
             }
 
             Spacer(minLength: 0)
@@ -106,8 +95,17 @@ struct PhoneEditorView: View {
                     model.resetSection(chrome.activeSection)
                 }
                 .disabled(chrome.activeSection.isNeutral(in: model.activeEditState))
-                Button("Đặt lại tất cả", role: .destructive) { model.resetPhoto() }
-                    .disabled(!model.canResetPhoto)
+                Button("Đặt lại tất cả", role: .destructive) {
+                    chrome.pickedRetouch = nil
+                    chrome.cropAspect = .original
+                    model.resetPhoto()
+                }
+                .disabled(!model.canResetPhoto)
+                if model.canImport {
+                    Divider()
+                    Button("Nhập từ Files…", action: importFromFiles).disabled(model.isImporting)
+                    Button("Nhập từ Photos…", action: importFromPhotos).disabled(model.isImporting)
+                }
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15))
@@ -135,16 +133,31 @@ struct PhoneEditorView: View {
         .background(RPTheme.canvas)
     }
 
+    private func historyButton(
+        _ title: String, _ systemImage: String, isEnabled: Bool,
+        _ action: @escaping @MainActor () async -> Void
+    ) -> some View {
+        RPIconButton(systemImage: systemImage, accessibilityTitle: title) {
+            // It may name another stroke afterwards.
+            chrome.pickedRetouch = nil
+            Task { await action() }
+        }
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+    }
+
     // MARK: - Canvas
+
+    /// A tool has the photo to itself: no pills under the finger.
+    private var hasTool: Bool { chrome.macTool.takesClicks }
 
     private var canvas: some View {
         CanvasView(model: model, cache: cache, chrome: chrome)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                FaceChipsView(model: model)
-                    .padding(12)
+                if !hasTool { FaceChipsView(model: model).padding(12) }
             }
-            .overlay(alignment: .bottom) { bottomOverlay }
+            .overlay(alignment: .bottom) { if !hasTool { bottomOverlay } }
             .clipped()
     }
 
@@ -222,7 +235,18 @@ struct PhoneEditorView: View {
             // one; since 2026-09-22 it takes over the sheet's slider slot
             // instead, the same "side panel, not a popup" move the Mac side
             // got (`PresetLibraryView`'s own doc comment says why).
-            if chrome.presetLibrary != nil {
+            if chrome.macTool == .crop || chrome.macTool == .heal {
+                // Instead of the sliders and the tabs under them; "Xong" brings
+                // both back.
+                Group {
+                    if chrome.macTool == .crop {
+                        CropPanel(model: model, chrome: chrome, isCompact: true)
+                    } else {
+                        RetouchPanel(model: model, chrome: chrome, isCompact: true)
+                    }
+                }
+                .frame(height: RPTheme.Metrics.phoneSheetSliderHeight + 40)
+            } else if chrome.presetLibrary != nil {
                 // Taller than a slider list's own 250 pt: this view is a
                 // header + the list + a footer, not one scroller, so the
                 // fixed slider height would crush it. A first pass, not a
@@ -293,10 +317,11 @@ struct PhoneEditorView: View {
                 .scrollIndicators(.hidden)
             }
 
-            Divider().overlay(RPTheme.hairlineStrong)
-
-            GroupTabRow(chrome: chrome) { section in
-                section.activeParameterCount(in: model.activeEditState)
+            if chrome.macTool != .crop, chrome.macTool != .heal {
+                Divider().overlay(RPTheme.hairlineStrong)
+                GroupTabRow(chrome: chrome, model: model) { section in
+                    section.activeParameterCount(in: model.activeEditState)
+                }
             }
         }
         .background(

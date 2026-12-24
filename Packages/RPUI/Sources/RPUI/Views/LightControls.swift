@@ -21,19 +21,17 @@ struct WhiteBalanceButtons: View {
                 await model.resetWhiteBalance()
             }
             .help("Trả nhiệt độ và sắc độ về màu máy ảnh đã ghi")
-            #if os(macOS)
-                if let chrome {
-                    RPIconButton(
-                        systemImage: "eyedropper", accessibilityTitle: "Chấm điểm trắng",
-                        size: 26, fontSize: 13, isActive: chrome.macTool == .whitePicker,
-                        tint: RPTheme.textMuted
-                    ) {
-                        chrome.macTool = chrome.macTool == .whitePicker ? .pan : .whitePicker
-                    }
-                    .help("Chấm điểm trắng: click vào chỗ đáng lẽ phải trắng hoặc xám trong ảnh")
-                    .disabled(!hasTargets)
+            if let chrome {
+                RPIconButton(
+                    systemImage: "eyedropper", accessibilityTitle: "Chấm điểm trắng",
+                    size: 26, fontSize: 13, isActive: chrome.macTool == .whitePicker,
+                    tint: RPTheme.textMuted
+                ) {
+                    chrome.macTool = chrome.macTool == .whitePicker ? .pan : .whitePicker
                 }
-            #endif
+                .help("Chấm điểm trắng: click vào chỗ đáng lẽ phải trắng hoặc xám trong ảnh")
+                .disabled(!hasTargets)
+            }
         }
     }
 

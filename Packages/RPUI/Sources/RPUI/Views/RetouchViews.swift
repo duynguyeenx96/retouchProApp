@@ -8,6 +8,9 @@ import SwiftUI
 struct RetouchPanel: View {
     @Bindable var model: EditorModel
     @Bindable var chrome: EditorChrome
+    /// In the phone's sheet: "Xong" goes into the header, there is no footer, and
+    /// buttons stand in for ⌥ and ⌘.
+    var isCompact = false
 
     private var picked: (index: Int, stroke: RetouchStroke)? {
         let strokes = model.retouchStrokes
@@ -47,10 +50,11 @@ struct RetouchPanel: View {
                     Task { await model.clearRetouching() }
                 }
                 .help("Bỏ hết các vết đã tẩy bằng tay. Các nốt do Mụn tìm ra vẫn còn")
+                if isCompact { ToolDoneButton(chrome: chrome) }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
+            .padding(.top, isCompact ? 6 : 14)
+            .padding(.bottom, isCompact ? 8 : 12)
             Divider().overlay(RPTheme.hairline)
 
             ScrollView {
@@ -58,40 +62,48 @@ struct RetouchPanel: View {
                     HStack(spacing: 6) {
                         ForEach(RetouchMode.allCases, id: \.self) { modeButton($0) }
                     }
-                    note(mode.help)
+                    if isCompact { taps } else { note(RetouchWords.help(mode)) }
                     RPSectionLabel(title: changed == nil ? "Cọ" : "Vết đang chọn")
                     sliders
                     if let picked { actions(picked.index) }
-                    if let message = chrome.retouchMessage {
+                    // The phone has it over the photo, and little room here.
+                    if !isCompact, let message = chrome.retouchMessage {
                         Text(message)
                             .font(RPTheme.text(11.5))
                             .foregroundStyle(RPTheme.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Divider().overlay(RPTheme.hairline)
-                    note(keys)
+                    if isCompact { note(RetouchWords.help(mode)) }
+                    note(RetouchWords.keys(mode))
                 }
                 .padding(16)
             }
-            Divider().overlay(RPTheme.hairline)
-            RPPrimaryButton(title: "Xong", fillsWidth: true) { chrome.macTool = .pan }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+            if !isCompact {
+                Divider().overlay(RPTheme.hairline)
+                RPPrimaryButton(title: "Xong", fillsWidth: true) { chrome.macTool = .pan }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+            }
         }
     }
 
-    private var keys: String {
-        var lines = [
-            "Phím [ và ] đổi cỡ cọ. Cuộn để di chuyển ảnh, giữ ⌥ và cuộn để phóng to.",
-            "Phím ⌫ bỏ vết vừa tô. Muốn sửa một vết cũ thì giữ ⌘ và bấm vào nó, rồi kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
-        ]
-        switch mode {
-        case .remove:
-            lines.append("Giữ ⌥ và bấm vào một vết đã xoá để bỏ nó. Bấm thường thì luôn thêm vết mới.")
-        case .heal: lines.append("Mỗi lần tô đều lấy từ đúng chỗ đã bấm ⌥.")
-        case .clone: lines.append("Tô nhiều lần thì mẫu chạy theo cọ, cho tới khi bấm ⌥ chỗ khác.")
+    private var taps: some View {
+        HStack(spacing: 8) {
+            tap(
+                .option, title: mode == .remove ? "Bỏ một vết" : "Chọn nguồn",
+                isEnabled: mode != .remove || model.hasRetouching || !model.blemishSpots.isEmpty)
+            tap(.command, title: "Chọn vết", isEnabled: !model.retouchStrokes.isEmpty)
         }
-        return lines.joined(separator: "\n")
+    }
+
+    private func tap(_ key: RetouchPress.Key, title: String, isEnabled: Bool) -> some View {
+        RPChoicePill(title: title, isSelected: chrome.retouchTap == key) {
+            chrome.retouchMessage = nil
+            chrome.retouchTap = chrome.retouchTap == key ? .none : key
+        }
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.4)
     }
 
     private func note(_ text: String) -> some View {
@@ -108,6 +120,10 @@ struct RetouchPanel: View {
             guard let changed else {
                 // What was just painted stays as it is.
                 chrome.pickedRetouch = nil
+                // Nothing can be copied before that.
+                if isCompact, mode == .clone, chrome.retouchAnchor == nil {
+                    chrome.retouchTap = .option
+                }
                 return
             }
             model.changeRetouchStroke(at: changed.index) { $0.mode = mode }
@@ -126,7 +142,7 @@ struct RetouchPanel: View {
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .help(mode.help)
+        .help(RetouchWords.help(mode))
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -199,6 +215,7 @@ extension EditorChrome {
         pickedRetouch = nil
         retouchAnchor = nil
         retouchMessage = nil
+        retouchTap = .none
     }
 }
 

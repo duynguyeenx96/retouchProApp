@@ -161,7 +161,10 @@ public final class EditorChrome {
     var retouchMode = RetouchMode.remove {
         didSet {
             if retouchMode == .remove { retouchAnchor = nil }
-            if retouchMode != oldValue { retouchMessage = nil }
+            if retouchMode != oldValue {
+                retouchMessage = nil
+                retouchTap = .none
+            }
         }
     }
     var retouchFeather = RetouchStroke.defaultFeather
@@ -189,6 +192,9 @@ public final class EditorChrome {
     /// ⌥-click: those that follow go on with the same picture.
     var retouchAnchorWay: CGVector?
     var retouchMessage: String?
+    /// What the next press is for, as if ⌥ or ⌘ were down: the phone's panel sets it
+    /// (docs/ADR-0054). Good for one press.
+    var retouchTap = RetouchPress.Key.none
     @ObservationIgnored var triedSources: [CGVector] = []
     public var subject: Subject = .female
     public var libraryFilter: LibraryFilter = .all

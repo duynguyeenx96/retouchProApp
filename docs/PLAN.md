@@ -1493,6 +1493,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — Công cụ của Mac lên iPhone (ADR-0054), icon app**
+
+- iPhone có thêm Tự động, Cắt & xoay, Tẩy vết, Chấm điểm trắng, Hoàn tác và Làm lại. Một ngón là của công cụ, hai ngón phóng và kéo ảnh; nút "Chọn nguồn", "Chọn vết" thay cho ⌥ và ⌘.
+- Cọ mask và cọ da trên iPhone cũng kéo được ảnh bằng hai ngón khi đang tô.
+- Icon: `App/AppIcon.icon` (Icon Composer), một file cho cả macOS và iOS.
+- Chưa có trên iPhone: histogram, hai khung. Tạo khối, Đầu, Sửa da và dựng ảnh từ dữ liệu RAW vẫn tắt ở đó vì chưa đo.
+- Đã cài và mở được trên iPhone thật, chưa thử cử chỉ bằng tay.
+
 **Cập nhật (2026-12-24) — "Tẩy vết" có ba kiểu như Lightroom (ADR-0053)**
 
 - Xoá (máy tự chọn chỗ lấy mẫu), Vá (tự chọn mẫu, hoà màu) và Sao chép (chép y nguyên); tô được thành vệt, kéo được vòng lấy mẫu, giữ ⌥ bấm để chọn mẫu trước.

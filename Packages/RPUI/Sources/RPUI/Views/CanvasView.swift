@@ -143,7 +143,7 @@ struct CanvasView: View {
             .overlay(alignment: .top) {
                 if isPickingWhite {
                     canvasHint(
-                        whiteRefusal ?? "Chấm điểm trắng · click vào chỗ đáng lẽ phải trắng hoặc xám"
+                        whiteRefusal ?? "Chấm điểm trắng · bấm vào chỗ đáng lẽ phải trắng hoặc xám"
                     )
                     .onDisappear { whiteRefusal = nil }
                 }
@@ -166,7 +166,7 @@ struct CanvasView: View {
             .onChange(of: layout, initial: true) { _, layout in mirror?.layout = layout }
             // The crop tool shows the whole photo, and what is left of it after.
             .onChange(of: isCropping) { _, _ in
-                if let layout { model.viewport.fit(imageSize: layout.size, in: content) }
+                if let layout { model.viewport.fit(imageSize: layout.size, in: fitArea(content)) }
             }
             // Opening a photo resets the viewport to "fit, 100 %". Shots from one
             // camera share a pixel size, so neither line above would fire then.
@@ -535,12 +535,21 @@ struct CanvasView: View {
             let paneX = at.x >= edited ? edited : 0
             chrome.retouchMessage = nil
             let strokes = model.retouchStrokes
+            // A button of the panel instead of a key.
+            let tap = key == .none ? chrome.retouchTap : .none
+            let key = tap == .none ? key : tap
+            chrome.retouchTap = .none
             switch key {
             case .option:
                 retouching.press = .done
                 if chrome.retouchMode == .remove {
                     chrome.pickedRetouch = nil
-                    Task { _ = await model.removeRetouching(at: point) }
+                    Task {
+                        if await !model.removeRetouching(at: point), tap != .none {
+                            chrome.retouchTap = tap
+                            chrome.retouchMessage = RetouchWords.nothingThere
+                        }
+                    }
                 } else {
                     chrome.pickedRetouch = nil
                     chrome.retouchAnchor = point
@@ -559,7 +568,12 @@ struct CanvasView: View {
                 if key == .command {
                     retouching.press = .done
                     chrome.pickRetouch(RetouchStrokes.index(at: point, in: strokes))
-                    if let index = chrome.pickedRetouch { chrome.retouchMode = strokes[index].mode }
+                    if let index = chrome.pickedRetouch {
+                        chrome.retouchMode = strokes[index].mode
+                    } else if tap != .none {
+                        chrome.retouchTap = tap
+                        chrome.retouchMessage = RetouchWords.nothingThere
+                    }
                     return
                 }
             }
@@ -626,7 +640,7 @@ struct CanvasView: View {
         guard let anchor = chrome.retouchAnchor, let shot = model.activeShot?.id else {
             if chrome.retouchMode == .clone {
                 retouching.press = .done
-                chrome.retouchMessage = "Giữ ⌥ và bấm vào chỗ muốn chép trước, rồi tô vào đây."
+                chrome.retouchMessage = RetouchWords.needsSource()
             } else {
                 retouching.press = .painting([point], paneX: paneX)
             }
@@ -749,15 +763,9 @@ struct CanvasView: View {
     }
 
     private var retouchHint: String {
-        guard let mode = chrome?.retouchMode, mode != .remove else {
-            return "Xoá · bấm hoặc tô trùm lên vết · giữ ⌥ và bấm để bỏ một vết · [ ] đổi cỡ"
-        }
-        if chrome?.retouchAnchor != nil {
-            return "\(mode.title) · tô lên vết, mẫu lấy từ chỗ có dấu cộng · giữ ⌥ và bấm để đổi mẫu"
-        }
-        return mode == .clone
-            ? "Sao chép · giữ ⌥ và bấm vào chỗ muốn chép, rồi tô"
-            : "Vá · giữ ⌥ và bấm vào chỗ lấy mẫu rồi tô, hoặc tô luôn để máy tự tìm mẫu"
+        RetouchWords.hint(
+            mode: chrome?.retouchMode ?? .remove, hasSource: chrome?.retouchAnchor != nil,
+            tap: chrome?.retouchTap ?? .none)
     }
 
     /// Where the brush would take its picture from: it goes along with the pointer
@@ -888,11 +896,14 @@ struct CanvasView: View {
         Text(text)
             .font(RPTheme.text(11))
             .foregroundStyle(RPTheme.textSecondary)
+            .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
-            // Below the "Trước" / "Sau" badges (10 pt inset, ~24 pt tall).
-            .padding(.top, 44)
+            // Below the "Trước" / "Sau" badges (10 pt inset, ~24 pt tall); the phone
+            // has none.
+            .padding(.top, showsPaneBadges ? 44 : 12)
+            .padding(.horizontal, 12)
             .allowsHitTesting(false)
     }
 
@@ -1109,8 +1120,19 @@ struct CanvasView: View {
     private func adopt(size: CGSize) {
         mirror?.paneSize = size
         guard let layout else { return }
-        model.viewport.refitIfFollowingWindow(imageSize: layout.size, in: size)
+        model.viewport.refitIfFollowingWindow(imageSize: layout.size, in: fitArea(size))
         model.viewport.clampOffset(imageSize: layout.size, viewSize: size)
+    }
+
+    /// What a fitted photo fills. The phone's crop handles need room round it: a
+    /// finger at the very edge of the screen would swipe back instead.
+    private func fitArea(_ size: CGSize) -> CGSize {
+        #if os(iOS)
+            guard isCropping else { return size }
+            return CGSize(width: max(1, size.width - 48), height: max(1, size.height - 48))
+        #else
+            return size
+        #endif
     }
 }
 
@@ -1237,10 +1259,10 @@ private struct CanvasInputModifier: ViewModifier {
     var isBrushing = false
     var brush: (CanvasBrushPhase, CGPoint) -> Void = { _, _ in }
     /// `true` while the white picker is selected: a click is the tool's, a drag
-    /// still pans (macOS only — the tool lives on the Mac toolbar).
+    /// still pans (on the phone two fingers do).
     var isHealing = false
     var heal: (CGPoint) -> Void = { _ in }
-    /// `true` while "Tẩy vết" is selected (macOS only).
+    /// `true` while "Tẩy vết" is selected.
     var isRetouching = false
     var retouch: (RetouchPress) -> Void = { _ in }
     var hover: (CGPoint?) -> Void = { _ in }
@@ -1283,42 +1305,7 @@ private struct CanvasInputModifier: ViewModifier {
                 )
             }
         #else
-            if isBrushing {
-                content
-                    .gesture(
-                        SimultaneousGesture(
-                            // Zero distance: a tap is a dot, exactly as
-                            // `beginStroke` documents.
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { value in
-                                    if isPainting {
-                                        brush(.moved, value.location)
-                                    } else {
-                                        isPainting = true
-                                        brush(.began, value.location)
-                                    }
-                                }
-                                .onEnded { _ in
-                                    isPainting = false
-                                    brush(.ended, .zero)
-                                },
-                            MagnifyGesture(minimumScaleDelta: 0.005)
-                                .onChanged { value in
-                                    let baseline = gestureZoomBaseline ?? viewport.zoom
-                                    if gestureZoomBaseline == nil {
-                                        gestureZoomBaseline = baseline
-                                    }
-                                    viewport.setZoom(
-                                        baseline * value.magnification,
-                                        anchor: value.startLocation, viewSize: viewSize)
-                                    viewport.clampOffset(
-                                        imageSize: imageSize, viewSize: viewSize)
-                                }
-                                .onEnded { _ in gestureZoomBaseline = nil }
-                        )
-                    )
-            } else {
-                content
+            content
                 // `simultaneousGesture`, not `gesture`: the pan below is
                 // attached further out and would otherwise win the arbitration
                 // and the hold would never fire. They do not fight — the hold
@@ -1367,16 +1354,58 @@ private struct CanvasInputModifier: ViewModifier {
                     }
                     viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
                 }
-            }
+                // A tool takes every finger: one is its own, two move the photo.
+                .allowsHitTesting(!takesTouches)
+                .overlay {
+                    if takesTouches { ToolTouchSurface(handle: handleTouch) }
+                }
         #endif
     }
 
     #if !os(macOS)
         @State private var lastPan: CGSize = .zero
-        /// `true` between the first movement of a painting drag and its end.
-        /// `DragGesture` has no "began" callback — the first `onChanged` is it —
-        /// and the stroke has to know which of the two it is looking at.
-        @State private var isPainting = false
+
+        private var takesTouches: Bool { isBrushing || isHealing || isRetouching }
+
+        private func handleTouch(_ event: ToolTouch.Event) {
+            switch event {
+            case .press(let point):
+                hover(point)
+                if isBrushing {
+                    brush(.began, point)
+                } else if isRetouching {
+                    retouch(.began(point, .none))
+                }
+            case .drag(let point):
+                hover(point)
+                if isBrushing {
+                    brush(.moved, point)
+                } else if isRetouching {
+                    retouch(.moved(point))
+                }
+            case .lift(let start, let moved):
+                hover(nil)
+                if isBrushing {
+                    brush(.ended, .zero)
+                } else if isRetouching {
+                    retouch(.ended(moved: moved))
+                } else if isHealing, !moved {
+                    heal(start)
+                }
+            case .cancel:
+                hover(nil)
+                if isBrushing {
+                    brush(.ended, .zero)
+                } else {
+                    retouch(.cancelled)
+                }
+            case .pan(let delta):
+                viewport.pan(by: delta, imageSize: imageSize, viewSize: viewSize)
+            case .zoom(let factor, let anchor):
+                viewport.zoom(by: factor, anchor: anchor, viewSize: viewSize)
+                viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
+            }
+        }
     #endif
 }
 

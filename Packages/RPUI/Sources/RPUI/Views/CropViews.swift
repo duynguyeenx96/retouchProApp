@@ -12,8 +12,14 @@ struct CropOverlay: View {
     let whole: CropFrame
     let frame: CGRect
 
-    /// Distance from a handle that still grabs it.
-    private static let reach: CGFloat = 16
+    /// Distance from a handle that still grabs it, and how big it is drawn.
+    #if os(iOS)
+        private static let reach: CGFloat = 30
+        private static let handleSize: CGFloat = 12
+    #else
+        private static let reach: CGFloat = 16
+        private static let handleSize: CGFloat = 8
+    #endif
 
     /// What a press took hold of, and the rectangle at that moment.
     private struct Grab {
@@ -71,7 +77,10 @@ struct CropOverlay: View {
             for handle in CropFrame.Handle.allCases {
                 let p = handle.point(on: rect)
                 context.fill(
-                    Path(CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8)), with: .color(.white))
+                    Path(
+                        CGRect(x: p.x, y: p.y, width: 0, height: 0)
+                            .insetBy(dx: -Self.handleSize / 2, dy: -Self.handleSize / 2)),
+                    with: .color(.white))
             }
         }
         .contentShape(Rectangle())
@@ -107,10 +116,23 @@ struct CropOverlay: View {
     }
 }
 
+/// "Xong" in the header of a tool in the phone's sheet.
+struct ToolDoneButton: View {
+    let chrome: EditorChrome
+
+    var body: some View {
+        RPPrimaryButton(title: "Xong", horizontalPadding: 16, verticalPadding: 6, cornerRadius: 999) {
+            chrome.macTool = .pan
+        }
+    }
+}
+
 /// "Cắt & xoay", in the panel slot on the right while the crop tool is on.
 struct CropPanel: View {
     @Bindable var model: EditorModel
     @Bindable var chrome: EditorChrome
+    /// In the phone's sheet: "Xong" goes into the header, there is no footer.
+    var isCompact = false
 
     private var crop: PhotoCrop { model.crop }
 
@@ -135,10 +157,11 @@ struct CropPanel: View {
                     chrome.cropAspect = .original
                     model.commitCrop(PhotoCrop())
                 }
+                if isCompact { ToolDoneButton(chrome: chrome) }
             }
             .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 12)
+            .padding(.top, isCompact ? 6 : 14)
+            .padding(.bottom, isCompact ? 8 : 12)
             Divider().overlay(RPTheme.hairline)
 
             ScrollView {
@@ -189,11 +212,13 @@ struct CropPanel: View {
                 .padding(16)
                 .disabled(model.cropImageSize == nil)
             }
-            Divider().overlay(RPTheme.hairline)
-            RPPrimaryButton(title: "Xong", fillsWidth: true) { chrome.macTool = .pan }
-                .keyboardShortcut(.defaultAction)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+            if !isCompact {
+                Divider().overlay(RPTheme.hairline)
+                RPPrimaryButton(title: "Xong", fillsWidth: true) { chrome.macTool = .pan }
+                    .keyboardShortcut(.defaultAction)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+            }
         }
         // Each photo opens on the shape it already has.
         .onChange(of: model.activeShot?.id, initial: true) { _, _ in matchAspect() }
