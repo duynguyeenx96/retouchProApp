@@ -41,6 +41,16 @@ its size as the file's. The canvas showed that JPEG, and a 24 MP photo was **exp
 * iOS fetches a profile for each camera model from Apple, on Wi-Fi only, and waits 5 s for it
   the first time that model is opened in a launch. Seen on mobile data, where it never
   arrives; the colours above were the same without it. Not yet seen with the profile there.
+* That wait holds up everything that touches the file, ImageIO's thumbnails too: 10.4 s for the
+  first photo of a launch, measured the same day. Three things make it bearable:
+  * library thumbnails and a stand-in for the photo being opened are the JPEG the camera put in
+    the file, read by our own code (`CameraJPEG`): 25 ms. Sony's place for it only; other files
+    still wait;
+  * the stand-in shows after 0.4 s, with a line saying what it is;
+  * opening a project opens one RAW file of each camera model (four at most) in the background.
+* An export frees the graph's textures before it crops and reads back, and lets the graph write
+  over the source. 33 MP with everything on: peak 2.67 GB instead of 2.94, and 0.7 GB left
+  instead of 0.44.
 * Files over 33 MP were not tried; memory grows with the size.
 * One portrait was looked at with everything at 60. How strong the sliders should be is still
   for a retoucher to say.

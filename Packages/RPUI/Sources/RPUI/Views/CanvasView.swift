@@ -52,6 +52,8 @@ struct CanvasView: View {
     @State private var loadFailure: String?
     /// Only the preview inside the file could be read (``UnreadableDNG``).
     @State private var isPreviewOnly = false
+    /// The canvas shows the camera's picture while the RAW file is still being opened.
+    @State private var showsCameraPreview = false
     /// Live pinch scale on iOS, applied on top of `viewport.zoom`.
     @State private var gestureZoomBaseline: CGFloat?
     /// The stroke the finger is drawing, kept here because ``ManualMaskSession``
@@ -1020,7 +1022,15 @@ struct CanvasView: View {
     /// bar, and a permanently-visible HUD would be chrome the design does not
     /// have — but silently showing the unedited file is worse (docs/ADR-0015).
     @ViewBuilder private var livePreviewWarning: some View {
-        if model.activeShot != nil, let live = model.live, !live.isReady, !live.isPreparing {
+        if model.activeShot != nil, showsCameraPreview {
+            Label("Đang mở ảnh… đang xem tạm ảnh của máy", systemImage: "hourglass")
+                .font(RPTheme.text(11))
+                .foregroundStyle(RPTheme.textSecondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(RPTheme.overlayPill, in: RoundedRectangle(cornerRadius: 8))
+                .padding(.bottom, 14)
+        } else if model.activeShot != nil, let live = model.live, !live.isReady, !live.isPreparing {
             Label(
                 live.failureMessage ?? "Không có preview GPU — đang hiện ảnh gốc",
                 systemImage: "exclamationmark.triangle"
@@ -1110,6 +1120,10 @@ struct CanvasView: View {
         loadFailure = nil
         model.live?.beginOpening()
         defer { model.live?.endOpening() }
+        #if os(iOS)
+            let stopgap = Task { await showCameraPreview(of: shot, at: request.originalURL) }
+            defer { stopgap.cancel() }
+        #endif
         #if os(macOS)
             // The previous shot's reading describes the previous shot. Dropped
             // before the new one is decoded, so the overlay disappears rather
@@ -1128,6 +1142,10 @@ struct CanvasView: View {
             let raw = await model.live?.rawDeveloper(
                 for: request.originalURL, image: decoded, editState: model.activeEditState)
             guard !Task.isCancelled else { return }
+            #if os(iOS)
+                stopgap.cancel()
+                showsCameraPreview = false
+            #endif
             original = decoded
             isPreviewOnly = UnreadableDNG.contains(request.originalURL)
             await model.live?.open(
@@ -1138,10 +1156,30 @@ struct CanvasView: View {
                 rawURL: request.originalURL, raw: raw)
         } catch {
             guard !Task.isCancelled else { return }
+            showsCameraPreview = false
             original = nil
             loadFailure = String(describing: error)
         }
     }
+
+    #if os(iOS)
+        /// Only for a photo that is slow to open: the camera's colours are not the
+        /// photo's, and a flash of them would be worse than a short wait.
+        private func showCameraPreview(of shot: Shot, at url: URL) async {
+            showsCameraPreview = false
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let longEdge = RenderQuality.preview.preferredLongEdge ?? 2048
+            let picture = await Task.detached(priority: .userInitiated) {
+                ImageDecoder.cameraPreview(contentsOf: url, longEdge: longEdge)
+            }.value
+            guard !Task.isCancelled, model.activeShot?.id == shot.id else { return }
+            // Or the photo before this one would stay on screen.
+            model.live?.close()
+            original = picture
+            showsCameraPreview = picture != nil
+        }
+    #endif
 
     private func adopt(size: CGSize) {
         mirror?.paneSize = size

@@ -116,6 +116,87 @@ struct LensRenderNodeTests {
         #expect(abs(spread(half(601, 400)) - 0.2) < 0.03)
     }
 
+    @Test("A fringe is what neither side has: brown hair keeps its brown, a red cord its red")
+    func fringeBesideColours() throws {
+        let hair = SIMD3(0.28, 0.23, 0.17)
+        let white = SIMD3(0.88, 0.9, 0.92)
+        let cord = SIMD3(0.8, 0.06, 0.1)
+        let petal = SIMD3(0.95, 0.6, 0.72)
+        let vein = SIMD3(0.85, 0.35, 0.55)
+        let leaf = SIMD3(0.3, 0.55, 0.2)
+        // Hair | 3 px between the two, too purple | white; a cord on white; a vein in
+        // a petal; a leaf before the dark.
+        let photo: (Double, Double) -> SIMD3<Double> = { x, _ in
+            switch x {
+            case ..<300: return hair
+            case ..<303: return (hair + white) / 2 + SIMD3(0.06, -0.02, 0.06)
+            case ..<700: return white
+            case ..<705: return cord
+            case ..<1000: return white
+            case ..<1100: return petal
+            case ..<1104: return vein
+            case ..<1200: return petal
+            case ..<1400: return SIMD3(repeating: 0.1)
+            case ..<1405: return leaf
+            default: return SIMD3(repeating: 0.1)
+            }
+        }
+        let out = try render(state(["defringePurple": 100, "defringeGreen": 100]), photo)
+        func cast(_ c: SIMD3<Double>) -> Double { (c.x + c.z) / 2 - c.y }
+        #expect(cast(photo(302, 0)) > 0.07)
+        for x in 300...302 {
+            #expect(abs(cast(out(x, 600))) < 0.02, "x \(x): \(out(x, 600))")
+        }
+        for x in [298, 702, 1102, 1402] {
+            let was = photo(Double(x) + 0.5, 0)
+            let now = out(x, 600)
+            #expect((now - was).max() < 0.01 && (was - now).max() < 0.01, "x \(x): \(now)")
+        }
+    }
+
+    @Test("Measures the fringes, and not what is coloured itself")
+    func measured() throws {
+        let context = try #require(SpikeS3Support.context)
+        func measure(_ colour: (Int, Int) -> SIMD3<Double>) throws -> LensFringes {
+            var bytes = [UInt8](repeating: 255, count: width * height * 4)
+            for y in 0..<height {
+                for x in 0..<width {
+                    let c = colour(x, y)
+                    for i in 0..<3 { bytes[(y * width + x) * 4 + i] = UInt8((c[i] * 255).rounded()) }
+                }
+            }
+            let provider = try #require(CGDataProvider(data: Data(bytes) as CFData))
+            let image = try #require(
+                CGImage(
+                    width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                    bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                    provider: provider, decode: nil,
+                    shouldInterpolate: false, intent: .defaultIntent))
+            return try LensFringes.measure(image, profile: nil, context: context)
+        }
+        let dark = SIMD3(repeating: 0.12)
+        let white = SIMD3(repeating: 0.92)
+        func edge(_ line: SIMD3<Double>) -> (Int, Int) -> SIMD3<Double> {
+            { x, _ in x < 600 ? dark : x < 602 ? line : white }
+        }
+        let clean = try measure(edge((dark + white) / 2))
+        #expect(clean == LensFringes(purple: 0, green: 0))
+        // 2 of 1800 columns are 11 ten-thousandths.
+        let purple = try measure(edge(SIMD3(0.6, 0.4, 0.65)))
+        #expect(purple.purple > 9 && purple.purple < 13 && purple.green == 0, "\(purple)")
+        let green = try measure(edge(SIMD3(0.4, 0.6, 0.45)))
+        #expect(green.green > 9 && green.green < 13 && green.purple == 0, "\(green)")
+        let cloth = try measure { x, _ in
+            x < 600 ? dark : x < 602 ? SIMD3(0.6, 0.4, 0.65) : x < 640 ? SIMD3(0.6, 0.4, 0.65) : white
+        }
+        #expect(cloth.purple < 1, "\(cloth)")
+
+        #expect(AutoAdjustment.defringe(clean) == clean)
+        #expect(AutoAdjustment.defringe(LensFringes(purple: 3.6, green: 9)).purple == 0)
+        #expect(AutoAdjustment.defringe(LensFringes(purple: 3.6, green: 9)).green == 80)
+    }
+
     @Test("Plus lifts the corners, minus darkens them, the middle stays")
     func vignette() throws {
         func grey(_ sliders: [String: Double]) throws -> (Int, Int) -> SIMD3<Double> {

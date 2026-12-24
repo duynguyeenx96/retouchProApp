@@ -418,8 +418,12 @@ public final class RenderGraph: @unchecked Sendable {
     /// picture in `destination` and an empty `EditState` still has to put it
     /// there. `RenderReport.isPassthrough` says which happened.
     @discardableResult
+    ///
+    /// - Parameter overwritesSource: `source` is not needed afterwards and may hold an
+    ///   intermediate, which saves an export one texture of the photo's size.
     public func render(
-        source: any MTLTexture, destination: any MTLTexture, request: RenderRequest
+        source: any MTLTexture, destination: any MTLTexture, request: RenderRequest,
+        overwritesSource: Bool = false
     ) throws -> RenderReport {
         guard source.width == destination.width, source.height == destination.height else {
             throw RenderGraphError.sizeMismatch
@@ -440,8 +444,14 @@ public final class RenderGraph: @unchecked Sendable {
             // odd node count costs no extra copy; an even one uses a single pool
             // texture. Two pool textures are only needed from three nodes up.
             let intermediates = max(0, min(2, active.count - 1))
-            let scratch = try scratchTextures(
-                count: intermediates, like: destination)
+            let reuses =
+                overwritesSource && intermediates == 2
+                && source.pixelFormat == destination.pixelFormat
+                && source.usage.isSuperset(of: Self.scratchUsage)
+            var scratch = try scratchTextures(
+                count: reuses ? 1 : intermediates, like: destination)
+            // The second node writes it, and by then the first has read it.
+            if reuses { scratch.append(source) }
             var input = source
             for (index, node) in active.enumerated() {
                 let output: any MTLTexture =
@@ -537,6 +547,8 @@ public final class RenderGraph: @unchecked Sendable {
 
     // MARK: - Intermediate pool
 
+    private static let scratchUsage: MTLTextureUsage = [.shaderRead, .shaderWrite, .renderTarget]
+
     private func scratchTextures(count: Int, like template: any MTLTexture) throws
         -> [any MTLTexture]
     {
@@ -555,8 +567,7 @@ public final class RenderGraph: @unchecked Sendable {
             pool.append(
                 try SpikeTextureIO.makeTexture(
                     width: poolWidth, height: poolHeight, device: context.device,
-                    pixelFormat: poolFormat,
-                    usage: [.shaderRead, .shaderWrite, .renderTarget]))
+                    pixelFormat: poolFormat, usage: Self.scratchUsage))
         }
         return Array(pool.prefix(count))
     }

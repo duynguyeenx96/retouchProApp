@@ -204,13 +204,16 @@ struct AutoAdjustmentTests {
         #expect(faceless.slider(ColorSliders.Key.exposure, in: color) == 6)
         #expect(faceless.slider(SkinSliders.Key.smooth, in: section) == 80)
         #expect(!LensSettings(faceless).usesProfile)
+        #expect(faceless[section: EditState.SectionKey.lens].isEmpty)
 
         let values = AutoAdjustment.Values(
-            light: light, skin: SkinSliders(smooth: 12, redness: 5), hasLensProfile: true)
+            light: light, skin: SkinSliders(smooth: 12, redness: 5), hasLensProfile: true,
+            defringe: LensFringes(purple: 40, green: 0))
         let full = values.applied(to: state)
         #expect(full.slider(SkinSliders.Key.smooth, in: section) == 12)
         #expect(full.slider(SkinSliders.Key.brighten, in: section) == 15)
         #expect(LensSettings(full).usesProfile)
+        #expect(LensSettings(full).defringePurple == 40 && LensSettings(full).defringeGreen == 0)
         #expect(values.applied(to: full) == full)
     }
 }

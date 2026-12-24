@@ -94,7 +94,8 @@ extension EditorModel {
         let url = originalURL(for: shot)
         let provider = live?.faceProvider ?? NoFaceInputProvider()
         let hash = shot.contentHash ?? shot.id.rawValue
-        let context = isRAWDeveloped(shot.id) ? MetalContext.shared : nil
+        let context = MetalContext.shared
+        let isRAW = isRAWDeveloped(shot.id)
         let values = await Task.detached(priority: .userInitiated) {
             () -> AutoAdjustment.Values? in
             let longEdge = RenderQuality.preview.preferredLongEdge ?? 2048
@@ -108,12 +109,12 @@ extension EditorModel {
                     for: image, contentHash: hash, kinds: AutoAdjustment.maskKinds)) ?? []
             return autoreleasepool {
                 var response: RAWColorResponse?
-                if let context, let size = ImageDecoder.pixelSize(ofImageAt: url) {
+                if isRAW, let context, let size = ImageDecoder.pixelSize(ofImageAt: url) {
                     response = try? RAWColorResponse(url: url, imageSize: size, context: context)
                 }
                 return AutoAdjustment.values(
                     for: image.cgImage, faces: faces.filter { !$0.isSkinOnly }, response: response,
-                    hasLensProfile: LensProfileReader.profile(of: url) != nil)
+                    lensProfile: LensProfileReader.profile(of: url), context: context)
             }
         }.value
         guard let values else { return nil }

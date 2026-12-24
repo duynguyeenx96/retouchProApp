@@ -92,6 +92,12 @@ public enum ImageDecoder {
             colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
     }
 
+    /// The camera's own picture inside a RAW file, enlarged to `longEdge`: something to
+    /// look at while the file is developed. `nil` when there is only a tiny one.
+    public static func cameraPreview(contentsOf url: URL, longEdge: Int) -> PreviewImage? {
+        CameraJPEG.image(in: url, longEdge: longEdge, least: 1000).map { PreviewImage(cgImage: $0) }
+    }
+
     /// Decodes a **grid-sized** image, taking a RAW file's embedded camera JPEG
     /// when it is big enough.
     ///
@@ -104,6 +110,12 @@ public enum ImageDecoder {
     public static func decodeThumbnail(contentsOf url: URL, maxPixelSize: Int) throws
         -> PreviewImage
     {
+        #if os(iOS)
+            // Or the library stays empty for 5 to 10 s after a launch.
+            if let image = CameraJPEG.image(in: url, longEdge: maxPixelSize, least: maxPixelSize) {
+                return PreviewImage(cgImage: image)
+            }
+        #endif
         if ExportRenderer.isRawExtension(url.pathExtension),
             let source = CGImageSourceCreateWithURL(url as CFURL, nil)
         {
@@ -121,6 +133,14 @@ public enum ImageDecoder {
             }
         }
         return try decode(contentsOf: url, maxPixelSize: maxPixelSize)
+    }
+
+    /// The pixels a RAW file holds, before the camera was turned upright. `nil` for
+    /// a file that cannot be developed.
+    public static func rawSize(of url: URL) -> CGSize? {
+        guard let size = CIRAWFilter(imageURL: url)?.nativeSize, size.width >= 1, size.height >= 1
+        else { return nil }
+        return size
     }
 
     /// Full-resolution pixel size read from the file header, orientation

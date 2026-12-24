@@ -170,6 +170,17 @@ public enum AutoAdjustment {
         )
     }
 
+    // MARK: - Fringes
+
+    /// "Viền tím" and "Viền xanh lá". Of 13 RAW photos the two with a fringe to be seen
+    /// measure 7 and 9, the others under 4.
+    public static func defringe(_ measured: LensFringes) -> LensFringes {
+        func amount(_ share: Double) -> Double {
+            (min(1, max(0, (share - 4) / 4)) * 80).rounded()
+        }
+        return LensFringes(purple: amount(measured.purple), green: amount(measured.green))
+    }
+
     // MARK: - All of it
 
     public struct Values: Sendable, Equatable {
@@ -180,16 +191,20 @@ public enum AutoAdjustment {
         public var skin: SkinSliders?
         /// The photo carries the profile of its lens.
         public var hasLensProfile: Bool
+        /// The two defringe sliders; `nil` leaves them alone.
+        public var defringe: LensFringes?
 
         public init(
             light: LightCorrection, highlights: Double = 0, shadows: Double = 0,
-            skin: SkinSliders? = nil, hasLensProfile: Bool = false
+            skin: SkinSliders? = nil, hasLensProfile: Bool = false,
+            defringe: LensFringes? = nil
         ) {
             self.light = light
             self.highlights = highlights
             self.shadows = shadows
             self.skin = skin
             self.hasLensProfile = hasLensProfile
+            self.defringe = defringe
         }
 
         /// Writes only the sliders that were worked out. The look, the shape of the
@@ -207,6 +222,11 @@ public enum AutoAdjustment {
                 state.setSlider(SkinSliders.Key.shine, in: section, to: skin.shine)
                 state.setSlider(SkinSliders.Key.darkCircle, in: section, to: skin.darkCircle)
             }
+            if let defringe {
+                let section = EditState.SectionKey.lens
+                state.setSlider(LensSettings.Key.defringePurple, in: section, to: defringe.purple)
+                state.setSlider(LensSettings.Key.defringeGreen, in: section, to: defringe.green)
+            }
             if hasLensProfile {
                 state[section: EditState.SectionKey.lens][LensSettings.Key.profile] = .bool(true)
             }
@@ -219,9 +239,11 @@ public enum AutoAdjustment {
     /// - Parameters:
     ///   - image: the untouched photo at canvas size, `faces` in its pixels.
     ///   - response: for a photo whose light is corrected in the RAW development.
+    ///   - lensProfile: the one the file carries.
+    ///   - context: without one the fringes are not measured.
     public static func values(
         for image: CGImage, faces: [FaceRenderInput], response: RAWColorResponse? = nil,
-        hasLensProfile: Bool = false
+        lensProfile: LensProfile? = nil, context: MetalContext? = nil
     ) -> Values {
         let light = light(ColorMeasurement.measure(image, faces: faces), response: response)
         let stops = (light.exposure ?? 0) / 100 * ColorMatch.exposureStops
@@ -229,6 +251,9 @@ public enum AutoAdjustment {
         return Values(
             light: light, highlights: tones.highlights, shadows: tones.shadows,
             skin: SkinMeasurement.measure(image, faces: faces).map(skin),
-            hasLensProfile: hasLensProfile)
+            hasLensProfile: lensProfile != nil,
+            defringe: context.flatMap {
+                try? LensFringes.measure(image, profile: lensProfile, context: $0)
+            }.map(defringe))
     }
 }

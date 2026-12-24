@@ -1499,10 +1499,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - iPhone có lại nhóm "Ống kính".
 - Bảng cọ mask luôn chỉ có "Mịn da" và "Kiềm dầu", không còn các thanh của panel mở trước (ADR-0019).
 - Đã so file xuất 24 MP từ iPhone và Mac của cùng một ảnh RAW, đều bấm "Tự động": lệch trung bình 0,5 trên 255.
-- Việc tiếp theo:
-  - "Tự động" khử viền tím và viền xanh khi ảnh có viền.
-  - Dự án trên iPhone ghi kích thước ảnh RAW là 1616×1080 (ảnh xem trước trong file), phải là kích thước thật.
-- Chưa làm: bấm thử các phần trên trực tiếp trên iPhone; cài bản này lên Mac.
+- Mở ảnh RAW không còn báo nhầm "Không có preview GPU".
+- "Viền tím" và "Viền xanh lá" viết lại: chỉ bớt phần màu dư so với hai bên mép, không còn làm loang tua rua đỏ, hoa, lá (ADR-0057).
+- "Tự động" khử viền khi ảnh có viền: 2 trong 13 ảnh thử có viền thấy rõ, đúng 2 ảnh đó được khử. Chưa có ảnh nào có viền xanh rõ để thử.
+- iPhone ghi đúng kích thước ảnh RAW. Ảnh đã nhập được sửa khi mở dự án.
+- iPhone: ảnh RAW đầu tiên sau khi mở app phải chờ iOS 5 tới 10 giây. Trong lúc chờ, thư viện và màn hình chỉnh hiện ảnh nhỏ của máy ảnh (file Sony), app mở sẵn RAW ở nền (ADR-0055).
+- iPhone: xuất 33 MP tốn ít hơn khoảng 270 MB bộ nhớ.
+- Chưa làm: bấm thử các phần trên trực tiếp trên iPhone.
 
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
 

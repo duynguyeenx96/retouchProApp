@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import ImageIO
 import RPCore
@@ -44,8 +45,24 @@ public struct ImageIOMetadataExtractor: CaptureMetadataExtracting {
         else {
             return CaptureMetadata()
         }
-        return Self.metadata(fromImageProperties: properties)
+        var metadata = Self.metadata(fromImageProperties: properties)
+        #if !os(macOS)
+            // Here ImageIO describes the camera's small JPEG inside a RAW file:
+            // 1616×1080 for a 24 MP one.
+            if Self.rawExtensions.contains(url.pathExtension.lowercased()),
+                let size = CIRAWFilter(imageURL: url)?.nativeSize, size.width >= 1, size.height >= 1
+            {
+                metadata.pixelWidth = Int(size.width.rounded())
+                metadata.pixelHeight = Int(size.height.rounded())
+            }
+        #endif
+        return metadata
     }
+
+    /// The RAW files among `ProjectBundle.importableExtensions`.
+    private static let rawExtensions: Set<String> = [
+        "arw", "dng", "cr2", "cr3", "nef", "raf", "orf", "rw2", "srw", "pef",
+    ]
 
     /// Split out from the file read so it can be unit-tested with a literal
     /// dictionary, with no image file involved.

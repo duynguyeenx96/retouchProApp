@@ -53,7 +53,7 @@ panel says so.
   the camera's tone curve the same gain would raise the contrast.
 * **`LensRenderNode`**, after noise reduction and before colour: red and blue laid
   back over green, defringe, manual vignette.
-* **Defringe** takes the colour out of a thin purple (green) line where light meets
+* **Defringe** (replaced by ADR-0057) takes the colour out of a thin purple (green) line where light meets
   dark. "Thin" means that both sides across it are free of the colour, so a purple
   dress keeps its edge.
 

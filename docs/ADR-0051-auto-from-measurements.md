@@ -14,7 +14,7 @@ to them; and asked whether the unevenness seen in frequency separation can set t
 
 * **Every value is measured on the untouched photo and written to the ordinary
   sliders**: white balance, exposure, highlights, shadows, the lens profile when the file
-  carries one, marks ("Mụn"), and smooth, even tone, redness, shine and dark circles.
+  carries one, colour fringes (ADR-0057), marks ("Mụn"), and smooth, even tone, redness, shine and dark circles.
   Nothing is baked, so the user goes on from there. Pressing it twice gives the same.
 * **Untouched:** face shape, presets, colour look, every other slider, and
   `autoDodgeBurn`, which works on the whole frame.

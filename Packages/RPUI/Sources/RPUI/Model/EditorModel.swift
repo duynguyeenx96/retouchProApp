@@ -227,7 +227,53 @@ public final class EditorModel {
         // Before anything is drawn: the session may reopen on the editor, whose
         // filmstrip shows the edited pictures too.
         await model.refreshEditedIndex()
+        #if os(iOS)
+            model.openRAWsAhead()
+        #endif
+        Task { await model.repairRAWSizes() }
         return model
+    }
+
+    /// The first RAW file of a camera after a launch takes iOS 5 to 10 s to open: it waits for a
+    /// profile from Apple (docs/ADR-0055). Better while the library is looked at than when a
+    /// photo is tapped.
+    private func openRAWsAhead() {
+        guard RPEngineFeatureFlags.rawDevelopment else { return }
+        var seen: Set<String> = []
+        let urls = project.shots.filter {
+            ShotDisplay.isRaw($0) && seen.insert($0.capture.cameraModel ?? "").inserted
+        }.map { store.originalURL(for: $0) }
+        for url in urls.prefix(4) {
+            Task.detached(priority: .utility) { _ = ImageDecoder.rawSize(of: url) }
+        }
+    }
+
+    /// Photos imported on an iPhone before 2026-12-24 carry the size of the camera's
+    /// small JPEG inside the RAW file. No camera makes RAW files that small.
+    func repairRAWSizes() async {
+        let suspects = project.shots.filter {
+            ShotDisplay.isRaw($0)
+                && (1..<2600).contains(max($0.capture.pixelWidth ?? 0, $0.capture.pixelHeight ?? 0))
+        }.map { ($0.id, store.originalURL(for: $0), $0.capture.pixelWidth ?? 0) }
+        guard !suspects.isEmpty else { return }
+        let sizes = await Task.detached(priority: .utility) {
+            suspects.compactMap { id, url, width -> (ShotID, CGSize)? in
+                guard let size = autoreleasepool(invoking: { ImageDecoder.rawSize(of: url) }),
+                    Int(size.width) > width
+                else { return nil }
+                return (id, size)
+            }
+        }.value
+        guard !sizes.isEmpty else { return }
+        await mutate { project, store in
+            for (id, size) in sizes {
+                project.updateShot(id: id) {
+                    $0.capture.pixelWidth = Int(size.width.rounded())
+                    $0.capture.pixelHeight = Int(size.height.rounded())
+                }
+            }
+            try store.save(project)
+        }
     }
 
     // MARK: - Derived state

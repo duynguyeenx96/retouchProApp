@@ -13,7 +13,7 @@ public final class LensRenderNode: RenderNode, @unchecked Sendable {
     public let stage = RenderStage.lens
 
     /// How far from a fringe its surroundings are read, as a fraction of the
-    /// long side: 7 pixels of a 24 MP photo.
+    /// long side: 7 pixels of a 24 MP photo. Read at twice that too.
     static let reach = 0.0012
     /// Stops at the corner at ±100.
     static let vignetteStops = 2.0
@@ -48,6 +48,23 @@ public final class LensRenderNode: RenderNode, @unchecked Sendable {
         return profile
     }
 
+    /// Red then blue, how far out relative to green.
+    static func shifts(of profile: LensProfile?, context: MetalContext) throws -> any MTLBuffer {
+        let steps = LensWarp.steps
+        let shifts = [profile?.red ?? [], profile?.blue ?? []].flatMap { table in
+            (0..<steps).map { Float(LensProfile.value(table, at: Double($0) / Double(steps - 1)) - 1) }
+        }
+        guard
+            let buffer = context.device.makeBuffer(
+                bytes: shifts, length: shifts.count * MemoryLayout<Float>.stride)
+        else { throw MetalContext.Failure.cannotMakeBuffer(bytes: shifts.count * 4) }
+        return buffer
+    }
+
+    static func reach(in source: any MTLTexture) -> Float {
+        Float(max(1.5, Double(max(source.width, source.height)) * reach))
+    }
+
     public func isActive(for request: RenderRequest) -> Bool {
         let settings = LensSettings(request.editState)
         return settings.vignette != 0 || settings.defringePurple != 0
@@ -60,22 +77,14 @@ public final class LensRenderNode: RenderNode, @unchecked Sendable {
     ) throws {
         let settings = LensSettings(request.editState)
         let profile = Self.profile(for: request)
-        let steps = LensWarp.steps
-        // Red then blue, how far out relative to green.
-        let shifts = [profile?.red ?? [], profile?.blue ?? []].flatMap { table in
-            (0..<steps).map { Float(LensProfile.value(table, at: Double($0) / Double(steps - 1)) - 1) }
-        }
-        guard
-            let buffer = context.device.makeBuffer(
-                bytes: shifts, length: shifts.count * MemoryLayout<Float>.stride)
-        else { throw MetalContext.Failure.cannotMakeBuffer(bytes: shifts.count * 4) }
+        let buffer = try Self.shifts(of: profile, context: context)
         var params = Params(
             size: SIMD2(UInt32(source.width), UInt32(source.height)),
             purple: Float(settings.defringePurple / 100),
             green: Float(settings.defringeGreen / 100),
             vignette: Float(settings.vignette / 100 * Self.vignetteStops),
             falloffPower: Float(2.5 * pow(2, settings.midpoint / 80)),
-            reach: Float(max(1.5, Double(max(source.width, source.height)) * Self.reach)),
+            reach: Self.reach(in: source),
             shiftsColours: profile == nil ? 0 : 1)
         try context.encodeEffect(
             "rp_lens", [source, destination], &params, buffers: [buffer], width: source.width,

@@ -289,7 +289,9 @@ public final class ExportRenderer: @unchecked Sendable {
         } else {
             source = try ExportImageBuilder.makeTexture(
                 from: decoded!, space: RenderQuality.export.pixelSpace,
-                device: context.device, queue: context.commandQueue)
+                device: context.device, queue: context.commandQueue,
+                usage: [.shaderRead, .shaderWrite, .renderTarget])
+            decoded = nil
         }
         timings.upload = Self.milliseconds(since: uploadStart)
         stages.append(.upload)
@@ -324,9 +326,12 @@ public final class ExportRenderer: @unchecked Sendable {
             pixelFormat: .rgba16Float, usage: [.shaderRead, .shaderWrite, .renderTarget])
         let graphStart = DispatchTime.now().uptimeNanoseconds
         let report = try graph.render(
-            source: source, destination: destination, request: request)
+            source: source, destination: destination, request: request, overwritesSource: true)
         timings.graph = Self.milliseconds(since: graphStart)
         stages.append(.graph)
+        // The picture is in `destination`. What follows needs memory of its own, and an
+        // iPhone has little left at 33 MP (docs/ADR-0055).
+        releaseIntermediates()
 
         // ---- crop, straighten, lens distortion: after the graph, so faces, masks and spots
         // all worked on the whole photo ----
@@ -350,9 +355,6 @@ public final class ExportRenderer: @unchecked Sendable {
             from: picture, queue: context.commandQueue, bitsPerComponent: bits,
             colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
         timings.readback = Self.milliseconds(since: readbackStart)
-        // The picture is in `rendered` now, so nothing needs the graph's
-        // textures; let go of them before the encode asks for its own memory.
-        releaseIntermediates()
 
         // ---- resize, then sharpen (never the other way round) ----
         let outputSize = job.settings.resize.outputSize(for: croppedSize)

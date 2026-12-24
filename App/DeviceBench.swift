@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import RPCore
 import RPEngine
+import RPImport
 import RPUI
 import os
 
@@ -15,6 +16,8 @@ import os
 ///   --environment-variables '{"RP_DEVICE_BENCH":"bench","RP_DISABLE_GROUPS":"raw,contour"}' \
 ///   com.duynguyen.RetouchPro
 /// ```
+///
+/// `RP_DEVICE_BENCH_CLEAN` removes the photos and exports afterwards.
 ///
 /// The answer is `<RP_DEVICE_BENCH_OUT or bench.json>` in that folder, written
 /// again after every photo so a run that is killed still says how far it came.
@@ -43,6 +46,11 @@ enum DeviceBench {
         var faces = 0
         var bodySkinCoverage: Double?
         var rawReadMs: Double?
+        /// What "Tự động" finds of purple and green fringes, and how long it looks.
+        var fringes: [Double] = []
+        var fringeMs = 0.0
+        /// As the project records it at import.
+        var recordedSize: [Int] = []
         /// Whole redraw at preview size while one thing is dragged.
         var drag: [String: Timing] = [:]
         var openMB = 0
@@ -116,6 +124,11 @@ enum DeviceBench {
         }
         answer.finished = true
         save()
+        // Files in an app's folder can be put there from the Mac, but not taken away.
+        if environment["RP_DEVICE_BENCH_CLEAN"] != nil {
+            for url in files { try? FileManager.default.removeItem(at: url) }
+            try? FileManager.default.removeItem(at: exportFolder)
+        }
         AppLog.write("device bench: done")
     }
 
@@ -135,6 +148,16 @@ enum DeviceBench {
         if let size = ImageDecoder.pixelSize(ofImageAt: url) {
             photo.fileSize = [Int(size.width), Int(size.height)]
         }
+
+        start = .now
+        if let found = try? LensFringes.measure(
+            image.cgImage, profile: LensProfileReader.profile(of: url), context: metal)
+        {
+            photo.fringes = [found.purple, found.green]
+        }
+        photo.fringeMs = ms(since: start)
+        let capture = ImageIOMetadataExtractor().metadata(forFileAt: url)
+        photo.recordedSize = [capture.pixelWidth ?? 0, capture.pixelHeight ?? 0]
 
         // Twice: the first photo of a launch also pays for loading the models.
         for pass in 0..<2 {
@@ -200,7 +223,7 @@ enum DeviceBench {
     }
 
     enum Edits: String, CaseIterable, Sendable {
-        case nothing, exposure, skin, bodySkin, face, head, contour, everything
+        case nothing, exposure, lens, skin, bodySkin, face, head, contour, everything
 
         func state(amount: Double) -> EditState {
             var state = EditState()
@@ -211,6 +234,11 @@ enum DeviceBench {
                     ColorSliders.Key.exposure, in: EditState.SectionKey.color, to: value / 3)
                 state.setSlider(
                     ColorSliders.Key.wbTemperature, in: EditState.SectionKey.color, to: -value / 3)
+            }
+            if self == .lens || isAll {
+                let section = EditState.SectionKey.lens
+                state[section: section][LensSettings.Key.profile] = .bool(true)
+                state.setSlider(LensSettings.Key.defringePurple, in: section, to: value)
             }
             if self == .skin || self == .bodySkin || isAll {
                 SkinSliders(smooth: value, evenTone: 40, redness: 40).write(into: &state)
