@@ -202,7 +202,11 @@
                     let at = location(of: event)
                     retouchStart = at
                     retouchMoved = false
-                    onRetouch?(.began(at, picksSource: event.modifierFlags.contains(.option)))
+                    let flags = event.modifierFlags
+                    onRetouch?(
+                        .began(
+                            at,
+                            flags.contains(.option) ? .option : flags.contains(.command) ? .command : .none))
                     return
                 }
                 if isHealing && !isBrushing {

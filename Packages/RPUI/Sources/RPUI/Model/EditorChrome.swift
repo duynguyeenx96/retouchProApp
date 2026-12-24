@@ -159,17 +159,35 @@ public final class EditorChrome {
     /// What the next stroke of "Tẩy vết" does, and its edge and strength, 0...1
     /// (docs/ADR-0053).
     var retouchMode = RetouchMode.remove {
-        didSet { if retouchMode == .remove { retouchAnchor = nil } }
+        didSet {
+            if retouchMode == .remove { retouchAnchor = nil }
+            if retouchMode != oldValue { retouchMessage = nil }
+        }
     }
     var retouchFeather = RetouchStroke.defaultFeather
     var retouchOpacity = 1.0
-    /// The stroke whose source shows and that the panel's sliders change.
+    /// The stroke whose source shows: the last one painted, or one picked with ⌘.
     var pickedRetouch: Int? {
-        didSet { if pickedRetouch != oldValue { triedSources = [] } }
+        didSet {
+            if pickedRetouch != oldValue { triedSources = [] }
+            changesPickedRetouch = false
+        }
     }
-    /// Where ⌥-click said to take the picture from: every stroke starts there
-    /// until another place is picked. A long-side fraction.
-    var retouchAnchor: CGPoint?
+    /// Whether kind, size, edge and strength belong to ``pickedRetouch``. Only when it
+    /// was picked with ⌘; right after painting they are the next stroke's.
+    private(set) var changesPickedRetouch = false
+    func pickRetouch(_ index: Int?) {
+        pickedRetouch = index
+        changesPickedRetouch = index != nil
+    }
+    /// Where ⌥-click said to take the picture from, a long-side fraction. Every
+    /// stroke of Vá starts there.
+    var retouchAnchor: CGPoint? {
+        didSet { retouchAnchorWay = nil }
+    }
+    /// From the painted place to its source, set by the first stroke of Sao chép after
+    /// ⌥-click: those that follow go on with the same picture.
+    var retouchAnchorWay: CGVector?
     var retouchMessage: String?
     @ObservationIgnored var triedSources: [CGVector] = []
     public var subject: Subject = .female

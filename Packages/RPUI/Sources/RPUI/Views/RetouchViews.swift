@@ -3,8 +3,8 @@ import RPEngine
 import SwiftUI
 
 /// "Tẩy vết" in the panel slot while the tool is on, laid out like Lightroom's
-/// (docs/ADR-0053). The sliders belong to the stroke that is picked, and to the
-/// next one when none is.
+/// (docs/ADR-0053). The sliders belong to the stroke picked with ⌘, and to the next
+/// one when none is.
 struct RetouchPanel: View {
     @Bindable var model: EditorModel
     @Bindable var chrome: EditorChrome
@@ -15,9 +15,14 @@ struct RetouchPanel: View {
         return (index, strokes[index])
     }
 
-    private var mode: RetouchMode { picked?.stroke.mode ?? chrome.retouchMode }
+    /// The stroke the kind and the sliders belong to.
+    private var changed: (index: Int, stroke: RetouchStroke)? {
+        chrome.changesPickedRetouch ? picked : nil
+    }
+
+    private var mode: RetouchMode { changed?.stroke.mode ?? chrome.retouchMode }
     private var radius: Double {
-        picked?.stroke.radius ?? chrome.healRadius ?? model.defaultBlemishRadius
+        changed?.stroke.radius ?? chrome.healRadius ?? model.defaultBlemishRadius
     }
     private var longSide: Double {
         let size = model.live?.sourceSize ?? .zero
@@ -54,7 +59,7 @@ struct RetouchPanel: View {
                         ForEach(RetouchMode.allCases, id: \.self) { modeButton($0) }
                     }
                     note(mode.help)
-                    RPSectionLabel(title: picked == nil ? "Cọ" : "Vết đang chọn")
+                    RPSectionLabel(title: changed == nil ? "Cọ" : "Vết đang chọn")
                     sliders
                     if let picked { actions(picked.index) }
                     if let message = chrome.retouchMessage {
@@ -78,12 +83,13 @@ struct RetouchPanel: View {
     private var keys: String {
         var lines = [
             "Phím [ và ] đổi cỡ cọ. Cuộn để di chuyển ảnh, giữ ⌥ và cuộn để phóng to.",
-            "Bấm vào vết đã tô để chọn lại, rồi kéo vòng lấy mẫu, đổi kiểu hoặc nhấn phím ⌫ để bỏ.",
+            "Phím ⌫ bỏ vết vừa tô. Muốn sửa một vết cũ thì giữ ⌘ và bấm vào nó, rồi kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
         ]
-        switch chrome.retouchMode {
-        case .remove: lines.append("Chấm tròn thì bấm thêm lần nữa là bỏ.")
-        case .heal, .clone:
-            lines.append("Giữ ⌥ và bấm để chọn trước chỗ lấy mẫu, sau đó tô lên vết.")
+        switch mode {
+        case .remove:
+            lines.append("Giữ ⌥ và bấm vào một vết đã xoá để bỏ nó. Bấm thường thì luôn thêm vết mới.")
+        case .heal: lines.append("Mỗi lần tô đều lấy từ đúng chỗ đã bấm ⌥.")
+        case .clone: lines.append("Tô nhiều lần thì mẫu chạy theo cọ, cho tới khi bấm ⌥ chỗ khác.")
         }
         return lines.joined(separator: "\n")
     }
@@ -99,8 +105,12 @@ struct RetouchPanel: View {
         let isOn = mode == self.mode
         return Button {
             chrome.retouchMode = mode
-            guard let picked else { return }
-            model.changeRetouchStroke(at: picked.index) { $0.mode = mode }
+            guard let changed else {
+                // What was just painted stays as it is.
+                chrome.pickedRetouch = nil
+                return
+            }
+            model.changeRetouchStroke(at: changed.index) { $0.mode = mode }
             Task { await model.commitEditState() }
         } label: {
             VStack(spacing: 4) {
@@ -132,14 +142,14 @@ struct RetouchPanel: View {
             }, onCommit: commit)
         RPSliderRow(
             label: "Viền mềm", direction: "Càng cao thì viền càng tan dần vào xung quanh",
-            value: (picked?.stroke.feather ?? chrome.retouchFeather) * 100,
+            value: (changed?.stroke.feather ?? chrome.retouchFeather) * 100,
             onChange: { value in
                 chrome.retouchFeather = value / 100
                 change { $0.feather = value / 100 }
             }, onCommit: commit)
         RPSliderRow(
             label: "Độ đậm", direction: "Thấp hơn thì vết cũ còn lộ ra một phần",
-            value: (picked?.stroke.opacity ?? chrome.retouchOpacity) * 100,
+            value: (changed?.stroke.opacity ?? chrome.retouchOpacity) * 100,
             onChange: { value in
                 chrome.retouchOpacity = value / 100
                 change { $0.opacity = value / 100 }
@@ -147,12 +157,12 @@ struct RetouchPanel: View {
     }
 
     private func change(_ edit: (inout RetouchStroke) -> Void) {
-        guard let picked else { return }
-        model.changeRetouchStroke(at: picked.index, edit)
+        guard let changed else { return }
+        model.changeRetouchStroke(at: changed.index, edit)
     }
 
     private func commit() {
-        guard picked != nil else { return }
+        guard changed != nil else { return }
         Task { await model.commitEditState() }
     }
 
@@ -197,10 +207,12 @@ extension EditorChrome {
 struct RetouchOverlay: View {
     let strokes: [RetouchStroke]
     let picked: Int?
+    let hidden: Int?
     /// Being painted, or waiting for a source.
     let painting: [[CGPoint]]
     let paintRadius: Double
-    let anchor: CGPoint?
+    /// Where the brush takes its picture from now.
+    let source: CGPoint?
     /// Long-side fractions to the canvas.
     let map: (CGPoint) -> CGPoint
     /// Points of the canvas per long side.
@@ -208,7 +220,7 @@ struct RetouchOverlay: View {
 
     var body: some View {
         Canvas { context, _ in
-            for (index, stroke) in strokes.enumerated() where index != picked {
+            for (index, stroke) in strokes.enumerated() where index != picked && index != hidden {
                 let outline = shape(stroke.points, radius: stroke.radius, map)
                 context.stroke(
                     outline, with: .color(.white.opacity(0.4)),
@@ -221,8 +233,9 @@ struct RetouchOverlay: View {
             if let picked, strokes.indices.contains(picked) {
                 draw(strokes[picked], map, in: context)
             }
-            if let anchor {
-                let at = map(anchor)
+            if let source {
+                let at = map(source)
+                line(shape([source], radius: paintRadius, map), in: context, dash: [5, 3])
                 var cross = Path()
                 cross.move(to: CGPoint(x: at.x - 8, y: at.y))
                 cross.addLine(to: CGPoint(x: at.x + 8, y: at.y))

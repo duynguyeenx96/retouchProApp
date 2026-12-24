@@ -154,7 +154,8 @@ struct MacEditorView: View {
                     return
                 }
                 let strokes = model.retouchStrokes
-                let picked = chrome.pickedRetouch.flatMap { strokes.indices.contains($0) ? $0 : nil }
+                let picked = chrome.changesPickedRetouch
+                    ? chrome.pickedRetouch.flatMap { strokes.indices.contains($0) ? $0 : nil } : nil
                 let current =
                     picked.map { strokes[$0].radius } ?? chrome.healRadius
                     ?? model.defaultBlemishRadius

@@ -451,6 +451,45 @@ struct RetouchRenderNodeTests {
         #expect(try Self.run(marked, [own]) == blended)
     }
 
+    /// ``wall(mark:)`` without its mark but with a lump of skin sticking out of it.
+    static func lump() -> [Float] {
+        var out = wall(mark: false)
+        let skin = picture(scratch: false)
+        for y in 0..<height {
+            for x in 0..<width where hypot(Double(x) - 120, Double(y) - 88) < 6 {
+                for c in 0..<3 { out[4 * (y * width + x) + c] = skin[4 * (y * width + x) + c] }
+            }
+        }
+        return out
+    }
+
+    @Test(
+        "Xoá takes away what sticks out of an outline, also when the brush was too thin or scrubbed",
+        arguments: [
+            (8.0, [(120.0, 90.0)]), (5.0, [(112.0, 91.0), (128.0, 93.0)]),
+            (5.0, [(112.0, 91.0), (128.0, 93.0), (114.0, 90.0), (127.0, 94.0)]),
+        ])
+    func lumpAtAnOutline(radius: Double, places: [(Double, Double)]) throws {
+        let (marked, clean) = (Self.lump(), Self.wall(mark: false))
+        let points = places.map { CGPoint(x: $0.0 / 240, y: $0.1 / 240) }
+        let image = try Self.image(marked)
+        let choice = try #require(
+            RetouchSource.choose(for: points, radius: radius / 240, in: image, widest: 0.06))
+        #expect(!choice.keepsOutline)
+        #expect((choice.radius ?? 0) >= radius / 240)
+        let stroke = RetouchStroke(
+            mode: .remove, points: points, radius: choice.radius ?? radius / 240,
+            offset: choice.offset)
+        guard let out = try Self.run(marked, [stroke]) else { return }
+        let before = Self.worst(marked, clean) { _, _ in true }
+        let after = Self.worst(out, clean) { _, _ in true }
+        print("retouch lump: worst \(before) -> \(after)")
+        #expect(before > 0.3 && after < 0.15)
+        // Only Xoá may take more than was painted.
+        let plain = RetouchSource.choose(for: points, radius: radius / 240, in: image)
+        #expect(plain?.radius == nil || plain?.radius == radius / 240)
+    }
+
     @Test("A hair that runs out of the stroke is not an outline")
     func hairIsNoOutline() throws {
         let short = Array(Self.path[6..<14])

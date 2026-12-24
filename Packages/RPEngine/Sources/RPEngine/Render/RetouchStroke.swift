@@ -102,7 +102,7 @@ public struct RetouchStroke: Hashable, Sendable {
 /// ``BlemishSpots``. Oldest first; each one works on what those before it left.
 public enum RetouchStrokes {
     public static let key = "retouchStrokes"
-    public static let maximumCount = 128
+    public static let maximumCount = 256
 
     public static func read(_ state: EditState) -> [RetouchStroke] {
         guard let array = state.perImage[key]?.arrayValue else { return [] }

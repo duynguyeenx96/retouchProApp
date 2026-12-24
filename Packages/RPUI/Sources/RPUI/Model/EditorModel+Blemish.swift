@@ -103,9 +103,10 @@ extension EditorModel {
             imageSize: live?.sourceSize ?? .zero)
     }
 
-    /// A click with "Tẩy vết": on an existing spot it removes that spot,
-    /// anywhere else it adds one of `radius` there. A spot "Mụn" found is left on
-    /// the photo from then on. `point` is in long-side fractions.
+    /// On an existing spot it removes that spot, anywhere else it adds one of
+    /// `radius` there. A spot "Mụn" found is left on the photo from then on. `point`
+    /// is in long-side fractions. The tool only takes dots away with it now: a click
+    /// is a stroke (docs/ADR-0053).
     ///
     /// The spot list is part of the shot's edit document
     /// (`perImage.blemishSpots`), so this goes through exactly the path a face

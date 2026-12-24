@@ -23,11 +23,11 @@ extension RetouchMode {
     var help: String {
         switch self {
         case .remove:
-            "Bấm hoặc tô lên vết, máy tự tìm chỗ lành gần đó để che rồi hoà màu cho khớp."
+            "Bấm hoặc tô trùm lên vết, máy tự tìm chỗ lành gần đó để che rồi hoà màu cho khớp. Cục lồi ở mép da cũng làm vậy."
         case .heal:
-            "Tô lên vết rồi kéo vòng lấy mẫu tới chỗ mình muốn. Vân lấy từ mẫu, còn màu và sáng thì theo chỗ được vá."
+            "Giữ ⌥ và bấm vào chỗ da đẹp, rồi tô lên vết. Vân lấy từ mẫu, còn màu và sáng thì theo chỗ được vá."
         case .clone:
-            "Chép y nguyên chỗ lấy mẫu sang chỗ được tô, không hoà màu. Hợp với viền áo, sợi tóc và các đường thẳng."
+            "Giữ ⌥ và bấm vào chỗ muốn chép, rồi tô sang chỗ cần che. Chép y nguyên, không hoà màu, nên hợp với viền áo, sợi tóc và các đường thẳng."
         }
     }
 }
@@ -52,32 +52,25 @@ extension EditorModel {
         case gone
     }
 
-    /// Covers `points`. The source starts at `anchor` when there is one and is
-    /// looked for otherwise.
+    /// Covers `points` with a place the app looks for.
     func addRetouchStroke(
         _ points: [CGPoint], mode: RetouchMode, radius: Double, feather: Double, opacity: Double,
-        anchor: CGPoint? = nil, picture: CGImage? = nil
+        picture: CGImage? = nil
     ) async -> RetouchResult {
-        guard let shot = activeShot?.id, let first = points.first else { return .gone }
+        guard let shot = activeShot?.id, !points.isEmpty else { return .gone }
         guard retouchStrokes.count < RetouchStrokes.maximumCount else { return .full }
         let shape = RetouchStroke.simplified(points, radius: radius)
-        let source: RetouchSource.Choice
-        if let anchor {
-            source = RetouchSource.Choice(
-                offset: CGVector(dx: anchor.x - first.x, dy: anchor.y - first.y),
-                keepsOutline: false)
-        } else {
-            guard
-                let found = await retouchSource(for: shape, radius: radius, picture: picture)
-            else { return .noSource }
-            source = found
-        }
+        guard
+            let source = await retouchSource(
+                for: shape, radius: radius, mayGrow: mode == .remove, picture: picture)
+        else { return .noSource }
         guard activeShot?.id == shot else { return .gone }
         var strokes = retouchStrokes
         guard strokes.count < RetouchStrokes.maximumCount else { return .full }
         strokes.append(
             RetouchStroke(
-                mode: mode, points: shape, radius: radius, offset: source.offset, feather: feather,
+                mode: mode, points: shape, radius: source.radius ?? radius, offset: source.offset,
+                feather: feather,
                 opacity: opacity, keepsOutline: source.keepsOutline))
         writeRetouchStrokes(strokes)
         await commitEditState()
@@ -93,24 +86,57 @@ extension EditorModel {
         let stroke = strokes[index]
         guard
             let source = await retouchSource(
-                for: stroke.points, radius: stroke.radius, tried: tried, picture: picture),
+                for: stroke.points, radius: stroke.radius, tried: tried,
+                mayGrow: stroke.mode == .remove, picture: picture),
             activeShot?.id == shot, retouchStrokes == strokes
         else { return false }
         changeRetouchStroke(at: index) {
             $0.offset = source.offset
             $0.keepsOutline = source.keepsOutline
+            $0.radius = source.radius ?? $0.radius
         }
         await commitEditState()
         return true
     }
 
     private func retouchSource(
-        for points: [CGPoint], radius: Double, tried: [CGVector] = [], picture: CGImage?
+        for points: [CGPoint], radius: Double, tried: [CGVector] = [], mayGrow: Bool,
+        picture: CGImage?
     ) async -> RetouchSource.Choice? {
         guard let picture = picture ?? live?.picture?.cgImage else { return nil }
         return await Task.detached(priority: .userInitiated) {
-            RetouchSource.choose(for: points, radius: radius, in: picture, tried: tried)
+            RetouchSource.choose(for: points, radius: radius, in: picture, tried: tried,
+                widest: mayGrow ? RetouchSource.widestGrown : 0)
         }.value
+    }
+
+    /// Puts a stroke on the canvas while it is still being painted. Memory only, like
+    /// ``changeRetouchStroke(at:_:)``. `nil` when the photo has no room for more.
+    func beginRetouchStroke(_ stroke: RetouchStroke) -> Int? {
+        let strokes = retouchStrokes
+        guard activeShot != nil, strokes.count < RetouchStrokes.maximumCount else { return nil }
+        writeRetouchStrokes(strokes + [stroke])
+        return strokes.count
+    }
+
+    /// Takes away a stroke that was not finished.
+    func dropRetouchStroke(at index: Int) {
+        var strokes = retouchStrokes
+        guard strokes.indices.contains(index) else { return }
+        strokes.remove(at: index)
+        writeRetouchStrokes(strokes)
+    }
+
+    /// Takes away what covers `point`: the newest stroke, or else a dot. One that
+    /// "Mụn" found is left on the photo from then on. `false` when nothing is there.
+    func removeRetouching(at point: CGPoint) async -> Bool {
+        if let index = RetouchStrokes.index(at: point, in: retouchStrokes) {
+            await removeRetouchStroke(at: index)
+            return true
+        }
+        guard BlemishSpots.index(at: point, in: blemishSpots) != nil else { return false }
+        await toggleBlemishSpot(at: point, radius: 0)
+        return true
     }
 
     /// Memory and canvas only, for a drag; ``commitEditState()`` on release.

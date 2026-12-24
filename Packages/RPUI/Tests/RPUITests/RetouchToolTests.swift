@@ -42,12 +42,13 @@ struct RetouchToolTests {
         // Off the line it covers.
         #expect(abs(stroke.offset.dy) > 0.02)
 
-        let second = await model.addRetouchStroke(
-            Self.line, mode: .clone, radius: 0.015, feather: 0, opacity: 0.5,
-            anchor: CGPoint(x: 0.3, y: 0.6))
-        #expect(second == .added(1))
-        #expect(abs(model.retouchStrokes[1].offset.dy - 0.225) < 1e-9)
-        #expect(abs(model.retouchStrokes[1].offset.dx) < 1e-9)
+        let copy = RetouchStroke(
+            mode: .clone, points: Self.line, radius: 0.015, offset: CGVector(dx: 0, dy: 0.225))
+        #expect(model.beginRetouchStroke(copy) == 1)
+        model.dropRetouchStroke(at: 1)
+        #expect(model.retouchStrokes == [stroke])
+        #expect(model.beginRetouchStroke(copy) == 1)
+        await model.commitEditState()
 
         await model.undo()
         #expect(model.retouchStrokes == [stroke])
@@ -115,11 +116,37 @@ struct RetouchToolTests {
         await model.toggleBlemishSpot(at: CGPoint(x: 0.3, y: 0.2), radius: 0.01)
         _ = await model.addRetouchStroke(
             Self.line, mode: .heal, radius: 0.015, feather: 0.4, opacity: 1,
-            anchor: CGPoint(x: 0.3, y: 0.6))
+            picture: try Self.picture())
         #expect(model.hasRetouching)
         await model.clearRetouching()
         #expect(!model.hasRetouching)
         #expect(model.autoBlemishes?.marks.count == 1)
+    }
+
+    @Test("Taking away what lies under the pointer: the newest stroke, then a dot, then what Mụn found")
+    func removeUnderPointer() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let at = CGPoint(x: 0.3, y: 0.2)
+        var state = model.activeEditState
+        let mark = DetectedBlemish(spot: BlemishSpot(x: 0.8, y: 0.2, radius: 0.01), contrast: 0.5, isMole: false)
+        AutoBlemishes.write(AutoBlemishes(marks: []).updated(with: [mark]), into: &state)
+        BlemishSpots.write([BlemishSpot(x: 0.3, y: 0.2, radius: 0.01)], into: &state)
+        RetouchStrokes.write(
+            [RetouchStroke(mode: .remove, points: [at], radius: 0.01, offset: CGVector(dx: 0.1, dy: 0))],
+            into: &state)
+        model.replaceActiveEditState(state)
+        await model.commitEditState()
+
+        #expect(await !model.removeRetouching(at: CGPoint(x: 0.5, y: 0.5)))
+        #expect(await model.removeRetouching(at: at))
+        #expect(model.retouchStrokes.isEmpty && model.blemishSpots.count == 2)
+        #expect(await model.removeRetouching(at: at))
+        #expect(model.blemishSpots.count == 1)
+        #expect(await model.removeRetouching(at: CGPoint(x: 0.8, y: 0.2)))
+        #expect(model.blemishSpots.isEmpty)
+        #expect(await !model.removeRetouching(at: at))
     }
 
     @Test("The tool holds the panel, forgets its stroke when put away, and shares no click")
@@ -136,8 +163,15 @@ struct RetouchToolTests {
         chrome.triedSources = [.zero]
         chrome.pickedRetouch = 1
         #expect(chrome.triedSources.isEmpty)
+        // The sliders are the next stroke's until one is picked on purpose.
+        #expect(!chrome.changesPickedRetouch)
+        chrome.pickRetouch(1)
+        #expect(chrome.changesPickedRetouch)
+        chrome.pickedRetouch = 1
+        #expect(!chrome.changesPickedRetouch)
+        chrome.retouchAnchorWay = .zero
         chrome.retouchMode = .remove
-        #expect(chrome.retouchAnchor == nil)
+        #expect(chrome.retouchAnchor == nil && chrome.retouchAnchorWay == nil)
         chrome.macTool = .pan
         #expect(chrome.pickedRetouch == nil)
     }
@@ -204,12 +238,14 @@ struct RetouchToolTests {
             }
 
             /// `points` from the canvas's top-left corner.
-            func drag(_ points: [CGPoint], option: Bool = false) throws {
+            func drag(
+                _ points: [CGPoint], _ keys: NSEvent.ModifierFlags = [], during: () -> Void = {}
+            ) throws {
                 func event(_ type: NSEvent.EventType, _ at: CGPoint) throws -> NSEvent {
                     try #require(
                         NSEvent.mouseEvent(
                             with: type, location: events.convert(at, to: nil),
-                            modifierFlags: option ? .option : [], timestamp: 0,
+                            modifierFlags: keys, timestamp: 0,
                             windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                             clickCount: 1, pressure: 1))
                 }
@@ -217,6 +253,7 @@ struct RetouchToolTests {
                 for point in points.dropFirst() {
                     events.mouseDragged(with: try event(.leftMouseDragged, point))
                 }
+                during()
                 events.mouseUp(with: try event(.leftMouseUp, points[points.count - 1]))
             }
         }
@@ -251,7 +288,7 @@ struct RetouchToolTests {
             #expect(moved == Array(repeating: CGSize(width: -12, height: 7), count: 3))
         }
 
-        @Test("Paint, pick, drag the source, ⌥-click, click a dot")
+        @Test("A press paints, ⌘ picks and moves the source, ⌥ takes away or picks the source")
         func mouse() async throws {
             let (temp, bundle) = try Self.project()
             defer { temp.cleanUp() }
@@ -275,7 +312,10 @@ struct RetouchToolTests {
             #expect(abs(first.points[1].x - 0.5) < 0.004)
             #expect(model.viewport == before)
 
-            // Its source follows the mouse.
+            // Picked with ⌘, its source follows the mouse.
+            #expect(!chrome.changesPickedRetouch)
+            try stage.drag([CGPoint(x: 120, y: 150)], .command)
+            #expect(chrome.pickedRetouch == 0 && chrome.changesPickedRetouch)
             let source = CGPoint(
                 x: 150 + first.offset.dx * 400, y: 150 + first.offset.dy * 400)
             try stage.drag([source, CGPoint(x: source.x + 20, y: source.y + 8)])
@@ -285,26 +325,45 @@ struct RetouchToolTests {
             #expect(abs(moved.dy - first.offset.dy - 0.02) < 0.004)
             #expect(model.retouchStrokes.count == 1)
 
-            // Sao chép, from where ⌥ pointed.
+            // Clicks on and beside what is there only ever add.
+            for (count, at) in [(2, 120.0), (3, 120), (4, 126)] {
+                try stage.drag([CGPoint(x: at, y: 150)])
+                try await stage.settle(until: { model.retouchStrokes.count == count })
+                #expect(model.retouchStrokes.count == count && model.retouchStrokes[0].offset == moved)
+            }
+            // So does one on the source of the stroke before.
+            let last = try #require(model.retouchStrokes.last)
+            let there = CGPoint(
+                x: (last.points[0].x + last.offset.dx) * 400,
+                y: (last.points[0].y + last.offset.dy) * 400)
+            try stage.drag([there])
+            try await stage.settle(until: { model.retouchStrokes.count == 5 })
+            #expect(model.retouchStrokes.count == 5 && model.blemishSpots.isEmpty)
+            // ⌥ takes the newest away.
+            try stage.drag([there], .option)
+            try await stage.settle(until: { model.retouchStrokes.count == 4 })
+            #expect(model.retouchStrokes.count == 4 && model.retouchStrokes[3] == last)
+
+            // Sao chép wants a source first.
             chrome.retouchMode = .clone
-            try stage.drag([CGPoint(x: 300, y: 60)], option: true)
-            #expect(chrome.retouchAnchor != nil)
             try stage.drag([CGPoint(x: 300, y: 150)])
-            try await stage.settle(until: { model.retouchStrokes.count == 2 })
-            #expect(model.retouchStrokes.last?.mode == .clone)
-            #expect(abs((model.retouchStrokes.last?.offset.dy ?? 0) + 0.225) < 0.004)
-
-            // A click on the first one picks it, and the next is of its kind.
-            try stage.drag([CGPoint(x: 120, y: 150)])
-            #expect(chrome.pickedRetouch == 0 && chrome.retouchMode == .remove)
-
-            // With Xoá a click is a dot, and a second takes it away.
-            try stage.drag([CGPoint(x: 60, y: 60)])
-            try await stage.settle(until: { model.blemishSpots.count == 1 })
-            #expect(model.blemishSpots.count == 1 && model.retouchStrokes.count == 2)
-            try stage.drag([CGPoint(x: 60, y: 60)])
-            try await stage.settle(until: { model.blemishSpots.isEmpty })
-            #expect(model.blemishSpots.isEmpty)
+            #expect(model.retouchStrokes.count == 4 && chrome.retouchMessage != nil)
+            try stage.drag([CGPoint(x: 300, y: 60)], .option)
+            #expect(chrome.retouchAnchor != nil)
+            // The stroke is on the photo before the button is up.
+            var seen = 0
+            try stage.drag([CGPoint(x: 300, y: 150), CGPoint(x: 330, y: 150)], during: {
+                seen = model.retouchStrokes.count
+            })
+            #expect(seen == 5 && model.retouchStrokes[4].points.count == 2)
+            #expect(abs(model.retouchStrokes[4].offset.dy + 0.225) < 0.004)
+            // The next goes on with the same picture; one of Vá starts at the source again.
+            try stage.drag([CGPoint(x: 340, y: 160)])
+            #expect(model.retouchStrokes[5].offset == model.retouchStrokes[4].offset)
+            chrome.retouchMode = .heal
+            try stage.drag([CGPoint(x: 200, y: 160)])
+            #expect(abs(model.retouchStrokes[6].offset.dx - 0.25) < 0.004)
+            #expect(model.retouchStrokes.map(\.mode) == Array(repeating: .remove, count: 4) + [.clone, .clone, .heal])
         }
     }
 #endif
