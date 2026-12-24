@@ -244,9 +244,16 @@ public final class ExportRenderer: @unchecked Sendable {
         let headerSize = ImageDecoder.pixelSize(ofImageAt: job.sourceURL)
         let requestedLongEdge = Self.renderLongEdge(
             headerSize: headerSize, settings: job.settings, notes: &notes)
+        let development = RAWDevelopment(job.editState, url: job.sourceURL)
         var decoded: CGImage?
         let decodedSize: CGSize
-        do {
+        if development != nil,
+            let size = ImageDecoder.decodedSize(
+                ofRAWAt: job.sourceURL, maxPixelSize: requestedLongEdge)
+        {
+            // Developed below; the decoded picture would be thrown away.
+            decodedSize = size
+        } else {
             let image = try ImageDecoder.decode(
                 contentsOf: job.sourceURL, maxPixelSize: requestedLongEdge)
             decoded = image.cgImage
@@ -268,18 +275,18 @@ public final class ExportRenderer: @unchecked Sendable {
             // file properties too, so header and decode agree on 1080×1616 and the check
             // above stays silent. A RAW source always says what came out.
             notes.append(
-                "RAW source (.\(job.sourceURL.pathExtension.lowercased())) decoded by ImageIO "
-                    + "at \(Self.sizeText(decodedSize))")
+                "RAW source (.\(job.sourceURL.pathExtension.lowercased())) "
+                    + (decoded == nil ? "developed " : "decoded by ImageIO ") + "at \(Self.sizeText(decodedSize))")
         }
 
         // ---- upload ----
         let uploadStart = DispatchTime.now().uptimeNanoseconds
         var editState = job.editState
         let source: any MTLTexture
-        if let settings = RAWDevelopment(editState, url: job.sourceURL) {
+        if let settings = development {
             // No fallback on failure: the file would come out in other colours
-            // than the canvas showed. The picture was only wanted for its size, and
-            // would take 8 bytes a pixel until the end.
+            // than the canvas showed. A picture decoded for its size would take
+            // 8 bytes a pixel until the end.
             decoded = nil
             source = try RAWDeveloper(
                 url: job.sourceURL, size: decodedSize, context: context

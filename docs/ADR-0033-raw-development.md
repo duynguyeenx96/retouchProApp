@@ -52,3 +52,15 @@ guess; `RAWColorResponse` develops a 512 px picture with it and corrects.
 - iPhone: measured and on since ADR-0055, with 8 GB of memory or more. Others still multiply.
 - Until the file is read (0.3 s after opening an untouched photo) a drag shows the old arithmetic.
 - The real-file tests need `Research/data/DSC05123.ARW`, which is not in the repository.
+
+## Addendum 2026-12-24 — export speed
+
+An export decoded the whole RAW file with ImageIO (0.6 to 1 s), kept only its size, and
+developed the file again. `ImageDecoder.decodedSize` now tells the size without decoding. On
+the Mac, `BatchQueue` also prepares the next photo's faces and masks while one renders; still
+one render at a time. The iPhone does not prepare ahead: it has no memory for a second RAW
+file (ADR-0055).
+
+13 RAW photos of 12 to 33 MP on an M1 Pro, exposure, highlights and lens profile set, face
+models replaced by a 40 ms wait: 1.52 s a photo before, 0.63 after, files the same byte for
+byte. iPhone 16 Pro: 0.7 to 1.1 s a photo, as before.

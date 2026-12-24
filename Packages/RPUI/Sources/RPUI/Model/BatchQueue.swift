@@ -49,7 +49,7 @@ public struct SystemThermalState: ThermalStateProviding {
 
 /// One photo in a batch.
 ///
-/// The job is built **when its turn comes**, not when the batch starts:
+/// The job is built **when its turn comes** (or one photo ahead), not when the batch starts:
 /// reading the edit state from disk, decoding the 2048 px preview and running
 /// face analysis for a shot that is not open all happen inside ``makeJob``, so
 /// a 300-photo batch never holds 300 decoded previews or 300 face lists at
@@ -62,7 +62,7 @@ public struct BatchExportItem: Sendable {
     /// `{n}`).
     public var makeJob: @Sendable (_ index: Int) async throws -> ExportJob
     /// The file an earlier run already wrote for this photo as it is now, if
-    /// there is one; the photo is then skipped. Asked right before its turn.
+    /// there is one; the photo is then skipped. Asked right before ``makeJob``.
     public var finishedFile: (@Sendable () -> URL?)?
     /// Called with what was rendered once the file is on disk.
     public var didExport: (@Sendable (ExportJob, ExportResult) -> Void)?
@@ -157,6 +157,11 @@ public struct BatchExportSummary: Hashable, Sendable {
 /// limit is "one render in flight", enforced by the loop's shape rather than by
 /// a counter that could be tuned into an OOM.
 ///
+/// On the Mac the next photo is **prepared** while this one renders
+/// (``preparesAhead``): its faces and masks take about a quarter of the time and hold
+/// little memory. The iPhone has none to spare for a second RAW file
+/// (docs/ADR-0055), so there it waits its turn.
+///
 /// ## Failures, cancellation, heat
 ///
 /// * A photo that throws is recorded (file name + reason) and the loop moves on.
@@ -175,6 +180,13 @@ public final class BatchQueue {
     public let thermal: any ThermalStateProviding
     public let thermalPollInterval: Duration
     private let sleepGuard: any SleepPreventing
+    private let preparesAhead: Bool
+
+    #if os(macOS)
+        public nonisolated static let preparesAheadByDefault = true
+    #else
+        public nonisolated static let preparesAheadByDefault = false
+    #endif
 
     public private(set) var isRunning = false
     private var cancelRequested = false
@@ -183,8 +195,10 @@ public final class BatchQueue {
         runner: any ExportRunning,
         thermal: any ThermalStateProviding = SystemThermalState(),
         thermalPollInterval: Duration = .seconds(5),
-        sleepGuard: any SleepPreventing = SystemSleepGuard()
+        sleepGuard: any SleepPreventing = SystemSleepGuard(),
+        preparesAhead: Bool = BatchQueue.preparesAheadByDefault
     ) {
+        self.preparesAhead = preparesAhead
         self.runner = runner
         self.thermal = thermal
         self.sleepGuard = sleepGuard
@@ -228,6 +242,8 @@ public final class BatchQueue {
         var alreadyDone: [URL] = []
         var failures: [BatchExportFailure] = []
         var notStarted = 0
+        var ahead: Task<PreparedPhoto, any Error>?
+        defer { ahead?.cancel() }
 
         ExportController.log.log(
             "batch export: \(total, privacy: .public) photo(s) → \(folder.path, privacy: .public)")
@@ -249,22 +265,28 @@ public final class BatchQueue {
 
             let index = offset + 1
             let runner = self.runner
+            let preparing = ahead ?? Self.prepare(item, index: index)
+            ahead = nil
             do {
-                let outcome = try await Task.detached(priority: .userInitiated) {
-                    () -> PhotoOutcome in
-                    if let url = item.finishedFile?() { return .alreadyDone(url) }
-                    let job = try await item.makeJob(index)
-                    let result = try runner.run(job)
-                    item.didExport?(job, result)
-                    return .exported(result)
-                }.value
-                guard case .exported(let result) = outcome else {
-                    if case .alreadyDone(let url) = outcome { alreadyDone.append(url) }
+                let prepared = try await preparing.value
+                if preparesAhead, index < total {
+                    ahead = Self.prepare(items[index], index: index + 1)
+                }
+                let job: ExportJob
+                switch prepared {
+                case .job(let made): job = made
+                case .alreadyDone(let url):
+                    alreadyDone.append(url)
                     onProgress(
                         ExportProgress(
                             currentFileName: item.fileName, completed: completed + 1, total: total))
                     continue
                 }
+                let result = try await Task.detached(priority: .userInitiated) {
+                    let result = try runner.run(job)
+                    item.didExport?(job, result)
+                    return result
+                }.value
                 let summary = ExportSummary(
                     url: result.url, byteCount: result.byteCount, pixelSize: result.pixelSize,
                     milliseconds: result.timings.total, notes: result.notes)
@@ -298,9 +320,18 @@ public final class BatchQueue {
         return summary
     }
 
-    private enum PhotoOutcome: Sendable {
-        case exported(ExportResult)
+    private enum PreparedPhoto: Sendable {
+        case job(ExportJob)
         case alreadyDone(URL)
+    }
+
+    private static func prepare(
+        _ item: BatchExportItem, index: Int
+    ) -> Task<PreparedPhoto, any Error> {
+        Task.detached(priority: .userInitiated) {
+            if let url = item.finishedFile?() { return .alreadyDone(url) }
+            return .job(try await item.makeJob(index))
+        }
     }
 
     private func waitWhileHot(

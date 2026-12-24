@@ -73,6 +73,15 @@ public enum ImageDecoder {
 
     /// The file developed as ``RAWDeveloper`` does it with every slider at 0.
     static func develop(_ url: URL, longEdge: Int) -> CGImage? {
+        guard let (output, size) = development(of: url, longEdge: longEdge) else { return nil }
+        return developing.createCGImage(
+            RAWDeveloper.fitted(output, width: size.width, height: size.height),
+            from: CGRect(origin: .zero, size: size), format: .RGBA16,
+            colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
+    }
+
+    /// What ``develop(_:longEdge:)`` draws, and how large. Nothing is developed yet.
+    private static func development(of url: URL, longEdge: Int) -> (CIImage, CGSize)? {
         guard let filter = CIRAWFilter(imageURL: url) else { return nil }
         let native = max(filter.nativeSize.width, filter.nativeSize.height)
         guard native > 0 else { return nil }
@@ -86,10 +95,19 @@ public enum ImageDecoder {
         let size = CGSize(
             width: max(1, (extent.width * factor).rounded()),
             height: max(1, (extent.height * factor).rounded()))
-        return developing.createCGImage(
-            RAWDeveloper.fitted(output, width: size.width, height: size.height),
-            from: CGRect(origin: .zero, size: size), format: .RGBA16,
-            colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
+        return (output, size)
+    }
+
+    /// The size ``decode(contentsOf:maxPixelSize:)`` gives the RAW file at `url`, without
+    /// the 0.6 to 1 s of decoding it. `nil` when only decoding can tell.
+    static func decodedSize(ofRAWAt url: URL, maxPixelSize: Int) -> CGSize? {
+        guard ExportRenderer.isRawExtension(url.pathExtension), !UnreadableDNG.contains(url)
+        else { return nil }
+        if mayReturnPreview(url) { return development(of: url, longEdge: maxPixelSize)?.1 }
+        guard let size = pixelSize(ofImageAt: url),
+            max(size.width, size.height) <= CGFloat(maxPixelSize)
+        else { return nil }
+        return size
     }
 
     /// The camera's own picture inside a RAW file, enlarged to `longEdge`: something to

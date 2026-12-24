@@ -141,6 +141,48 @@ struct BatchQueueTests {
         #expect(!queue.isRunning)
     }
 
+    @Test("The next photo is prepared while this one renders, never more, or only in its turn")
+    func preparesAhead() async throws {
+        final class Events: ExportRunning, @unchecked Sendable {
+            private let lock = NSLock()
+            private var storage: [String] = []
+            var all: [String] { lock.withLock { storage } }
+            func add(_ event: String) { lock.withLock { storage.append(event) } }
+            func run(_ job: ExportJob) throws -> ExportResult {
+                add("render \(job.index)")
+                Thread.sleep(forTimeInterval: 0.1)
+                add("done \(job.index)")
+                throw FakeFailure()
+            }
+        }
+        let folder = Self.folder()
+        for ahead in [true, false] {
+            let events = Events()
+            let items = ["a.png", "b.png", "c.png", "d.png"].map { name in
+                BatchExportItem(shotID: ShotID(name)!, fileName: name) { index in
+                    events.add("prepare \(index)")
+                    if index == 3 { throw FakeFailure() }
+                    return ExportJob(
+                        sourceURL: folder, originalFileName: name, index: index,
+                        destinationDirectory: folder)
+                }
+            }
+            let summary = await BatchQueue(
+                runner: events, thermal: ScriptedThermal([.nominal]), preparesAhead: ahead
+            ).run(items, folder: folder)
+            #expect(summary.failures.map(\.fileName) == ["a.png", "b.png", "c.png", "d.png"])
+            func position(_ event: String) throws -> Int {
+                #expect(events.all.filter { $0 == event }.count == 1)
+                return try #require(events.all.firstIndex(of: event))
+            }
+            #expect(try position("prepare 2") > position("prepare 1"))
+            #expect(try (position("prepare 2") < position("done 1")) == ahead)
+            #expect(try position("prepare 3") > position("done 1"))
+            #expect(try (position("prepare 3") < position("done 2")) == ahead)
+            #expect(events.all.last == "done 4")
+        }
+    }
+
     @Test("A photo that fails is recorded by name and the rest still export")
     func failureIsolation() async throws {
         let folder = Self.folder()

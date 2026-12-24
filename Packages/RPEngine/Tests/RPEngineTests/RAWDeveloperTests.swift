@@ -89,6 +89,25 @@ struct RAWDeveloperTests {
         #expect(difference(theirs, pixels) < 1.2)
     }
 
+    @Test("The size without decoding is the size of the decoded picture")
+    func decodedSize() throws {
+        let sony = Self.photo.deletingLastPathComponent().appendingPathComponent("acne")
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: sony, includingPropertiesForKeys: nil)) ?? []
+        let arw = files.filter { $0.pathExtension.lowercased() == "arw" }.sorted { $0.path < $1.path }
+        for url in [Self.photo] + arw.prefix(1) + arw.suffix(1) + Self.lightroomDNGs.prefix(1)
+        where FileManager.default.fileExists(atPath: url.path) && !UnreadableDNG.contains(url) {
+            let header = try #require(ImageDecoder.pixelSize(ofImageAt: url))
+            let edge = Int(max(header.width, header.height))
+            let size = try #require(ImageDecoder.decodedSize(ofRAWAt: url, maxPixelSize: edge))
+            let decoded = try ImageDecoder.decode(contentsOf: url, maxPixelSize: edge)
+            #expect(size == decoded.pixelSize)
+        }
+        #expect(
+            ImageDecoder.decodedSize(
+                ofRAWAt: URL(fileURLWithPath: "/x/a.jpg"), maxPixelSize: 100) == nil)
+    }
+
     private static let lightroomDNGs: [URL] = {
         let folder = photo.deletingLastPathComponent().appendingPathComponent("acne")
         let files = try? FileManager.default.contentsOfDirectory(

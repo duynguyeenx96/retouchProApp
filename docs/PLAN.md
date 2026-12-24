@@ -1507,7 +1507,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - iPhone: xuất 33 MP tốn ít hơn khoảng 270 MB bộ nhớ.
 - Đã bấm thử trên Mac với 11 ảnh RAW: "Tự động" cả lượt (khoảng 1 giây mỗi ảnh, chạy lại ra y hệt), "Dừng", hoàn tác và làm lại cả lượt, ⌘U; "Tẩy vết" với ⌥, ⌘, ⌫; "Đặt lại" rồi ⌘Z; nhớ thư mục xuất khi rút và cắm lại ổ rời.
 - Sửa: tô bằng "Sao chép", hoặc "Vá" có lấy mẫu, xong thì phím ⌫ và nút "Bỏ vết này" không ăn vào vết vừa tô.
-- Xuất trên M1 Pro mất khoảng 2 giây mỗi ảnh RAW 24 đến 33 MP.
+- Xuất hàng loạt trên Mac nhanh gấp 2,4 lần (ADR-0033): 13 ảnh RAW từ 19,8 giây còn 8,3 giây trên M1 Pro, file ra giống hệt từng byte. Trước đó mỗi ảnh được giải mã thừa một lần chỉ để biết kích thước; giờ còn chuẩn bị ảnh kế trong lúc xuất ảnh trước. iPhone gần như không đổi.
 - Chưa làm: bấm thử các phần trên trực tiếp trên iPhone.
 
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
