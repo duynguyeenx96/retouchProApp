@@ -68,23 +68,25 @@ struct ManualMaskBrushBar: View {
         }
     }
 
-    /// The sliders of whichever group is open underneath the brush — the same
-    /// ``GroupSliderList`` the panel shows once the brush is put away, right
-    /// here instead, so the mask and the effect it gates can be tuned in one
-    /// pass instead of a "paint, tap Xong, drag, arm the brush again" loop.
-    ///
-    /// Painting the mask's tint is not drawn while a row here is dragged — the
-    /// canvas already stops drawing it the instant a stroke ends (see
-    /// ``layerList``), so there is nothing left to turn off here.
+    /// The panels the painted area limits: only the skin node reads the mask.
+    static let maskedSections: [SliderSectionDescriptor] = SliderPanelLayout.sections.filter {
+        $0.storageKey == EditState.SectionKey.skin
+    }
+
+    /// The sliders the mask works on, always the same ones, so that the area and
+    /// its effect are tuned in one pass. Not those of the panel that was open
+    /// before: a lens or colour slider here did not heed the mask (2026-12-24).
     private var effectRow: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Divider().overlay(RPTheme.hairline).padding(.vertical, 4)
-            Text("Cường độ — \(chrome.activeSection.panelTitle)")
-                .font(RPTheme.text(11, weight: .medium))
-                .foregroundStyle(RPTheme.textTertiary)
-                .padding(.top, 4)
-                .padding(.bottom, 2)
-            GroupSliderList(model: model, section: chrome.activeSection, thumbSize: thumbSize)
+            ForEach(Self.maskedSections) { section in
+                Divider().overlay(RPTheme.hairline).padding(.vertical, 4)
+                Text("\(section.title) trong vùng đã tô")
+                    .font(RPTheme.text(11, weight: .medium))
+                    .foregroundStyle(RPTheme.textTertiary)
+                    .padding(.top, 4)
+                    .padding(.bottom, 2)
+                GroupSliderList(model: model, section: section, thumbSize: thumbSize)
+            }
         }
     }
 
@@ -165,7 +167,7 @@ struct ManualMaskBrushBar: View {
     private var hint: String {
         chrome.brush.isErasing
             ? "Kéo trên ảnh để xoá bớt vùng mask."
-            : "Kéo trên ảnh để vẽ vùng cho các thanh trượt ăn vào."
+            : "Kéo trên ảnh để tô vùng. Mịn da và Kiềm dầu chỉ ăn vào vùng đó."
     }
 
     // MARK: - Rows

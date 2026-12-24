@@ -538,3 +538,9 @@ rasterised them at 6000×4000 in 10 ms. Compared with the same export after "Xo�
 12 418 of 112 940 px differ in the 3–40 px ring outside (the skin effect the brush removes there), and the edge rises
 over **0.34 px** measured on the exported pixels. The GPU cost is two r8 textures at render size (48 MB at 24 MP),
 held for one export.
+
+## Addendum 2026-12-24: only the sliders the mask works on
+
+The bar ended with the sliders of the panel that was open before it. Opened from "Ống kính" it
+showed the lens sliders, which do not heed the mask: only the skin node reads it. It now always
+ends with "Mịn da" and "Kiềm dầu", and the strip of the panel before it is hidden meanwhile.

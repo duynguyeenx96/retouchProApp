@@ -376,9 +376,10 @@ public final class EditorChrome {
     /// điểm, Tóc, Màu).
     ///
     /// Derived from ``activeGroupKey``, not stored: one piece of state, so the
-    /// strip and the panel cannot disagree about where the user is.
+    /// strip and the panel cannot disagree about where the user is. `nil` too while
+    /// the mask brush has the panel: the strip belongs to the panel before it.
     public var activeRailParent: RailItemDescriptor? {
-        RailLayout.parent(ofPanelKey: activeGroupKey)
+        isBrushing ? nil : RailLayout.parent(ofPanelKey: activeGroupKey)
     }
 
     /// `true` when the rail should draw `item` as the current one.

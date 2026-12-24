@@ -212,6 +212,26 @@ struct ManualMaskBrushWiringTests {
         }
     }
 
+    /// The user opened the brush from "Ống kính" and found the lens sliders at its
+    /// end (2026-12-24).
+    @Test("The brush shows the sliders its mask works on, not the panel before it")
+    func brushShowsOnlyWhatItMasks() async throws {
+        #expect(
+            ManualMaskBrushBar.maskedSections.map(\.key) == [
+                SliderPanelLayout.PanelKey.smooth, SliderPanelLayout.PanelKey.shine,
+            ])
+        try await Self.withManualMask(true) {
+            let item = try #require(RailLayout.items.first { $0.id == "manualMask" })
+            let chrome = EditorChrome()
+            chrome.activeGroupKey = EditState.SectionKey.face
+            #expect(chrome.activeRailParent != nil)
+            chrome.selectRailItem(item)
+            #expect(chrome.activeRailParent == nil)
+            chrome.selectRailItem(item)
+            #expect(chrome.activeRailParent != nil)
+        }
+    }
+
     /// User's request, 2026-09-21: the green tint must not come back on its own
     /// once a stroke has ended — the only way back is a deliberate hover/tap on
     /// a row in the brush bar's layer list, tracked by
