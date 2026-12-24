@@ -72,8 +72,9 @@
                         try await Task.sleep(for: .milliseconds(25))
                     }
                 }
-                // Loaded once it is fitted.
-                for _ in 0..<150 where model.viewport.zoom == 1 { try await settle() }
+                // Loaded once it is fitted. With the whole suite running that alone
+                // has taken 40 s.
+                for _ in 0..<600 where model.viewport.zoom == 1 { try await settle() }
                 try #require(model.viewport.zoom < 1)
                 #expect((model.beforeAfter.mode == .sideBySide) == sideBySide)
                 model.viewport.setZoom(

@@ -385,7 +385,7 @@ struct RenderGraphTests {
         // spot heal), still **one**
         // `makeLibrary(source:)` call and therefore one compile per process —
         // the property `RenderGraph.prewarm()` relies on.
-        #expect(MetalContext.shaderSources.count == 14)
+        #expect(MetalContext.shaderSources.count == 15)
         // A missing resource would surface as `shaderSourceMissing` at init, but
         // a source that compiled and produced no symbols would not.
         for name in [
@@ -394,7 +394,8 @@ struct RenderGraphTests {
             "rp_color_box_h", "rp_color_box_v", "rp_preview_present",
             "rp_manual_mask_clear", "rp_manual_mask_splat", "rp_manual_mask_modulate",
             "rp_body_skin_union", "rp_histogram_clear", "rp_histogram_accumulate",
-            "rp_blemish_choose", "rp_blemish_composite",
+            "rp_blemish_choose", "rp_blemish_composite", "rp_retouch_ring", "rp_retouch_sides",
+            "rp_retouch_fill",
         ] {
             #expect(throws: Never.self) { _ = try context.computePipeline(name) }
         }

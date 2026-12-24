@@ -1493,6 +1493,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — "Tẩy vết" có ba kiểu như Lightroom (ADR-0053)**
+
+- Xoá (máy tự chọn chỗ lấy mẫu), Vá (tự chọn mẫu, hoà màu) và Sao chép (chép y nguyên); tô được thành vệt, kéo được vòng lấy mẫu, giữ ⌥ bấm để chọn mẫu trước.
+- Bảng riêng bên phải: cỡ, viền mềm, độ đậm, "Tìm nguồn khác", "Bỏ vết này". Phím Q, ⌫, [ ].
+- Các chấm cũ giữ nguyên. Kéo chuột giờ là tô; di chuyển ảnh bằng cuộn hoặc chuột phải.
+- Chưa làm: click thử trong app.
+
 **Cập nhật (2026-12-24) — Vùng sáng theo Lightroom, mụn ở viền mặt (ADR-0052)**
 
 - Thanh "Vùng sáng" đảo chiều cho giống Lightroom: dương là sáng lên, âm là kéo xuống. Ảnh, lịch sử và preset đã lưu tự đổi số khi mở, màu ảnh giữ nguyên.

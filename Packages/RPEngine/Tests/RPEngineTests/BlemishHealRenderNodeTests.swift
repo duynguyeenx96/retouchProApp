@@ -122,7 +122,7 @@ struct BlemishHealRenderNodeTests {
             RPEngineFeatureFlags.blemishHeal = true
             defer { RPEngineFeatureFlags.blemishHeal = false }
             let graph = try RenderGraph.standard(context: context)
-            #expect(graph.nodes.map(\.name) == ["blemish"])
+            #expect(graph.nodes.map(\.name) == ["blemish", "retouch"])
             #expect(graph.nodes.first?.stage == .blemish)
             #expect(RenderStage.color < .blemish && .blemish < .skin)
             let empty = RenderRequest(editState: EditState())

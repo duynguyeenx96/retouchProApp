@@ -1,6 +1,7 @@
 # ADR-0028 — "Tẩy vết": spot-healing node and the manual heal tool
 
-Status: accepted — 2026-09-30.
+Status: accepted — 2026-09-30. ADR-0053 (2026-12-24) adds painted strokes with a source the
+user can see; the dots described here stay.
 Scope: docs/PLAN.md Phase 5 **M1** (`BlemishHealRenderNode`, `RenderStage.blemish`)
 and **M2** (the macOS toolbar tool "Tẩy vết"). M3 (automatic acne detection) is
 not part of this decision.

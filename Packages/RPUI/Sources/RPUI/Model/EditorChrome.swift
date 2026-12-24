@@ -65,7 +65,7 @@ public final class EditorChrome {
             switch self {
             case .pan: "hand.raised"
             case .crop: "crop.rotate"
-            case .heal: "bandage"
+            case .heal: "eraser"
             case .whitePicker: "eyedropper"
             case .brush: "paintbrush"
             }
@@ -142,8 +142,9 @@ public final class EditorChrome {
                 isBrushing = false
                 disarmPanelBrushes()
             }
-            // The crop tool also takes the panel slot.
-            if macTool == .crop { presetLibrary = nil }
+            // These also take the panel slot.
+            if macTool == .crop || macTool == .heal { presetLibrary = nil }
+            if macTool != .heal { forgetRetouching() }
         }
     }
     /// The shape the crop rectangle keeps while it is dragged.
@@ -155,6 +156,22 @@ public final class EditorChrome {
     /// document: it is how big the *next* spot will be, not part of any spot.
     /// `[` / `]` set it.
     public var healRadius: Double?
+    /// What the next stroke of "Tẩy vết" does, and its edge and strength, 0...1
+    /// (docs/ADR-0053).
+    var retouchMode = RetouchMode.remove {
+        didSet { if retouchMode == .remove { retouchAnchor = nil } }
+    }
+    var retouchFeather = RetouchStroke.defaultFeather
+    var retouchOpacity = 1.0
+    /// The stroke whose source shows and that the panel's sliders change.
+    var pickedRetouch: Int? {
+        didSet { if pickedRetouch != oldValue { triedSources = [] } }
+    }
+    /// Where ⌥-click said to take the picture from: every stroke starts there
+    /// until another place is picked. A long-side fraction.
+    var retouchAnchor: CGPoint?
+    var retouchMessage: String?
+    @ObservationIgnored var triedSources: [CGVector] = []
     public var subject: Subject = .female
     public var libraryFilter: LibraryFilter = .all
     /// The macOS sidebar's "★ 3+" chip.
@@ -304,8 +321,8 @@ public final class EditorChrome {
     public func selectRailItem(_ item: RailItemDescriptor) {
         guard !item.isLocked else { return }
         if let child = item.defaultChild { return selectRailItem(child) }
-        // Crop holds the panel slot too, so any rail item closes it.
-        if macTool == .crop { macTool = .pan }
+        // These hold the panel slot too, so any rail item closes them.
+        if macTool == .crop || macTool == .heal { macTool = .pan }
         switch item.presentation {
         case .presetLibrary(let kind):
             // Exclusive with the brush, the same reason the brush branch below

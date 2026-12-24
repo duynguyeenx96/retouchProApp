@@ -79,6 +79,16 @@ struct MacEditorView: View {
                 chrome.macTool = chrome.macTool == .crop ? .pan : .crop
                 return true
             }
+            if key == .retouch {
+                chrome.macTool = chrome.macTool == .heal ? .pan : .heal
+                return true
+            }
+            if key == .delete {
+                guard chrome.macTool == .heal, let index = chrome.pickedRetouch else { return false }
+                chrome.pickedRetouch = nil
+                Task { await model.removeRetouchStroke(at: index) }
+                return true
+            }
             if key == .panels {
                 chrome.hidesSidePanels.toggle()
                 return true
@@ -143,8 +153,17 @@ struct MacEditorView: View {
                     chrome.skinBrushSettings.size = min(100, max(0, size))
                     return
                 }
-                let current = chrome.healRadius ?? model.defaultBlemishRadius
-                chrome.healRadius = BlemishBrush.resized(current, larger: larger)
+                let strokes = model.retouchStrokes
+                let picked = chrome.pickedRetouch.flatMap { strokes.indices.contains($0) ? $0 : nil }
+                let current =
+                    picked.map { strokes[$0].radius } ?? chrome.healRadius
+                    ?? model.defaultBlemishRadius
+                let radius = BlemishBrush.resized(current, larger: larger)
+                chrome.healRadius = radius
+                if let picked {
+                    model.changeRetouchStroke(at: picked) { $0.radius = radius }
+                    Task { await model.commitEditState() }
+                }
             }
             .keyboardShortcut(KeyEquivalent(larger ? "]" : "["), modifiers: [])
             .disabled(
@@ -225,7 +244,7 @@ struct EditorToolbar: View {
                             tool.isPlanned
                                 ? "\(tool.title) — chưa làm"
                                 : tool == .heal
-                                    ? "Tẩy vết — click lên vết để tẩy, click lại để gỡ, [ ] đổi cỡ"
+                                    ? "Tẩy vết — xoá, vá hoặc sao chép, phím Q"
                                     : tool == .whitePicker
                                         ? "Chấm điểm trắng — click vào chỗ đáng lẽ phải trắng hoặc xám"
                                         : tool == .crop

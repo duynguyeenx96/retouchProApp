@@ -68,6 +68,7 @@ struct CanvasView: View {
     /// Where the pointer is over the canvas while "Tẩy vết" is selected, for
     /// the brush circle. `nil` when it is elsewhere.
     @State private var healHover: CGPoint?
+    @State private var retouching = RetouchHand()
     /// Why the last white-picker click did nothing. The Màu panel says it too, but
     /// the tool is on the toolbar and that panel may be shut.
     @State private var whiteRefusal: String?
@@ -120,13 +121,13 @@ struct CanvasView: View {
                             phase, at: point, paneSize: content,
                             paneOriginX: paneOriginX(in: geometry.size))
                     },
-                    isHealing: isHealing || isPickingWhite,
+                    isHealing: isPickingWhite,
                     heal: { point in
-                        if isPickingWhite {
-                            pickWhite(at: point, size: geometry.size, paneSize: content)
-                        } else {
-                            handleHeal(at: point, size: geometry.size, paneSize: content)
-                        }
+                        pickWhite(at: point, size: geometry.size, paneSize: content)
+                    },
+                    isRetouching: isHealing,
+                    retouch: { press in
+                        handleRetouch(press, size: geometry.size, paneSize: content)
                     },
                     hover: { point in healHover = point }
                 )
@@ -174,6 +175,10 @@ struct CanvasView: View {
             }
         }
         .task(id: taskKey) { await load() }
+        .onChange(of: model.activeShot?.id) { _, _ in
+            retouching.press = nil
+            chrome?.forgetRetouching()
+        }
         .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
             model.live?.showsSkinArea = tints
         }
@@ -509,21 +514,120 @@ struct CanvasView: View {
         chrome?.healRadius ?? model.defaultBlemishRadius
     }
 
-    private func handleHeal(at viewPoint: CGPoint, size: CGSize, paneSize: CGSize) {
-        guard let original,
-            let pixel = photoPixel(at: viewPoint, size: size, paneSize: paneSize)
-        else { return }
+    /// One mouse event of "Tẩy vết" (docs/ADR-0053). ⌥ picks the source; the
+    /// picked stroke's source can be dragged; anything else paints, and a press
+    /// that stays put is a click.
+    private func handleRetouch(_ press: RetouchPress, size: CGSize, paneSize: CGSize) {
+        guard let chrome, let original else { return }
+        func photo(_ at: CGPoint) -> CGPoint? {
+            photoPixel(at: at, size: size, paneSize: paneSize).flatMap {
+                BlemishBrush.normalized($0, imageSize: original.pixelSize)
+            }
+        }
+        /// Kept in its pane: past the gap lies the same photo again.
+        func photo(_ at: CGPoint, paneX: CGFloat) -> CGPoint? {
+            photo(CGPoint(x: min(paneX + paneSize.width, max(paneX, at.x)), y: at.y))
+        }
+        switch press {
+        case .began(let at, let picksSource):
+            guard let point = photo(at) else { return }
+            let edited = paneOriginX(in: size)
+            let paneX = at.x >= edited ? edited : 0
+            chrome.retouchMessage = nil
+            if picksSource, chrome.retouchMode != .remove {
+                chrome.retouchAnchor = point
+                retouching.press = .pickingSource
+                return
+            }
+            let strokes = model.retouchStrokes
+            if let index = chrome.pickedRetouch, strokes.indices.contains(index),
+                strokes[index].sourceContains(point)
+            {
+                retouching.press = .movingSource(
+                    index, from: strokes[index].offset, grabbed: point, paneX: paneX)
+            } else {
+                retouching.press = .painting([point], paneX: paneX)
+            }
+        case .moved(let at):
+            switch retouching.press {
+            case .painting(var points, let paneX):
+                guard let point = photo(at, paneX: paneX) else { return }
+                points.append(point)
+                retouching.press = .painting(points, paneX: paneX)
+            case .movingSource(let index, let from, let grabbed, let paneX):
+                guard let point = photo(at, paneX: paneX) else { return }
+                let whole = original.pixelSize
+                let longSide = max(whole.width, whole.height)
+                model.moveRetouchSource(
+                    at: index,
+                    to: CGVector(
+                        dx: from.dx + point.x - grabbed.x, dy: from.dy + point.y - grabbed.y),
+                    in: CGSize(width: whole.width / longSide, height: whole.height / longSide))
+            case .pickingSource, nil: break
+            }
+        case .ended(let moved):
+            let press = retouching.press
+            retouching.press = nil
+            switch press {
+            case .painting(let points, _):
+                if moved { paintRetouch(points) } else { clickRetouch(at: points[0]) }
+            case .movingSource: Task { await model.commitEditState() }
+            case .pickingSource, nil: break
+            }
+        case .cancelled:
+            if case .movingSource = retouching.press { Task { await model.commitEditState() } }
+            retouching.press = nil
+        }
+    }
+
+    private func clickRetouch(at point: CGPoint) {
+        guard let chrome else { return }
+        if let index = RetouchStrokes.index(at: point, in: model.retouchStrokes) {
+            chrome.pickedRetouch = index
+            // The panel shows this stroke's kind; the next one is the same.
+            chrome.retouchMode = model.retouchStrokes[index].mode
+        } else if chrome.retouchMode == .remove {
+            chrome.pickedRetouch = nil
+            toggleSpot(at: point)
+        } else {
+            paintRetouch([point])
+        }
+    }
+
+    private func paintRetouch(_ points: [CGPoint]) {
+        guard let chrome else { return }
+        let id = UUID()
+        retouching.waiting[id] = points
+        Task {
+            let result = await model.addRetouchStroke(
+                points, mode: chrome.retouchMode, radius: healRadius,
+                feather: chrome.retouchFeather, opacity: chrome.retouchOpacity,
+                anchor: chrome.retouchAnchor, picture: original?.cgImage)
+            retouching.waiting[id] = nil
+            switch result {
+            case .added(let index): chrome.pickedRetouch = index
+            case .noSource:
+                chrome.retouchMessage =
+                    "Ảnh không còn chỗ nào đủ rộng để lấy mẫu cho vết này. Thu nhỏ cọ rồi tô lại từng đoạn ngắn."
+            case .full:
+                chrome.retouchMessage =
+                    "Ảnh này đã có \(RetouchStrokes.maximumCount) vết, là mức nhiều nhất."
+            case .gone: break
+            }
+        }
+    }
+
+    private func toggleSpot(at point: CGPoint) {
+        guard let original else { return }
         let imageSize = original.pixelSize
-        guard
-            let point = BlemishBrush.normalized(pixel, imageSize: imageSize)
-        else { return }
+        let longSide = max(imageSize.width, imageSize.height)
         let radius = healRadius
         let before = model.blemishSpots.count
         Task {
             await model.toggleBlemishSpot(at: point, radius: radius)
             let after = model.blemishSpots.count
             let message =
-                "[RPUI] heal click at image (\(Int(pixel.x)), \(Int(pixel.y))) px of "
+                "[RPUI] heal click at image (\(Int(point.x * longSide)), \(Int(point.y * longSide))) px of "
                 + "\(Int(imageSize.width))x\(Int(imageSize.height)), radius "
                 + String(format: "%.4f", radius) + " → spots \(before) → \(after), nodes "
                 + (model.live?.lastNodes.joined(separator: "→") ?? "-")
@@ -583,6 +687,7 @@ struct CanvasView: View {
                     .frame(width: size.width, height: size.height, alignment: .topLeading)
                     .clipShape(PaneRect(x: originX, width: paneSize.width))
                 }
+                retouchOverlay(size: size, paneSize: paneSize, layout: layout, longSide: longSide)
                 if let hover = healHover {
                     let r = ManualMaskBrushGeometry.viewLength(
                         maskLength: healRadius * Double(longSide), imageSize: imageSize,
@@ -600,9 +705,48 @@ struct CanvasView: View {
             .overlay(alignment: .top) {
                 // Top, not bottom: the bottom edge already carries the face
                 // chips ("Mặt 1") and the live-preview warning.
-                canvasHint(
-                    "Tẩy vết · Ø \(Int((2 * healRadius * Double(longSide)).rounded())) px · [ ] đổi cỡ · click vết đã có để gỡ"
+                canvasHint(chrome?.retouchMessage ?? retouchHint)
+            }
+        }
+    }
+
+    private var retouchHint: String {
+        guard let mode = chrome?.retouchMode, mode != .remove else {
+            return "Xoá · bấm hoặc tô lên vết · [ ] đổi cỡ"
+        }
+        return chrome?.retouchAnchor == nil
+            ? "\(mode.title) · tô lên vết, hoặc giữ ⌥ và bấm để chọn trước chỗ lấy mẫu"
+            : "\(mode.title) · tô lên vết, mẫu lấy từ chỗ có dấu cộng"
+    }
+
+    private func retouchOverlay(
+        size: CGSize, paneSize: CGSize, layout: CropFrame, longSide: CGFloat
+    ) -> some View {
+        let frame = layoutFrame(layout, in: paneSize)
+        let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
+        let warp = model.live?.warpMap
+        var painting = Array(retouching.waiting.values)
+        if case .painting(let points, _) = retouching.press { painting.append(points) }
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(origins.enumerated()), id: \.offset) { index, originX in
+                let isEdited = index == origins.count - 1
+                RetouchOverlay(
+                    strokes: model.retouchStrokes, picked: chrome?.pickedRetouch,
+                    painting: painting, paintRadius: healRadius, anchor: chrome?.retouchAnchor,
+                    map: { point in
+                        let pixel = CGPoint(x: point.x * longSide, y: point.y * longSide)
+                        let shown = isEdited ? warp?.edited(pixel) : nil
+                        let at = ManualMaskBrushGeometry.viewPoint(
+                            maskPoint: (isEdited ? layout : layout.withoutLens)
+                                .outputPoint(ofImage: shown ?? pixel),
+                            imageSize: layout.size, frame: frame)
+                        return CGPoint(x: originX + at.x, y: at.y)
+                    },
+                    scale: ManualMaskBrushGeometry.viewLength(
+                        maskLength: Double(longSide), imageSize: layout.size, frame: frame)
                 )
+                .frame(width: size.width, height: size.height)
+                .clipShape(PaneRect(x: originX, width: paneSize.width))
             }
         }
     }
@@ -1031,10 +1175,13 @@ private struct CanvasInputModifier: ViewModifier {
     /// which is the gesture the stroke needs.
     var isBrushing = false
     var brush: (CanvasBrushPhase, CGPoint) -> Void = { _, _ in }
-    /// `true` while "Tẩy vết" is selected: a click adds / removes a spot, a drag
+    /// `true` while the white picker is selected: a click is the tool's, a drag
     /// still pans (macOS only — the tool lives on the Mac toolbar).
     var isHealing = false
     var heal: (CGPoint) -> Void = { _ in }
+    /// `true` while "Tẩy vết" is selected (macOS only).
+    var isRetouching = false
+    var retouch: (RetouchPress) -> Void = { _ in }
     var hover: (CGPoint?) -> Void = { _ in }
 
     func body(content: Content) -> some View {
@@ -1070,6 +1217,8 @@ private struct CanvasInputModifier: ViewModifier {
                     onBrush: brush,
                     isHealing: isHealing,
                     onHeal: heal,
+                    isRetouching: isRetouching,
+                    onRetouch: retouch,
                     onHover: hover
                 )
             }
@@ -1169,6 +1318,34 @@ private struct CanvasInputModifier: ViewModifier {
         /// and the stroke has to know which of the two it is looking at.
         @State private var isPainting = false
     #endif
+}
+
+/// What the hand on "Tẩy vết" is doing. An object rather than `@State` values:
+/// one mouse event has to see what the one before it wrote, even when both come
+/// before SwiftUI has updated.
+@MainActor
+@Observable
+final class RetouchHand {
+    enum Press {
+        /// In the pane it began in, whatever the pointer does later.
+        case painting([CGPoint], paneX: CGFloat)
+        case movingSource(Int, from: CGVector, grabbed: CGPoint, paneX: CGFloat)
+        case pickingSource
+    }
+
+    var press: Press?
+    /// Painted, and waiting for a source.
+    var waiting: [UUID: [CGPoint]] = [:]
+}
+
+/// One press of the mouse with "Tẩy vết" (docs/ADR-0053), in canvas points.
+enum RetouchPress: Sendable {
+    case began(CGPoint, picksSource: Bool)
+    case moved(CGPoint)
+    /// `moved` is `false` for a click.
+    case ended(moved: Bool)
+    /// The tool was put away with the button down.
+    case cancelled
 }
 
 /// Which end of a stroke an event is. The canvas's own vocabulary, so the two

@@ -37,6 +37,17 @@ public enum BlemishBrush {
         return min(BlemishSpots.radiusRange.upperBound, max(BlemishSpots.radiusRange.lowerBound, radius))
     }
 
+    /// The size slider, 0...100: each step is the same part of the size.
+    static func size(of radius: Double) -> Double {
+        let (low, high) = (BlemishSpots.radiusRange.lowerBound, BlemishSpots.radiusRange.upperBound)
+        return 100 * log(clamp(radius) / low) / log(high / low)
+    }
+
+    static func radius(ofSize size: Double) -> Double {
+        let (low, high) = (BlemishSpots.radiusRange.lowerBound, BlemishSpots.radiusRange.upperBound)
+        return clamp(low * pow(high / low, size / 100))
+    }
+
     /// `]` (grow) or `[` (shrink).
     public static func resized(_ radius: Double, larger: Bool) -> Double {
         clamp(larger ? radius * step : radius / step)

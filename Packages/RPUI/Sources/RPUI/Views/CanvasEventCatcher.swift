@@ -36,15 +36,20 @@
         /// trackpad keeps navigating while the mouse button paints.
         var isBrushing = false
         var onBrush: (CanvasBrushPhase, CGPoint) -> Void = { _, _ in }
-        /// `true` while the "Tẩy vết" tool is selected (docs/ADR-0028). A click
+        /// `true` while the white picker is selected (docs/ADR-0029). A click
         /// (press and release without moving) is handed to ``onHeal``; a drag
         /// still pans, so the picture can be moved without switching tools; the
         /// press-and-hold peek is off, as for the brush.
         var isHealing = false
         var onHeal: (CGPoint) -> Void = { _ in }
+        /// `true` while "Tẩy vết" is selected (docs/ADR-0053): a press is the
+        /// tool's from start to end, and dragging with the right or the middle
+        /// button moves the photo.
+        var isRetouching = false
+        var onRetouch: (RetouchPress) -> Void = { _ in }
         /// The pointer's position while it is over the canvas, `nil` when it
-        /// leaves — the "Tẩy vết" brush circle follows it. Only reported while
-        /// healing.
+        /// leaves — the brush circle follows it. Only reported while a tool
+        /// has the clicks.
         var onHover: (CGPoint?) -> Void = { _ in }
 
         func makeNSView(context: Context) -> EventView {
@@ -69,6 +74,14 @@
                 DispatchQueue.main.async { [weak view] in view?.onHover?(nil) }
             }
             view.isHealing = isHealing
+            view.onRetouch = onRetouch
+            if view.isRetouching && !isRetouching {
+                DispatchQueue.main.async { [weak view] in
+                    view?.cancelRetouch()
+                    view?.onHover?(nil)
+                }
+            }
+            view.isRetouching = isRetouching
             // Disarming mid-stroke (the user hit "Xong" with the button down)
             // has to close the stroke, or the session keeps an in-flight stroke
             // no event will ever finish.
@@ -93,7 +106,27 @@
             var onHeal: ((CGPoint) -> Void)?
             var onHover: ((CGPoint?) -> Void)?
             var isHealing = false
-            /// Where a "Tẩy vết" press started, and whether it has since moved
+            var onRetouch: ((RetouchPress) -> Void)?
+            var isRetouching = false
+            /// Where the tool's press started; `nil` when none is on.
+            private var retouchStart: CGPoint?
+            private var retouchMoved = false
+
+            func cancelRetouch() {
+                guard retouchStart != nil else { return }
+                retouchStart = nil
+                onRetouch?(.cancelled)
+            }
+
+            override func rightMouseDragged(with event: NSEvent) {
+                onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+            }
+
+            override func otherMouseDragged(with event: NSEvent) {
+                onPan?(CGSize(width: event.deltaX, height: -event.deltaY))
+            }
+
+            /// Where a white-picker press started, and whether it has since moved
             /// far enough to be a pan rather than a click.
             private var healPressLocation: CGPoint?
             private var healPressDragged = false
@@ -111,13 +144,13 @@
             }
 
             override func mouseMoved(with event: NSEvent) {
-                guard isHealing || isBrushing else { return }
+                guard isHealing || isBrushing || isRetouching else { return }
                 NSCursor.crosshair.set()
                 onHover?(location(of: event))
             }
 
             override func mouseExited(with event: NSEvent) {
-                guard isHealing || isBrushing else { return }
+                guard isHealing || isBrushing || isRetouching else { return }
                 NSCursor.arrow.set()
                 onHover?(nil)
             }
@@ -164,6 +197,14 @@
             }
 
             override func mouseDown(with event: NSEvent) {
+                if isRetouching && !isBrushing {
+                    cancelHold()
+                    let at = location(of: event)
+                    retouchStart = at
+                    retouchMoved = false
+                    onRetouch?(.began(at, picksSource: event.modifierFlags.contains(.option)))
+                    return
+                }
                 if isHealing && !isBrushing {
                     cancelHold()
                     healPressLocation = location(of: event)
@@ -201,6 +242,14 @@
                     onBrush?(.moved, location(of: event))
                     return
                 }
+                if let start = retouchStart {
+                    let now = location(of: event)
+                    onHover?(now)
+                    // A hand shakes a little on a click.
+                    if hypot(now.x - start.x, now.y - start.y) > 3 { retouchMoved = true }
+                    if retouchMoved { onRetouch?(.moved(now)) }
+                    return
+                }
                 if let start = healPressLocation {
                     let now = location(of: event)
                     if hypot(now.x - start.x, now.y - start.y) > 3 { healPressDragged = true }
@@ -216,6 +265,11 @@
             }
 
             override func mouseUp(with event: NSEvent) {
+                if retouchStart != nil {
+                    retouchStart = nil
+                    onRetouch?(.ended(moved: retouchMoved))
+                    return
+                }
                 if let start = healPressLocation {
                     healPressLocation = nil
                     if !healPressDragged, isHealing { onHeal?(start) }
@@ -232,6 +286,7 @@
                 super.viewDidMoveToWindow()
                 if window == nil {
                     finishBrushStroke()
+                    cancelRetouch()
                     cancelHold()
                 }
             }

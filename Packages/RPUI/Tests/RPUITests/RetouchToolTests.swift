@@ -1,0 +1,288 @@
+import CoreGraphics
+import Foundation
+import RPCore
+import RPEngine
+import Testing
+
+@testable import RPUI
+
+/// The strokes of "Tẩy vết" as part of the photo's document, and the tool's own
+/// state (docs/ADR-0053).
+@MainActor
+@Suite("Tẩy vết strokes")
+struct RetouchToolTests {
+    /// Even grey with one dark line across the middle.
+    static func picture() throws -> CGImage {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 400, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(srgbRed: 0.7, green: 0.6, blue: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 300))
+        context.setFillColor(CGColor(srgbRed: 0.2, green: 0.1, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 148, width: 400, height: 4))
+        return try #require(context.makeImage())
+    }
+
+    static let line = (0...20).map { CGPoint(x: 0.3 + 0.01 * Double($0), y: 0.375) }
+
+    @Test("Painting finds a source, is one undo step, and survives a reopen")
+    func document() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let picture = try Self.picture()
+
+        let first = await model.addRetouchStroke(
+            Self.line, mode: .remove, radius: 0.015, feather: 0.4, opacity: 1, picture: picture)
+        #expect(first == .added(0))
+        let stroke = try #require(model.retouchStrokes.first)
+        #expect(stroke.points.count == 2)
+        // Off the line it covers.
+        #expect(abs(stroke.offset.dy) > 0.02)
+
+        let second = await model.addRetouchStroke(
+            Self.line, mode: .clone, radius: 0.015, feather: 0, opacity: 0.5,
+            anchor: CGPoint(x: 0.3, y: 0.6))
+        #expect(second == .added(1))
+        #expect(abs(model.retouchStrokes[1].offset.dy - 0.225) < 1e-9)
+        #expect(abs(model.retouchStrokes[1].offset.dx) < 1e-9)
+
+        await model.undo()
+        #expect(model.retouchStrokes == [stroke])
+        await model.redo()
+        #expect(model.retouchStrokes.count == 2)
+        await model.removeRetouchStroke(at: 0)
+        #expect(model.retouchStrokes.map(\.mode) == [.clone])
+        await model.flushPendingWrites()
+        let reopened = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        #expect(reopened.retouchStrokes == model.retouchStrokes)
+    }
+
+    @Test("No room for a source leaves the photo alone")
+    func noSource() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let across = [CGPoint(x: 0.1, y: 0.1), CGPoint(x: 0.9, y: 0.65), CGPoint(x: 0.1, y: 0.65)]
+        let result = await model.addRetouchStroke(
+            across, mode: .remove, radius: 0.1, feather: 0.4, opacity: 1,
+            picture: try Self.picture())
+        #expect(result == .noSource)
+        #expect(!model.hasRetouching && !model.canUndo)
+    }
+
+    @Test("The source can be dragged but stays on the photo; another can be asked for")
+    func source() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let picture = try Self.picture()
+        _ = await model.addRetouchStroke(
+            Self.line, mode: .remove, radius: 0.015, feather: 0.4, opacity: 1, picture: picture)
+        let whole = CGSize(width: 1, height: 0.75)
+
+        model.moveRetouchSource(at: 0, to: CGVector(dx: 0.1, dy: 0.05), in: whole)
+        #expect(model.retouchStrokes[0].offset == CGVector(dx: 0.1, dy: 0.05))
+        model.moveRetouchSource(at: 0, to: CGVector(dx: 5, dy: -5), in: whole)
+        let stroke = model.retouchStrokes[0]
+        let box = stroke.bounds.offsetBy(dx: stroke.offset.dx, dy: stroke.offset.dy)
+        #expect(abs(box.maxX - 1) < 1e-9 && abs(box.minY) < 1e-9)
+        await model.commitEditState()
+
+        let chrome = EditorChrome()
+        chrome.macTool = .heal
+        chrome.pickedRetouch = 0
+        var seen: Set<CGVector> = []
+        for _ in 0..<3 {
+            #expect(await model.findAnotherRetouchSource(
+                for: 0, tried: Array(seen), picture: picture))
+            #expect(seen.insert(model.retouchStrokes[0].offset).inserted)
+        }
+    }
+
+    @Test("Đặt lại takes the strokes and the dots, and leaves what Mụn found")
+    func reset() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        var state = model.activeEditState
+        let mark = DetectedBlemish(spot: BlemishSpot(x: 0.8, y: 0.2, radius: 0.01), contrast: 0.5, isMole: false)
+        AutoBlemishes.write(AutoBlemishes(marks: []).updated(with: [mark]), into: &state)
+        model.replaceActiveEditState(state)
+        await model.commitEditState()
+        await model.toggleBlemishSpot(at: CGPoint(x: 0.3, y: 0.2), radius: 0.01)
+        _ = await model.addRetouchStroke(
+            Self.line, mode: .heal, radius: 0.015, feather: 0.4, opacity: 1,
+            anchor: CGPoint(x: 0.3, y: 0.6))
+        #expect(model.hasRetouching)
+        await model.clearRetouching()
+        #expect(!model.hasRetouching)
+        #expect(model.autoBlemishes?.marks.count == 1)
+    }
+
+    @Test("The tool holds the panel, forgets its stroke when put away, and shares no click")
+    func chrome() {
+        let chrome = EditorChrome()
+        chrome.tab = .edit
+        chrome.presetLibrary = .templates
+        chrome.macTool = .heal
+        #expect(chrome.presetLibrary == nil)
+        chrome.retouchMode = .clone
+        chrome.retouchAnchor = CGPoint(x: 0.1, y: 0.1)
+        chrome.pickedRetouch = 2
+        chrome.triedSources = [.zero]
+        chrome.pickedRetouch = 1
+        #expect(chrome.triedSources.isEmpty)
+        chrome.retouchMode = .remove
+        #expect(chrome.retouchAnchor == nil)
+        chrome.macTool = .pan
+        #expect(chrome.pickedRetouch == nil)
+    }
+
+    @Test("The size slider covers every size and comes back to the same one")
+    func size() {
+        for radius in [0.001, 0.006, 0.02, 0.1] {
+            #expect(abs(BlemishBrush.radius(ofSize: BlemishBrush.size(of: radius)) - radius) < 1e-9)
+        }
+        #expect(BlemishBrush.size(of: 0.001) == 0 && BlemishBrush.size(of: 0.1) == 100)
+    }
+}
+
+#if os(macOS)
+    import AppKit
+    import SwiftUI
+
+    /// The mouse on the real canvas, in a window that is never shown.
+    @MainActor
+    @Suite("Tẩy vết on the canvas", .serialized)
+    struct RetouchCanvasTests {
+        @MainActor final class Stage {
+            let model: EditorModel
+            let chrome = EditorChrome()
+            let host: NSView
+            let window: NSWindow
+            let events: CanvasEventCatcher.EventView
+            /// The 400 x 300 photo fills a 400 x 300 canvas.
+            static let size = CGSize(width: 400, height: 300)
+
+            init(_ model: EditorModel) async throws {
+                self.model = model
+                chrome.tab = .edit
+                host = NSHostingView(
+                    rootView: CanvasView(model: model, cache: PreviewImageCache(), chrome: chrome)
+                        .frame(width: Self.size.width, height: Self.size.height))
+                window = NSWindow(
+                    contentRect: CGRect(origin: .zero, size: Self.size), styleMask: .borderless,
+                    backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.contentView = host
+                func find(_ view: NSView) -> CanvasEventCatcher.EventView? {
+                    if let found = view as? CanvasEventCatcher.EventView { return found }
+                    return view.subviews.lazy.compactMap(find).first
+                }
+                var found: CanvasEventCatcher.EventView?
+                for _ in 0..<4000 {
+                    host.layoutSubtreeIfNeeded()
+                    found = find(host)
+                    if found != nil { break }
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                events = try #require(found)
+            }
+
+            /// Returns at once when `done`. The limit is for the whole suite running
+            /// at the same time.
+            func settle(until done: () -> Bool) async throws {
+                for _ in 0..<4000 {
+                    host.layoutSubtreeIfNeeded()
+                    if done() { return }
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+            }
+
+            /// `points` from the canvas's top-left corner.
+            func drag(_ points: [CGPoint], option: Bool = false) throws {
+                func event(_ type: NSEvent.EventType, _ at: CGPoint) throws -> NSEvent {
+                    try #require(
+                        NSEvent.mouseEvent(
+                            with: type, location: events.convert(at, to: nil),
+                            modifierFlags: option ? .option : [], timestamp: 0,
+                            windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                            clickCount: 1, pressure: 1))
+                }
+                events.mouseDown(with: try event(.leftMouseDown, points[0]))
+                for point in points.dropFirst() {
+                    events.mouseDragged(with: try event(.leftMouseDragged, point))
+                }
+                events.mouseUp(with: try event(.leftMouseUp, points[points.count - 1]))
+            }
+        }
+
+        static func project() throws -> (TempProject, URL) {
+            var temp = try TempProject(shots: 0)
+            let url = temp.root.appendingPathComponent("LINE.png")
+            let picture = NSBitmapImageRep(cgImage: try RetouchToolTests.picture())
+            try #require(picture.representation(using: .png, properties: [:])).write(to: url)
+            try temp.store.addShot(copyingOriginalAt: url, into: &temp.project)
+            return (temp, temp.store.bundleURL)
+        }
+
+        @Test("Paint, pick, drag the source, ⌥-click, click a dot")
+        func mouse() async throws {
+            let (temp, bundle) = try Self.project()
+            defer { temp.cleanUp() }
+            // No live preview: a Metal view waits a second per frame in a hidden
+            // window, and holds up every other test.
+            let model = try await EditorModel.open(bundleURL: bundle)
+            let stage = try await Stage(model)
+            defer { stage.window.contentView = nil }
+            let chrome = stage.chrome
+            chrome.macTool = .heal
+            try await stage.settle(until: { stage.events.isRetouching })
+            #expect(stage.events.isRetouching)
+            let before = model.viewport
+
+            // Xoá, along the dark line.
+            try stage.drag(stride(from: 100.0, through: 200, by: 10).map { CGPoint(x: $0, y: 150) })
+            try await stage.settle(until: { chrome.pickedRetouch == 0 })
+            let first = try #require(model.retouchStrokes.first)
+            #expect(chrome.pickedRetouch == 0 && first.mode == .remove)
+            #expect(abs(first.points[0].x - 0.25) < 0.004 && abs(first.points[0].y - 0.375) < 0.004)
+            #expect(abs(first.points[1].x - 0.5) < 0.004)
+            #expect(model.viewport == before)
+
+            // Its source follows the mouse.
+            let source = CGPoint(
+                x: 150 + first.offset.dx * 400, y: 150 + first.offset.dy * 400)
+            try stage.drag([source, CGPoint(x: source.x + 20, y: source.y + 8)])
+            try await stage.settle(until: { model.retouchStrokes[0].offset != first.offset })
+            let moved = model.retouchStrokes[0].offset
+            #expect(abs(moved.dx - first.offset.dx - 0.05) < 0.004)
+            #expect(abs(moved.dy - first.offset.dy - 0.02) < 0.004)
+            #expect(model.retouchStrokes.count == 1)
+
+            // Sao chép, from where ⌥ pointed.
+            chrome.retouchMode = .clone
+            try stage.drag([CGPoint(x: 300, y: 60)], option: true)
+            #expect(chrome.retouchAnchor != nil)
+            try stage.drag([CGPoint(x: 300, y: 150)])
+            try await stage.settle(until: { model.retouchStrokes.count == 2 })
+            #expect(model.retouchStrokes.last?.mode == .clone)
+            #expect(abs((model.retouchStrokes.last?.offset.dy ?? 0) + 0.225) < 0.004)
+
+            // A click on the first one picks it, and the next is of its kind.
+            try stage.drag([CGPoint(x: 120, y: 150)])
+            #expect(chrome.pickedRetouch == 0 && chrome.retouchMode == .remove)
+
+            // With Xoá a click is a dot, and a second takes it away.
+            try stage.drag([CGPoint(x: 60, y: 60)])
+            try await stage.settle(until: { model.blemishSpots.count == 1 })
+            #expect(model.blemishSpots.count == 1 && model.retouchStrokes.count == 2)
+            try stage.drag([CGPoint(x: 60, y: 60)])
+            try await stage.settle(until: { model.blemishSpots.isEmpty })
+            #expect(model.blemishSpots.isEmpty)
+        }
+    }
+#endif

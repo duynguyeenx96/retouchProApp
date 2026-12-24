@@ -1,0 +1,281 @@
+import RPCore
+import RPEngine
+import SwiftUI
+
+/// "Tẩy vết" in the panel slot while the tool is on, laid out like Lightroom's
+/// (docs/ADR-0053). The sliders belong to the stroke that is picked, and to the
+/// next one when none is.
+struct RetouchPanel: View {
+    @Bindable var model: EditorModel
+    @Bindable var chrome: EditorChrome
+
+    private var picked: (index: Int, stroke: RetouchStroke)? {
+        let strokes = model.retouchStrokes
+        guard let index = chrome.pickedRetouch, strokes.indices.contains(index) else { return nil }
+        return (index, strokes[index])
+    }
+
+    private var mode: RetouchMode { picked?.stroke.mode ?? chrome.retouchMode }
+    private var radius: Double {
+        picked?.stroke.radius ?? chrome.healRadius ?? model.defaultBlemishRadius
+    }
+    private var longSide: Double {
+        let size = model.live?.sourceSize ?? .zero
+        return max(size.width, size.height)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 9) {
+                Image(systemName: EditorChrome.MacTool.heal.systemImage)
+                    .font(.system(size: 15))
+                    .foregroundStyle(RPTheme.accent)
+                Text(EditorChrome.MacTool.heal.title)
+                    .font(RPTheme.text(14, weight: .semibold))
+                    .foregroundStyle(RPTheme.textPrimary)
+                Spacer()
+                RPSecondaryButton(
+                    title: "Đặt lại", horizontalPadding: 8, verticalPadding: 3, cornerRadius: 6,
+                    fontSize: 12, isEnabled: model.hasRetouching
+                ) {
+                    chrome.pickedRetouch = nil
+                    Task { await model.clearRetouching() }
+                }
+                .help("Bỏ hết các vết đã tẩy bằng tay. Các nốt do Mụn tìm ra vẫn còn")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
+            Divider().overlay(RPTheme.hairline)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 6) {
+                        ForEach(RetouchMode.allCases, id: \.self) { modeButton($0) }
+                    }
+                    note(mode.help)
+                    RPSectionLabel(title: picked == nil ? "Cọ" : "Vết đang chọn")
+                    sliders
+                    if let picked { actions(picked.index) }
+                    if let message = chrome.retouchMessage {
+                        Text(message)
+                            .font(RPTheme.text(11.5))
+                            .foregroundStyle(RPTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Divider().overlay(RPTheme.hairline)
+                    note(keys)
+                }
+                .padding(16)
+            }
+            Divider().overlay(RPTheme.hairline)
+            RPPrimaryButton(title: "Xong", fillsWidth: true) { chrome.macTool = .pan }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+        }
+    }
+
+    private var keys: String {
+        var lines = [
+            "Phím [ và ] đổi cỡ cọ. Cuộn để di chuyển ảnh, giữ ⌥ và cuộn để phóng to.",
+            "Bấm vào vết đã tô để chọn lại, rồi kéo vòng lấy mẫu, đổi kiểu hoặc nhấn phím ⌫ để bỏ.",
+        ]
+        switch chrome.retouchMode {
+        case .remove: lines.append("Chấm tròn thì bấm thêm lần nữa là bỏ.")
+        case .heal, .clone:
+            lines.append("Giữ ⌥ và bấm để chọn trước chỗ lấy mẫu, sau đó tô lên vết.")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(RPTheme.text(11))
+            .foregroundStyle(RPTheme.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func modeButton(_ mode: RetouchMode) -> some View {
+        let isOn = mode == self.mode
+        return Button {
+            chrome.retouchMode = mode
+            guard let picked else { return }
+            model.changeRetouchStroke(at: picked.index) { $0.mode = mode }
+            Task { await model.commitEditState() }
+        } label: {
+            VStack(spacing: 4) {
+                Image(systemName: mode.systemImage).font(.system(size: 15))
+                Text(mode.title).font(RPTheme.text(11.5, weight: .medium))
+            }
+            .foregroundStyle(isOn ? RPTheme.accent : RPTheme.textSecondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+            .background(
+                isOn ? RPTheme.accentSoft : RPTheme.fillNeutral,
+                in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .help(mode.help)
+        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder private var sliders: some View {
+        RPSliderRow(
+            label: longSide > 0 ? "Cỡ · \(Int((2 * radius * longSide).rounded())) px" : "Cỡ",
+            direction: "Phím [ và ] cũng đổi cỡ cọ",
+            value: BlemishBrush.size(of: radius),
+            onChange: { value in
+                let radius = BlemishBrush.radius(ofSize: value)
+                chrome.healRadius = radius
+                change { $0.radius = radius }
+            }, onCommit: commit)
+        RPSliderRow(
+            label: "Viền mềm", direction: "Càng cao thì viền càng tan dần vào xung quanh",
+            value: (picked?.stroke.feather ?? chrome.retouchFeather) * 100,
+            onChange: { value in
+                chrome.retouchFeather = value / 100
+                change { $0.feather = value / 100 }
+            }, onCommit: commit)
+        RPSliderRow(
+            label: "Độ đậm", direction: "Thấp hơn thì vết cũ còn lộ ra một phần",
+            value: (picked?.stroke.opacity ?? chrome.retouchOpacity) * 100,
+            onChange: { value in
+                chrome.retouchOpacity = value / 100
+                change { $0.opacity = value / 100 }
+            }, onCommit: commit)
+    }
+
+    private func change(_ edit: (inout RetouchStroke) -> Void) {
+        guard let picked else { return }
+        model.changeRetouchStroke(at: picked.index, edit)
+    }
+
+    private func commit() {
+        guard picked != nil else { return }
+        Task { await model.commitEditState() }
+    }
+
+    private func actions(_ index: Int) -> some View {
+        HStack(spacing: 8) {
+            RPSecondaryButton(title: "Tìm nguồn khác", fontSize: 12) {
+                Task { await chrome.findAnotherSource(for: index, in: model) }
+            }
+            .help("Để máy tìm một chỗ lấy mẫu khác cho vết này")
+            RPSecondaryButton(title: "Bỏ vết này", fontSize: 12) {
+                chrome.pickedRetouch = nil
+                Task { await model.removeRetouchStroke(at: index) }
+            }
+        }
+    }
+}
+
+extension EditorChrome {
+    func findAnotherSource(for index: Int, in model: EditorModel) async {
+        let strokes = model.retouchStrokes
+        guard strokes.indices.contains(index) else { return }
+        triedSources.append(strokes[index].offset)
+        if await model.findAnotherRetouchSource(for: index, tried: triedSources) {
+            retouchMessage = nil
+        } else {
+            // Round again next time.
+            triedSources = []
+            retouchMessage = "Không còn chỗ nào khác hợp để lấy mẫu. Bấm lại để thử từ đầu, hoặc kéo vòng lấy mẫu bằng tay."
+        }
+    }
+
+    /// Puts away what belongs to the photo that was open.
+    func forgetRetouching() {
+        pickedRetouch = nil
+        retouchAnchor = nil
+        retouchMessage = nil
+    }
+}
+
+/// The strokes over the canvas: a faint outline each, and for the picked one its
+/// source and the line between them.
+struct RetouchOverlay: View {
+    let strokes: [RetouchStroke]
+    let picked: Int?
+    /// Being painted, or waiting for a source.
+    let painting: [[CGPoint]]
+    let paintRadius: Double
+    let anchor: CGPoint?
+    /// Long-side fractions to the canvas.
+    let map: (CGPoint) -> CGPoint
+    /// Points of the canvas per long side.
+    let scale: CGFloat
+
+    var body: some View {
+        Canvas { context, _ in
+            for (index, stroke) in strokes.enumerated() where index != picked {
+                let outline = shape(stroke.points, radius: stroke.radius, map)
+                context.stroke(
+                    outline, with: .color(.white.opacity(0.4)),
+                    style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            }
+            for points in painting {
+                let area = shape(points, radius: paintRadius, map)
+                context.fill(area, with: .color(.white.opacity(0.35)))
+            }
+            if let picked, strokes.indices.contains(picked) {
+                draw(strokes[picked], map, in: context)
+            }
+            if let anchor {
+                let at = map(anchor)
+                var cross = Path()
+                cross.move(to: CGPoint(x: at.x - 8, y: at.y))
+                cross.addLine(to: CGPoint(x: at.x + 8, y: at.y))
+                cross.move(to: CGPoint(x: at.x, y: at.y - 8))
+                cross.addLine(to: CGPoint(x: at.x, y: at.y + 8))
+                line(cross, in: context)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func draw(
+        _ stroke: RetouchStroke, _ map: (CGPoint) -> CGPoint, in context: GraphicsContext
+    ) {
+        let moved = stroke.points.map {
+            CGPoint(x: $0.x + stroke.offset.dx, y: $0.y + stroke.offset.dy)
+        }
+        line(shape(stroke.points, radius: stroke.radius, map), in: context)
+        line(shape(moved, radius: stroke.radius, map), in: context, dash: [5, 3])
+        let middle = stroke.points.count / 2
+        let (from, to) = (map(moved[middle]), map(stroke.points[middle]))
+        var link = Path()
+        link.move(to: from)
+        link.addLine(to: to)
+        // The head points at what is covered.
+        let angle = atan2(to.y - from.y, to.x - from.x)
+        for turn in [-0.45, 0.45] {
+            link.move(to: to)
+            link.addLine(
+                to: CGPoint(x: to.x - 8 * cos(angle + turn), y: to.y - 8 * sin(angle + turn)))
+        }
+        line(link, in: context)
+    }
+
+    private func line(_ path: Path, in context: GraphicsContext, dash: [CGFloat] = []) {
+        context.stroke(path, with: .color(.black.opacity(0.5)), lineWidth: 3)
+        context.stroke(
+            path, with: .color(.white.opacity(0.95)), style: StrokeStyle(lineWidth: 1.2, dash: dash))
+    }
+
+    private func shape(
+        _ points: [CGPoint], radius: Double, _ map: (CGPoint) -> CGPoint
+    ) -> Path {
+        let r = max(2, radius * scale)
+        let shown = points.map(map)
+        guard let first = shown.first else { return Path() }
+        guard shown.count > 1 else {
+            return Path(ellipseIn: CGRect(x: first.x - r, y: first.y - r, width: 2 * r, height: 2 * r))
+        }
+        var path = Path()
+        path.addLines(shown)
+        return path.strokedPath(StrokeStyle(lineWidth: 2 * r, lineCap: .round, lineJoin: .round))
+            .normalized(eoFill: false)
+    }
+}

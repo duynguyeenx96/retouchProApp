@@ -40,6 +40,8 @@ struct SliderPanelView: View {
             // "Mẫu"/"Looks" split the kind used to pick between).
             if chrome.macTool == .crop {
                 CropPanel(model: model, chrome: chrome)
+            } else if chrome.macTool == .heal {
+                RetouchPanel(model: model, chrome: chrome)
             } else if chrome.presetLibrary != nil, !presetsAreDocked {
                 PresetLibraryView(
                     model: model, library: library,

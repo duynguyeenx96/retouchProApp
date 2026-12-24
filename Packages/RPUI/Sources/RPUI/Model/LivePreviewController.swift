@@ -62,6 +62,8 @@ public final class LivePreviewController {
     public private(set) var faces: [FaceRenderInput] = []
     /// Pixel size of the texture being edited (the decoded preview).
     public private(set) var sourceSize: CGSize = .zero
+    /// The decoded photo itself: "Tẩy vết" looks for its sources in it.
+    @ObservationIgnored private(set) var picture: PreviewImage?
     /// Content hash of the open shot, so a re-open of the same shot is free.
     public private(set) var openContentHash: String?
     /// `true` between ``open(_:contentHash:editState:)`` and its completion.
@@ -315,12 +317,14 @@ public final class LivePreviewController {
         do {
             try renderer.setSource(image.cgImage)
             sourceSize = image.pixelSize
+            picture = image
             openContentHash = contentHash
             renderer.setRAW(raw)
         } catch {
             failureMessage = String(describing: error)
             openContentHash = nil
             sourceSize = .zero
+            picture = nil
             return
         }
         // Synchronous and before the analyses: the brush is user input, so the
@@ -392,6 +396,7 @@ public final class LivePreviewController {
         renderer.clearSource()
         faces = []
         sourceSize = .zero
+        picture = nil
         openContentHash = nil
         faceAnalysisRan = false
         detectionNotices = [:]

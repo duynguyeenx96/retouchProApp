@@ -19,6 +19,9 @@ enum EditorKey: Hashable {
     case auto
     /// R, the crop tool on and off. Only the edit tab has it.
     case crop
+    /// Q, "Tẩy vết" on and off, and ⌫ for its picked stroke. Only the edit tab
+    /// has them.
+    case retouch, delete
     /// Tab, the side panels away and back. Only the edit tab has it.
     case panels
     /// \, held down: the original while it is down. Only the edit tab has it.
@@ -43,6 +46,7 @@ enum EditorKey: Hashable {
                 case NSRightArrowFunctionKey: self = .move(1)
                 case NSUpArrowFunctionKey: self = .moveRow(-1)
                 case NSDownArrowFunctionKey: self = .moveRow(1)
+                case NSDeleteCharacter, NSBackspaceCharacter, NSDeleteFunctionKey: self = .delete
                 default:
                     if let stars = Int(key), 0...5 ~= stars {
                         self = .rate(stars)
@@ -50,6 +54,8 @@ enum EditorKey: Hashable {
                         self = .flag(flag)
                     } else if key == "r" {
                         self = .crop
+                    } else if key == "q" {
+                        self = .retouch
                     } else if key == "\\" {
                         self = .original(isHeld: true)
                     } else if key == "\t" {
@@ -163,7 +169,7 @@ extension EditorModel {
     ) -> Bool {
         if case .moveRow = key, columns == nil { return false }
         switch key {
-        case .crop, .panels, .original: return false
+        case .crop, .retouch, .delete, .panels, .original: return false
         case .auto:
             // Not in the queue of keys: a long run would hold the arrows up.
             Task { await autoAdjust() }
@@ -184,7 +190,7 @@ extension EditorModel {
             case .undoBatch: await undoLastBatch()
             case .selectAll: await selectAllShots(visible: visible())
             case .selectOne: await collapseSelection()
-            case .crop, .panels, .original, .auto: break
+            case .crop, .retouch, .delete, .panels, .original, .auto: break
             }
         }
         return true

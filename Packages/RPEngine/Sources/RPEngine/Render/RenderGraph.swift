@@ -26,6 +26,8 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     /// is already clean, before Warp so spot coordinates are original-image
     /// coordinates.
     case blemish = 150
+    /// The tool's strokes, over its dots (``RetouchRenderNode``, docs/ADR-0053).
+    case retouch = 160
     case skin = 200
     case warp = 300
     case eyesTeeth = 400
@@ -350,6 +352,7 @@ public final class RenderGraph: @unchecked Sendable {
         }
         if RPEngineFeatureFlags.blemishHeal {
             nodes.append(try BlemishHealRenderNode(context: context))
+            nodes.append(try RetouchRenderNode(context: context))
         }
         if RPEngineFeatureFlags.skinSliders {
             nodes.append(try SkinRenderNode(context: context))
