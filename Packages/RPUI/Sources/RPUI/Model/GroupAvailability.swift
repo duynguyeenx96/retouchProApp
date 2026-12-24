@@ -45,7 +45,9 @@ enum GroupAvailability {
         /// No `LivePreviewController` at all: no Metal device, or the graph
         /// refused to build.
         case absent
-        /// There is one, but it has no picture on the GPU yet.
+        /// The photo is still being read or analysed.
+        case opening
+        /// There is one, but it has no picture on the GPU.
         case notReady
         /// Rendering. `faceAnalysisRan` distinguishes "we looked and there is no
         /// face in this photo" from "we never got to look" (the Core ML models
@@ -86,6 +88,8 @@ enum GroupAvailability {
             switch preview {
             case .absent:
                 return "Máy này không có preview GPU."
+            case .opening:
+                return "Đang mở ảnh…"
             case .notReady:
                 return "Preview GPU chưa sẵn sàng."
             case .ready where section.worksOnSkin:
@@ -136,6 +140,7 @@ enum GroupAvailability {
     @MainActor
     static func previewState(of live: LivePreviewController?) -> PreviewState {
         guard let live else { return .absent }
+        if live.isPreparing { return .opening }
         guard live.isReady else { return .notReady }
         return .ready(faceAnalysisRan: live.faceAnalysisRan)
     }

@@ -66,8 +66,10 @@ public final class LivePreviewController {
     @ObservationIgnored private(set) var picture: PreviewImage?
     /// Content hash of the open shot, so a re-open of the same shot is free.
     public private(set) var openContentHash: String?
-    /// `true` between ``open(_:contentHash:editState:)`` and its completion.
-    public private(set) var isPreparing = false
+    /// `true` while a shot is being read from its file, uploaded and analysed.
+    public var isPreparing: Bool { openings > 0 }
+    /// A count: leafing through photos starts the next one before the last has given up.
+    private var openings = 0
     /// Set when the GPU path is unusable; the canvas then shows the CPU-decoded
     /// image instead.
     public private(set) var failureMessage: String?
@@ -302,7 +304,7 @@ public final class LivePreviewController {
         }
         manualMaskDocument = manualMaskStrokes
         lensProfile = rawURL.flatMap(LensProfileReader.profile(of:))
-        isPreparing = true
+        beginOpening()
         failureMessage = nil
         faces = []
         faceAnalysisRan = false
@@ -312,7 +314,7 @@ public final class LivePreviewController {
         // missing hairline.
         detectionNotices = [:]
         clearShotMasks()
-        defer { isPreparing = false }
+        defer { endOpening() }
 
         do {
             try renderer.setSource(image.cgImage)
@@ -361,6 +363,11 @@ public final class LivePreviewController {
 
         await prepareShotMasks(for: image, contentHash: contentHash)
     }
+
+    /// Called before the file is read, which for a RAW photo can take seconds.
+    /// Until then nothing is on the GPU, and that is not a fault to report.
+    func beginOpening() { openings += 1 }
+    func endOpening() { openings -= 1 }
 
     /// The developer a photo needs **before** it is shown: its exposure or white
     /// balance is made in the RAW, and showing it without would flash other

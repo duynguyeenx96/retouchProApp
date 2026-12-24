@@ -1108,6 +1108,8 @@ struct CanvasView: View {
             return
         }
         loadFailure = nil
+        model.live?.beginOpening()
+        defer { model.live?.endOpening() }
         #if os(macOS)
             // The previous shot's reading describes the previous shot. Dropped
             // before the new one is decoded, so the overlay disappears rather

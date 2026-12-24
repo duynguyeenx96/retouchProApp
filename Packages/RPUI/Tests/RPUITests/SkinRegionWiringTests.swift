@@ -64,6 +64,24 @@ struct SkinRegionWiringTests {
         #expect(try reason(Panel.eyes, hasSkin: true) == "Không nhận diện được khuôn mặt trong ảnh này.")
     }
 
+    @Test("A photo still being read is opening, not a broken GPU")
+    func opening() throws {
+        let live = try #require(LivePreviewController.standard())
+        #expect(GroupAvailability.previewState(of: live) == .notReady)
+        // Two at once: the photo left behind ends after the next one began.
+        live.beginOpening()
+        live.beginOpening()
+        live.endOpening()
+        #expect(live.isPreparing)
+        #expect(GroupAvailability.previewState(of: live) == .opening)
+        live.endOpening()
+        #expect(!live.isPreparing)
+        #expect(
+            GroupAvailability.blockedReason(
+                section: try #require(SliderPanelLayout.section(forKey: Panel.eyes)),
+                detectedFaceCount: 0, preview: .opening, notices: [:]) == "Đang mở ảnh…")
+    }
+
     @Test("Mask strokes and skin strokes are cleared apart, each in one undo step")
     func document() async throws {
         let temp = try TempProject(shots: 1)
