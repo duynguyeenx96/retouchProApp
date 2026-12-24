@@ -41,4 +41,4 @@ hair, sleeves and a fan for skin.
 
 * Cloth or straw of exactly the skin's colour, which needs "Bớt vùng da".
 * No hand-painted truth exists for the photos, so no score, only the look of them.
-* Not run on an iPhone.
+* Not run on an iPhone. (Measured and on since ADR-0055.)

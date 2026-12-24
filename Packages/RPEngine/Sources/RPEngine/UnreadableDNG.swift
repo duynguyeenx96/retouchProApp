@@ -47,15 +47,7 @@ public enum UnreadableDNG {
 
     private static func developsToBlack(_ url: URL) -> Bool {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return false }
-        #if os(macOS)
-            let small = autoreleasepool { ImageDecoder.develop(url, longEdge: 256) }
-        #else
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceThumbnailMaxPixelSize: 256,
-            ]
-            let small = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        #endif
+        let small = autoreleasepool { ImageDecoder.develop(url, longEdge: 256) }
         guard let developed = small,
             let preview = preview(of: source, maxPixelSize: 256)
         else { return false }

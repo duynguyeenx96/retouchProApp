@@ -68,6 +68,13 @@ public final class RAWDeveloper: @unchecked Sendable {
     static let temperatureScale = 0.8
     static let tintUnits = 18.0
 
+    #if os(iOS)
+        /// What the kept context may hold. iOS's own limit is under the 262 MB a 33 MP
+        /// mosaic takes: it was read again on every change, 158 ms instead of 6
+        /// (iPhone 16 Pro, docs/ADR-0055).
+        static let keptMegabytes = 1024
+    #endif
+
     private let lock = NSLock()
     private let context: MetalContext
     private let ciContext: CIContext
@@ -95,12 +102,14 @@ public final class RAWDeveloper: @unchecked Sendable {
         height = Int(size.height)
         asShotKelvin = Double(filter.neutralTemperature)
         asShotTint = Double(filter.neutralTint)
-        ciContext = CIContext(
-            mtlCommandQueue: context.commandQueue,
-            options: [
-                .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
-                .workingFormat: CIFormat.RGBAh, .cacheIntermediates: keepsIntermediates,
-            ])
+        var options: [CIContextOption: Any] = [
+            .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
+            .workingFormat: CIFormat.RGBAh, .cacheIntermediates: keepsIntermediates,
+        ]
+        #if os(iOS)
+            if keepsIntermediates { options[.memoryTarget] = Self.keptMegabytes }
+        #endif
+        ciContext = CIContext(mtlCommandQueue: context.commandQueue, options: options)
         let native = filter.nativeSize
         filter.scaleFactor = Self.scaleFactor(
             for: max(size.width, size.height) / max(native.width, native.height))

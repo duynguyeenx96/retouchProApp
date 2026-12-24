@@ -337,26 +337,10 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
 /// feature whose engine, kernel and numbers all shipped (docs/ADR-0020,
 /// docs/ADR-0021, docs/ADR-0022).
 public enum PanelFeatureGate: Hashable, Sendable {
-    /// "Tạo khối" — docs/ADR-0020. The lobes, the kernel branch and the golden /
-    /// selectivity / speed numbers are all merged and measured on a Mac; the
-    /// flag stays off until there is an iPhone figure, which is the same bar
-    /// "Khoá nền" is held to (docs/ADR-0018).
+    // All three are on in the app (docs/ADR-0045, 0049, 0055); `RPDisableGroups` turns
+    // them off.
     case contourSliders
-
-    /// "Sửa da" — docs/ADR-0021. The classifier, the union kernel, the subject
-    /// intersection and the tone-ladder numbers are all merged; the flag stays
-    /// off for the same iPhone reason as the other two, and here it is sharper:
-    /// `VNGeneratePersonSegmentationRequest` has **no Simulator implementation
-    /// at all**, so the ~35 ms/shot this feature spends (17 ms segmentation +
-    /// 17.8 ms classifier at a 2048 px preview, macOS) has never been measured
-    /// on an A-series chip.
     case bodySkinSync
-
-    /// "Đầu" — docs/ADR-0022. The hair trace, the expanded ring, the MLS
-    /// handles and the golden / round-trip / speed numbers are all merged and
-    /// measured on a Mac and on the Simulator; the flag stays off for the same
-    /// reason as the other two, the standing "no number from a real iPhone"
-    /// blocker (docs/ADR-0018).
     case headSliders
 
     /// Whether this build has the effect switched on.
@@ -374,11 +358,11 @@ public enum PanelFeatureGate: Hashable, Sendable {
     public var offReason: String {
         switch self {
         case .contourSliders:
-            "Tạo khối đang tắt trong bản dựng này — chưa đo tốc độ trên iPhone thật."
+            "Tạo khối đang tắt trong bản dựng này."
         case .bodySkinSync:
-            "Sửa da đang tắt trong bản dựng này — chưa đo tốc độ trên iPhone thật."
+            "Sửa da đang tắt trong bản dựng này."
         case .headSliders:
-            "Đầu đang tắt trong bản dựng này — chưa đo tốc độ trên iPhone thật."
+            "Đầu đang tắt trong bản dựng này."
         }
     }
 }

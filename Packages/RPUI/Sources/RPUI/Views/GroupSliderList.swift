@@ -215,36 +215,44 @@ struct GroupTabRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            item(RailLayout.colorItem)
-                .padding(.leading, 6)
-                .padding(.top, 6)
-                .padding(.bottom, 4)
-            Rectangle()
-                .fill(RPTheme.hairlineStrong)
-                .frame(width: 1, height: 34)
-                .padding(.horizontal, 3)
+            item(RailLayout.colorItem).padding(.leading, 6)
+            separator
             ScrollView(.horizontal) {
                 HStack(spacing: 2) {
-                    if let model { PhoneToolTabs(model: model, chrome: chrome) }
-                    ForEach(RailLayout.items) { railItem in
+                    ForEach(RailLayout.phoneItems) { railItem in
                         item(railItem)
+                        // Next to what it is part of.
+                        if railItem.id == "skinGroup", let model {
+                            PhoneToolTabs(model: model, chrome: chrome)
+                        }
                     }
                 }
-                .padding(.horizontal, 6)
-                .padding(.top, 6)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 4)
             }
             .scrollIndicators(.hidden)
+            if let model {
+                separator
+                PhoneAutoTab(model: model).padding(.trailing, 6)
+            }
         }
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
+
+    private var separator: some View {
+        Rectangle()
+            .fill(RPTheme.hairlineStrong)
+            .frame(width: 1, height: 34)
+            .padding(.horizontal, 3)
     }
 
     /// One tab, used both for the pinned Màu chip and for the scrolling ones so
     /// the two cannot end up looking different.
     @ViewBuilder
     private func item(_ item: RailItemDescriptor) -> some View {
-        let isActive = chrome.isRailItemActive(item)
+        let isActive = chrome.isPhoneItemActive(item)
         Button {
-            chrome.selectRailItem(item)
+            withAnimation(.easeOut(duration: 0.2)) { chrome.selectPhoneItem(item) }
         } label: {
             PhoneTab(
                 systemImage: item.systemImage, label: item.label, isActive: isActive,
@@ -298,22 +306,11 @@ struct PhoneTab: View {
     }
 }
 
-/// "Tự động", "Cắt & xoay" and "Tẩy vết" in the phone's bottom row.
-struct PhoneToolTabs: View {
+/// "Tự động", at the trailing end of the phone's bottom row and never scrolled away.
+struct PhoneAutoTab: View {
     let model: EditorModel
-    @Bindable var chrome: EditorChrome
 
     var body: some View {
-        auto
-        tool(.crop, label: "Cắt & xoay", hasDot: !model.crop.isIdentity)
-        tool(.heal, label: "Tẩy vết", hasDot: model.hasRetouching)
-        Rectangle()
-            .fill(RPTheme.hairlineStrong)
-            .frame(width: 1, height: 34)
-            .padding(.horizontal, 3)
-    }
-
-    @ViewBuilder private var auto: some View {
         if let progress = model.autoProgress {
             let isBatch = progress.total > 1
             Button { model.stopAuto() } label: {
@@ -335,6 +332,17 @@ struct PhoneToolTabs: View {
             .opacity(isEnabled ? 1 : RPTheme.lockedOpacity)
             .accessibilityLabel(count > 1 ? "Tự động chỉnh \(count) ảnh" : "Tự động chỉnh ảnh")
         }
+    }
+}
+
+/// "Tẩy vết" and "Cắt & xoay" in the phone's bottom row.
+struct PhoneToolTabs: View {
+    let model: EditorModel
+    @Bindable var chrome: EditorChrome
+
+    var body: some View {
+        tool(.heal, label: "Tẩy vết", hasDot: model.hasRetouching)
+        tool(.crop, label: "Cắt & xoay", hasDot: !model.crop.isIdentity)
     }
 
     private func tool(_ tool: EditorChrome.MacTool, label: String, hasDot: Bool) -> some View {
@@ -378,11 +386,13 @@ struct RailChildStrip: View {
     let parent: RailItemDescriptor
     /// Same "this group is doing something" dot as the rail's.
     var activeCount: (SliderSectionDescriptor) -> Int = { _ in 0 }
+    /// The phone has no room for what cannot be used.
+    var hidesLocked = false
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 4) {
-                ForEach(parent.children ?? []) { child in
+                ForEach((parent.children ?? []).filter { !hidesLocked || !$0.isLocked }) { child in
                     pill(child)
                 }
             }

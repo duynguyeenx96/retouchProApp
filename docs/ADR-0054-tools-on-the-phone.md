@@ -1,17 +1,28 @@
 # ADR-0054 — The Mac toolbar's tools on the iPhone
 
-2026-12-24. Status: built, tested, and running on the user's iPhone; the gestures have not
-been tried by hand yet.
+2026-12-24. Status: on the user's iPhone. The second layout below and the gestures have been
+tested in code, not by hand.
 
 "Tự động", "Cắt & xoay", "Tẩy vết", the white picker, undo and redo existed only in the
 Mac's toolbar. The user asked for them on the phone.
 
 ## Where they are
 
-* The bottom row: Màu, then Tự động, Cắt & xoay and Tẩy vết, then the groups.
-* Cắt & xoay and Tẩy vết take the whole sheet, tabs included, until "Xong".
-* Undo and redo are in the top bar. "Nhập" made room for them and is in "···" now; the
-  library still has its own button.
+The user tried the first version the same day and wanted the phone built for few steps, not
+for detail like the Mac:
+
+* The edited photo has the screen. A finger resting on it shows the original; there are no two
+  panes. (They had appeared because the wide layout is up for a moment before the width is
+  known, and switched them on.)
+* The bottom row has Màu fixed at the left and Tự động fixed at the right. Between them scroll
+  Preset, Mặt, Da, Tẩy vết, Cắt & xoay, Khớp màu and Cọ mask. A tap opens that sheet, a second
+  tap or a pull on the grabber shuts it.
+* No Ống kính, and no groups that cannot be used. "Tự động" still switches the lens profile on.
+* Cắt & xoay and Tẩy vết take the whole sheet, row included, until "Xong".
+* A swipe across a photo that is not zoomed in goes to the next or the previous one.
+* The face chips and "Mọi khuôn mặt" are there from two faces on. The outlines only show: the
+  face is where the finger goes to see the original. The "Nữ" pill did nothing and is gone.
+* Undo and redo are in the top bar, "Nhập" is in "···", the zoom shows while zoomed in.
 * The white picker is next to "As Shot", as on the Mac.
 
 ## Fingers
@@ -37,5 +48,4 @@ nguồn" by itself, since nothing can be copied before that.
 
 ## Not on the phone
 
-Histogram and two panes (no room). Tạo khối, Đầu, Sửa da and developing from RAW data stay off
-there until they are measured on a phone (ADR-0033, ADR-0045, ADR-0049).
+Histogram, two panes and Ống kính.

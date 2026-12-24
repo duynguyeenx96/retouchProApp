@@ -50,6 +50,9 @@ struct RootView: View {
                 await ManualMaskSelfTest.run(
                     target: target, renderer: container.previewRenderer, live: container.live)
             }
+            if let folder = DeviceBench.folder() {
+                await DeviceBench.run(folder: folder, live: container.live)
+            }
             // Same idea for the export path, off unless RP_EXPORT_SELFTEST is
             // set: it runs `ExportController.exportActiveShot` — the Export
             // button's own action — against a shot already in the library, so

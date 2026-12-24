@@ -7,13 +7,13 @@ import SwiftUI
 ///
 /// Layout, top to bottom, exactly as `docs/design/RetouchPro.dc.html#1a`:
 ///
-/// 1. top bar — `‹` back · undo · redo · spacer · "Fit" · `···` overflow, with
-///    "Nhập" in it · mint "Xuất";
-/// 2. the photo, filling everything left over, with the face chips top-left and
-///    the "Đồng bộ" / subject / compare controls bottom;
-/// 3. the tool sheet: a 16 pt-radius `#141518` panel that overlaps the canvas by
-///    14 pt, a grabber, a **250 pt scrollable slider list for the active group**,
-///    then the fixed six-tab group row.
+/// 1. top bar — `‹` back · undo · redo · spacer · zoom while zoomed in · `···`
+///    overflow, with "Nhập" in it · mint "Xuất";
+/// 2. the photo, filling everything left over, with the face chips when there are
+///    several faces;
+/// 3. the bottom row: "Màu" and "Tự động" fixed at its two ends, the other groups
+///    scrolling between them. A tap opens that group's sheet above the row, a second
+///    tap shuts it (docs/ADR-0054).
 ///
 /// It is also what a *narrow Mac window* gets — the split is on measured width
 /// (``EditorLayout``), not on platform, because a 700 pt Mac window has the same
@@ -38,9 +38,12 @@ struct PhoneEditorView: View {
             toolSheet
         }
         .background(RPTheme.canvas)
-        // No **Y** here on purpose: the phone has one canvas mode (the edited
-        // picture) and comparing is holding it. Y switches between the single
-        // and the dual pane, and the dual pane only exists in the wide layout.
+        // One picture, the edited one; a finger on it shows the original. The wide
+        // layout is up for a moment before the width is known and may have left its
+        // two panes on.
+        .onChange(of: model.beforeAfter.mode, initial: true) { _, mode in
+            if mode != .off { model.beforeAfter.mode = .off }
+        }
     }
 
     // MARK: - Top bar
@@ -64,18 +67,20 @@ struct PhoneEditorView: View {
             // (`CanvasInputModifier`). One less control in a 48 pt row, and the
             // gesture is where the user is already looking.
 
-            Button {
-                model.viewport = CanvasViewport()
-            } label: {
-                Text(model.viewport.isFittingToWindow ? "Fit" : model.viewport.zoomPercentText)
-                    .font(RPTheme.mono(11.5))
-                    .foregroundStyle(RPTheme.textSecondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 6)
-                    .background(RPTheme.fillNeutralSoft, in: RoundedRectangle(cornerRadius: 8))
+            if !model.viewport.isFittingToWindow {
+                Button {
+                    model.viewport = CanvasViewport()
+                } label: {
+                    Text(model.viewport.zoomPercentText)
+                        .font(RPTheme.mono(11.5))
+                        .foregroundStyle(RPTheme.textSecondary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 6)
+                        .background(RPTheme.fillNeutralSoft, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Thu phóng vừa khung")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Thu phóng vừa khung")
 
             Menu {
                 Button("100 %") { model.viewport.actualSize() }
@@ -151,91 +156,78 @@ struct PhoneEditorView: View {
     /// A tool has the photo to itself: no pills under the finger.
     private var hasTool: Bool { chrome.macTool.takesClicks }
 
+    private var showsFaces: Bool {
+        !hasTool && hasSeveralFaces && !model.beforeAfter.isHoldingOriginal
+    }
+
     private var canvas: some View {
         CanvasView(model: model, cache: cache, chrome: chrome)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                if !hasTool { FaceChipsView(model: model).padding(12) }
+                if showsFaces { FaceChipsView(model: model).padding(12) }
             }
-            .overlay(alignment: .bottom) { if !hasTool { bottomOverlay } }
+            .overlay(alignment: .bottomLeading) { if showsFaces { bottomOverlay } }
             .clipped()
     }
 
+    /// Only where it means something: with one face there is nothing to choose.
+    private var hasSeveralFaces: Bool { model.detectedFaceCount > 1 }
+
     private var bottomOverlay: some View {
-        HStack(alignment: .center) {
-            HStack(spacing: 8) {
-                Button {
-                    model.setSyncingAllFaces(!model.isSyncingAllFaces)
-                } label: {
-                    RPOverlayPill {
-                        Text("Đồng bộ")
-                            .font(RPTheme.text(12.5, weight: .medium))
-                            .foregroundStyle(
-                                model.isSyncingAllFaces ? RPTheme.accent : RPTheme.textBright)
-                    }
-                }
-                .buttonStyle(.plain)
-                .disabled(model.detectedFaceCount < 2)
-                .opacity(model.detectedFaceCount < 2 ? 0.5 : 1)
-                .help("Áp chỉnh sửa cho mọi khuôn mặt nhận diện được")
-                .accessibilityLabel("Đồng bộ mọi khuôn mặt")
-                .accessibilityAddTraits(
-                    model.isSyncingAllFaces ? [.isButton, .isSelected] : .isButton)
-
-                Button {
-                    chrome.cycleSubject()
-                } label: {
-                    RPOverlayPill {
-                        HStack(spacing: 6) {
-                            Text(chrome.subject.title)
-                                .font(RPTheme.text(12.5, weight: .medium))
-                                .foregroundStyle(RPTheme.textBright)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 8))
-                                .foregroundStyle(RPTheme.textBright.opacity(0.6))
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Đối tượng: \(chrome.subject.title)")
-            }
-
-            Spacer(minLength: 8)
-
-            // The split-view toggle is gone: comparing is "hold the picture",
-            // which needs no button and does not cut the phone's canvas in half.
-            // The badge below only appears while the finger is down, so the user
-            // knows *why* the picture changed.
-            if model.beforeAfter.isHoldingOriginal {
-                RPOverlayPill {
-                    Text("Ảnh gốc")
-                        .font(RPTheme.text(12.5, weight: .medium))
-                        .foregroundStyle(RPTheme.textBright)
-                }
-                .transition(.opacity)
-                .accessibilityHidden(true)
+        Button {
+            model.setSyncingAllFaces(!model.isSyncingAllFaces)
+        } label: {
+            RPOverlayPill {
+                Text("Mọi khuôn mặt")
+                    .font(RPTheme.text(12.5, weight: .medium))
+                    .foregroundStyle(model.isSyncingAllFaces ? RPTheme.accent : RPTheme.textBright)
             }
         }
-        .animation(.easeOut(duration: 0.12), value: model.beforeAfter.isHoldingOriginal)
-        .padding(.horizontal, 12)
-        .padding(.bottom, 28 + RPTheme.Metrics.phoneSheetOverlap)
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(model.isSyncingAllFaces ? [.isButton, .isSelected] : .isButton)
+        .padding(.leading, 12)
+        .padding(.bottom, 12 + RPTheme.Metrics.phoneSheetOverlap)
     }
 
     // MARK: - Tool sheet
 
+    private var hasToolPanel: Bool { chrome.macTool == .crop || chrome.macTool == .heal }
+    private var isSheetOpen: Bool { chrome.isPhoneSheetOpen || hasToolPanel }
+
+    /// Pulled down or tapped, it puts the sheet away.
+    private var grabber: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.22))
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 7)
+            .padding(.bottom, 5)
+            .contentShape(Rectangle())
+            .onTapGesture { closeSheet() }
+            .gesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .global).onEnded { value in
+                    if value.translation.height > 24 { closeSheet() }
+                }
+            )
+            .accessibilityLabel("Đóng bảng")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    private func closeSheet() {
+        // A tool is left with its "Xong".
+        guard !hasToolPanel else { return }
+        withAnimation(.easeOut(duration: 0.2)) { chrome.isPhoneSheetOpen = false }
+    }
+
     private var toolSheet: some View {
         VStack(spacing: 0) {
-            Capsule()
-                .fill(Color.white.opacity(0.22))
-                .frame(width: 36, height: 4)
-                .padding(.top, 7)
-                .padding(.bottom, 3)
+            if isSheetOpen { grabber }
 
             // The preset library used to be its own `.sheet` on top of this
             // one; since 2026-09-22 it takes over the sheet's slider slot
             // instead, the same "side panel, not a popup" move the Mac side
             // got (`PresetLibraryView`'s own doc comment says why).
-            if chrome.macTool == .crop || chrome.macTool == .heal {
+            if hasToolPanel {
                 // Instead of the sliders and the tabs under them; "Xong" brings
                 // both back.
                 Group {
@@ -246,16 +238,15 @@ struct PhoneEditorView: View {
                     }
                 }
                 .frame(height: RPTheme.Metrics.phoneSheetSliderHeight + 40)
+            } else if !chrome.isPhoneSheetOpen {
+                EmptyView()
             } else if chrome.presetLibrary != nil {
-                // Taller than a slider list's own 250 pt: this view is a
-                // header + the list + a footer, not one scroller, so the
-                // fixed slider height would crush it. A first pass, not a
-                // measured number — needs eyes on a real phone to confirm
-                // 420 pt does not crowd `GroupTabRow` below it.
+                // Header, list and footer: taller than the sliders, and low enough to
+                // see on the photo what a preset does.
                 PresetLibraryView(
                     model: model, library: library,
-                    dismiss: { chrome.presetLibrary = nil })
-                .frame(height: 420)
+                    dismiss: closeSheet)
+                .frame(height: 340)
             } else {
                 // The second level, when the open panel belongs to a body part:
                 // "Mặt" → Hình dáng mặt · Mịn da · Kiềm dầu · Mắt · Răng · … It
@@ -263,9 +254,10 @@ struct PhoneEditorView: View {
                 // switches, while the parent stays selected in the rail at the
                 // bottom of the sheet.
                 if let parent = chrome.activeRailParent {
-                    RailChildStrip(chrome: chrome, parent: parent) { section in
-                        section.activeParameterCount(in: model.activeEditState)
-                    }
+                    RailChildStrip(
+                        chrome: chrome, parent: parent,
+                        activeCount: { $0.activeParameterCount(in: model.activeEditState) },
+                        hidesLocked: true)
                     Divider().overlay(RPTheme.hairlineStrong)
                 }
 
@@ -317,8 +309,8 @@ struct PhoneEditorView: View {
                 .scrollIndicators(.hidden)
             }
 
-            if chrome.macTool != .crop, chrome.macTool != .heal {
-                Divider().overlay(RPTheme.hairlineStrong)
+            if !hasToolPanel {
+                if isSheetOpen { Divider().overlay(RPTheme.hairlineStrong) }
                 GroupTabRow(chrome: chrome, model: model) { section in
                     section.activeParameterCount(in: model.activeEditState)
                 }

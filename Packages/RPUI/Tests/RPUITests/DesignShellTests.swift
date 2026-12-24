@@ -106,16 +106,52 @@ struct DesignShellTests {
         #expect(chrome.activeGroupKey == EditState.SectionKey.color)
     }
 
-    @Test("The subject pill cycles Nữ → Nam → Trẻ em → Tất cả → Nữ")
-    func subjectCycle() {
+    @Test("The phone starts with the photo alone; a tab opens its sheet and shuts it")
+    func phoneSheet() throws {
         let chrome = EditorChrome()
-        #expect(chrome.subject == .female)
-        let titles = (0..<4).map { _ -> String in
-            defer { chrome.cycleSubject() }
-            return chrome.subject.title
-        }
-        #expect(titles == ["Nữ", "Nam", "Trẻ em", "Tất cả"])
-        #expect(chrome.subject == .female)
+        let face = try #require(RailLayout.phoneItems.first { $0.id == "faceGroup" })
+        #expect(!chrome.isPhoneSheetOpen)
+        #expect(!chrome.isPhoneItemActive(RailLayout.colorItem))
+        // Colour is the group behind the shut sheet already; the first tap opens it.
+        chrome.selectPhoneItem(RailLayout.colorItem)
+        #expect(chrome.isPhoneItemActive(RailLayout.colorItem))
+        chrome.selectPhoneItem(face)
+        #expect(chrome.isPhoneSheetOpen && chrome.isPhoneItemActive(face))
+        #expect(!chrome.isPhoneItemActive(RailLayout.colorItem))
+        chrome.selectPhoneItem(face)
+        #expect(!chrome.isPhoneSheetOpen)
+        chrome.selectPhoneItem(face)
+        #expect(chrome.isPhoneItemActive(face))
+    }
+
+    @Test("Shutting the phone's sheet puts away what was armed in it")
+    func phoneSheetDisarms() throws {
+        let chrome = EditorChrome()
+        let presets = try #require(RailLayout.phoneItems.first { $0.id == "templates" })
+        chrome.selectPhoneItem(presets)
+        #expect(chrome.presetLibrary != nil)
+        chrome.selectPhoneItem(presets)
+        #expect(chrome.presetLibrary == nil && !chrome.isPhoneSheetOpen)
+
+        chrome.selectPhoneItem(RailLayout.colorItem)
+        chrome.macTool = .whitePicker
+        chrome.isPhoneSheetOpen = false
+        #expect(chrome.macTool == .pan)
+
+        // Crop has its own "Xong" and does not depend on the sheet.
+        chrome.macTool = .crop
+        chrome.isPhoneSheetOpen = true
+        chrome.isPhoneSheetOpen = false
+        #expect(chrome.macTool == .crop)
+    }
+
+    @Test("The phone's row has no lens and nothing that cannot be used")
+    func phoneRow() {
+        let ids = RailLayout.phoneItems.map(\.id)
+        #expect(ids.starts(with: ["templates", "faceGroup", "skinGroup", "match"]))
+        #expect(!ids.contains("lens"))
+        #expect(RailLayout.phoneItems.allSatisfy { !$0.isLocked })
+        #expect(RailLayout.items.contains { $0.id == "lens" })
     }
 
     @Test("Export defaults: full-size JPEG at quality 92, no sharpening")

@@ -1,0 +1,46 @@
+# ADR-0055 — RAW development, "Đầu", "Tạo khối" and "Sửa da" on the iPhone
+
+2026-12-24. Status: on. Follows ADR-0033, 0045 and 0049, which left them off for want of an
+iPhone number.
+
+## Before
+
+iOS answers every request for a RAW file's picture with the camera's small JPEG and reports
+its size as the file's. The canvas showed that JPEG, and a 24 MP photo was **exported** at
+1080×1616.
+
+## Decision
+
+* All four are on. `ImageDecoder` develops RAW files itself on iOS, so canvas, thumbnails
+  larger than the embedded picture, and export show the same development as on the Mac.
+* RAW only on iPhones with 8 GB or more (`AppEngineSetup.hasMemoryForRAW`). Others were not
+  measured and keep the camera's JPEG, size included.
+* The kept `CIContext` may hold 1024 MB on iOS. Without that a 33 MP mosaic (262 MB) does not
+  fit and is read again on every change.
+
+## Measured (iPhone 16 Pro, Release, `App/DeviceBench.swift`)
+
+`Research/bench/p6-iphone-raw-head-contour-body.json`. Redraw at preview size, p50 ms:
+
+| dragging | 24 MP ARW | 33 MP ARW | 20 MP DNG |
+|---|---|---|---|
+| nothing set | 1.3 | 1.2 | 1.4 |
+| Tạo khối | 2.0 | 2.0 | 2.1 |
+| Đầu | 2.2 | 2.2 | 2.3 |
+| Da with Sửa da | 9.3 | 12.6 | 17.1 |
+| exposure and white balance in the RAW | 5.1 | 5.9 (158 before the limit) | 32.9 |
+| all at once | 20.4 | 25.0 | 45.7 |
+
+* Opening a photo: about 200 ms of analysis instead of 60, once.
+* Export at full size: 0.6–0.8 s. Memory peaks at 2.3 GB for 33 MP; iOS gives the app 3.4.
+* The same photo and the same exposure and temperature exported on the Mac: 0.03–0.17 / 255
+  apart on average, at most 0.7 in any of 32 × 32 areas.
+
+## Limits
+
+* iOS fetches a profile for each camera model from Apple, on Wi-Fi only, and waits 5 s for it
+  the first time that model is opened in a launch. Seen on mobile data, where it never
+  arrives; the colours above were the same without it. Not yet seen with the profile there.
+* Files over 33 MP were not tried; memory grows with the size.
+* One portrait was looked at with everything at 60. How strong the sliders should be is still
+  for a retoucher to say.

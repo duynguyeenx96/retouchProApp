@@ -33,8 +33,10 @@ struct AppEngineSetupTests {
         let contour = RPEngineFeatureFlags.contourSliders
         let head = RPEngineFeatureFlags.headSliders
         let bodySkin = RPEngineFeatureFlags.bodySkinSync
+        let raw = RPEngineFeatureFlags.rawDevelopment
         let person = RPVisionFeatureFlags.personSegmentation
         defer {
+            RPEngineFeatureFlags.rawDevelopment = raw
             RPEngineFeatureFlags.contourSliders = contour
             RPEngineFeatureFlags.headSliders = head
             RPEngineFeatureFlags.bodySkinSync = bodySkin
@@ -61,23 +63,19 @@ struct AppEngineSetupTests {
             // same terms, so it is in the same list.
             // "blemish" is "Tẩy vết" (docs/ADR-0028): inactive until a spot
             // exists, so turning it on changes no untouched document.
-            // "Tạo khối" and "Đầu" are measured on the Mac only.
-            #if os(macOS)
-                #expect(
-                    enabled == [
-                        "color", "contour", "skin", "bodySkin", "warp", "head", "eyesTeeth",
-                        "manualMask", "blemish",
-                    ])
-                #expect(RPEngineFeatureFlags.contourSliders)
-                #expect(RPEngineFeatureFlags.headSliders)
-                #expect(RPEngineFeatureFlags.bodySkinSync)
-                #expect(RPVisionFeatureFlags.personSegmentation)
-                #expect(
-                    FaceAnalyzerFaceInputProvider.options().parsing?.headCropScale
-                        == FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale)
-            #else
-                #expect(enabled == ["color", "skin", "warp", "eyesTeeth", "manualMask", "blemish"])
-            #endif
+            #expect(
+                enabled == [
+                    "color", "raw", "contour", "skin", "bodySkin", "warp", "head", "eyesTeeth",
+                    "manualMask", "blemish",
+                ])
+            #expect(RPEngineFeatureFlags.rawDevelopment)
+            #expect(RPEngineFeatureFlags.contourSliders)
+            #expect(RPEngineFeatureFlags.headSliders)
+            #expect(RPEngineFeatureFlags.bodySkinSync)
+            #expect(RPVisionFeatureFlags.personSegmentation)
+            #expect(
+                FaceAnalyzerFaceInputProvider.options().parsing?.headCropScale
+                    == FaceAnalyzerOptions.ParsingOptions.measuredHeadCropScale)
             #expect(RPEngineFeatureFlags.manualMask)
             #expect(RPEngineFeatureFlags.blemishHeal)
             #expect(RPEngineFeatureFlags.colorSliders)
@@ -105,7 +103,7 @@ struct AppEngineSetupTests {
             RPEngineFeatureFlags.blemishHeal = false
             RPEngineFeatureFlags.headSliders = false
             let enabled = AppEngineSetup.enableRenderGraph(
-                disabled: ["warp", "skin", "contour", "manualMask", "blemish"])
+                disabled: ["raw", "warp", "skin", "contour", "manualMask", "blemish"])
             #expect(enabled == ["color", "eyesTeeth"])
             // "Đầu" is part of the warp, and goes with it.
             #expect(RPEngineFeatureFlags.headSliders == false)

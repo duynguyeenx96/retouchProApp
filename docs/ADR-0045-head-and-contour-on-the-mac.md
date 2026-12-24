@@ -67,4 +67,4 @@ looked at on four of those photos at 50 and 100 and is one line.
 
 * A shaved head has no hair to trace: the panel says so and the sliders do nothing.
 * The amounts are not tuned by a retoucher. "Hẹp đầu" is the mildest.
-* On an iPhone both groups stay off, and their panels say why.
+* On an iPhone both groups stay off, and their panels say why. (On since ADR-0055.)

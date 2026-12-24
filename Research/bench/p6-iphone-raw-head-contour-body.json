@@ -1,0 +1,656 @@
+{
+ "adr": "docs/ADR-0055-raw-and-the-last-groups-on-the-iphone.md",
+ "date": "2026-12-24",
+ "device": "iPhone 16 Pro, iOS 27.3",
+ "build_configuration": "Release",
+ "measured_by": "App/DeviceBench.swift (RP_DEVICE_BENCH)",
+ "everything_on": {
+  "finished": true,
+  "limitMB": 3375,
+  "memoryMB": 7644,
+  "photos": [
+   {
+    "bodySkinCoverage": 0.05793164116704986,
+    "decodeMs": 5707.88925,
+    "drag": {
+     "bodySkin": {
+      "p50": 9.34575,
+      "p95": 9.542583
+     },
+     "contour": {
+      "p50": 2.028292,
+      "p95": 2.2105
+     },
+     "everything": {
+      "p50": 20.369666,
+      "p95": 21.028625
+     },
+     "exposure": {
+      "p50": 5.112,
+      "p95": 5.468292
+     },
+     "face": {
+      "p50": 1.523583,
+      "p95": 1.6015
+     },
+     "head": {
+      "p50": 2.186583,
+      "p95": 2.357833
+     },
+     "nothing": {
+      "p50": 1.305625,
+      "p95": 1.543625
+     },
+     "skin": {
+      "p50": 9.078833,
+      "p95": 9.330333
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 220.734958,
+      "edits": "exposure",
+      "graphMs": 24.317542,
+      "leastAvailableMB": 1272,
+      "ms": 640.353959,
+      "peakMB": 2103,
+      "size": [
+       4000,
+       6000
+      ],
+      "uploadMs": 265.346167
+     },
+     {
+      "decodeMs": 180.111958,
+      "edits": "everything",
+      "graphMs": 116.110625,
+      "leastAvailableMB": 1341,
+      "ms": 676.099875,
+      "peakMB": 2034,
+      "size": [
+       4000,
+       6000
+      ],
+      "uploadMs": 265.743166
+     }
+    ],
+    "faces": 1,
+    "file": "24 MP ARW (A7 III)",
+    "fileSize": [
+     4000,
+     6000
+    ],
+    "openAgainMs": 199.922666,
+    "openMB": 619,
+    "openMs": 998.887375,
+    "preview": [
+     1365,
+     2048
+    ],
+    "rawReadMs": 192.342417
+   },
+   {
+    "bodySkinCoverage": 0.005599794780917171,
+    "decodeMs": 5383.697833,
+    "drag": {
+     "bodySkin": {
+      "p50": 12.562791,
+      "p95": 13.020709
+     },
+     "contour": {
+      "p50": 1.993375,
+      "p95": 2.083875
+     },
+     "everything": {
+      "p50": 25.00725,
+      "p95": 25.660709
+     },
+     "exposure": {
+      "p50": 5.931833,
+      "p95": 6.341333
+     },
+     "face": {
+      "p50": 1.684125,
+      "p95": 2.016042
+     },
+     "head": {
+      "p50": 2.231541,
+      "p95": 2.296292
+     },
+     "nothing": {
+      "p50": 1.216708,
+      "p95": 1.254583
+     },
+     "skin": {
+      "p50": 12.154209,
+      "p95": 12.349708
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 235.583041,
+      "edits": "exposure",
+      "graphMs": 26.903084,
+      "leastAvailableMB": 1368,
+      "ms": 785.14575,
+      "peakMB": 2007,
+      "size": [
+       7008,
+       4672
+      ],
+      "uploadMs": 336.605041
+     },
+     {
+      "decodeMs": 175.188,
+      "edits": "everything",
+      "graphMs": 165.892417,
+      "leastAvailableMB": 1118,
+      "ms": 814.953791,
+      "peakMB": 2257,
+      "size": [
+       7008,
+       4672
+      ],
+      "uploadMs": 300.615167
+     }
+    ],
+    "faces": 1,
+    "file": "33 MP ARW (A7 IV)",
+    "fileSize": [
+     7008,
+     4672
+    ],
+    "openAgainMs": 197.387041,
+    "openMB": 575,
+    "openMs": 232.626959,
+    "preview": [
+     2048,
+     1365
+    ],
+    "rawReadMs": 218.87575
+   },
+   {
+    "bodySkinCoverage": 0.09714250250158497,
+    "decodeMs": 429.775375,
+    "drag": {
+     "bodySkin": {
+      "p50": 17.147166,
+      "p95": 17.785709
+     },
+     "contour": {
+      "p50": 2.146042,
+      "p95": 2.313417
+     },
+     "everything": {
+      "p50": 45.66275,
+      "p95": 47.380417
+     },
+     "exposure": {
+      "p50": 32.942458,
+      "p95": 35.143625
+     },
+     "face": {
+      "p50": 1.834375,
+      "p95": 1.975667
+     },
+     "head": {
+      "p50": 2.347917,
+      "p95": 2.459625
+     },
+     "nothing": {
+      "p50": 1.391791,
+      "p95": 1.690125
+     },
+     "skin": {
+      "p50": 16.168834,
+      "p95": 16.716667
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 105.352042,
+      "edits": "exposure",
+      "graphMs": 12.647917,
+      "leastAvailableMB": 2433,
+      "ms": 596.756417,
+      "peakMB": 942,
+      "size": [
+       3648,
+       5472
+      ],
+      "uploadMs": 366.399875
+     },
+     {
+      "decodeMs": 100.206792,
+      "edits": "everything",
+      "graphMs": 94.310875,
+      "leastAvailableMB": 1742,
+      "ms": 673.495916,
+      "peakMB": 1633,
+      "size": [
+       3648,
+       5472
+      ],
+      "uploadMs": 372.793791
+     }
+    ],
+    "faces": 1,
+    "file": "20 MP DNG",
+    "fileSize": [
+     3648,
+     5472
+    ],
+    "openAgainMs": 200.902542,
+    "openMB": 723,
+    "openMs": 224.772708,
+    "preview": [
+     1365,
+     2048
+    ],
+    "rawReadMs": 335.647
+   },
+   {
+    "bodySkinCoverage": 0.10468697724512477,
+    "decodeMs": 250.154708,
+    "drag": {
+     "bodySkin": {
+      "p50": 13.194042,
+      "p95": 13.376708
+     },
+     "contour": {
+      "p50": 1.972,
+      "p95": 2.029416
+     },
+     "everything": {
+      "p50": 16.42325,
+      "p95": 16.866417
+     },
+     "exposure": {
+      "p50": 2.521584,
+      "p95": 2.664459
+     },
+     "face": {
+      "p50": 1.598167,
+      "p95": 1.776291
+     },
+     "head": {
+      "p50": 1.750334,
+      "p95": 2.05775
+     },
+     "nothing": {
+      "p50": 1.747042,
+      "p95": 1.884667
+     },
+     "skin": {
+      "p50": 12.798959,
+      "p95": 13.245958
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 219.288459,
+      "edits": "exposure",
+      "graphMs": 10.416542,
+      "leastAvailableMB": 2614,
+      "ms": 407.326958,
+      "peakMB": 761,
+      "size": [
+       2688,
+       4032
+      ],
+      "uploadMs": 79.297083
+     },
+     {
+      "decodeMs": 139.701042,
+      "edits": "everything",
+      "graphMs": 63.860833,
+      "leastAvailableMB": 2225,
+      "ms": 350.575125,
+      "peakMB": 1150,
+      "size": [
+       2688,
+       4032
+      ],
+      "uploadMs": 55.125584
+     }
+    ],
+    "faces": 1,
+    "file": "11 MP lossy DNG",
+    "fileSize": [
+     2688,
+     4032
+    ],
+    "openAgainMs": 210.747292,
+    "openMB": 560,
+    "openMs": 261.69575,
+    "preview": [
+     1365,
+     2048
+    ]
+   }
+  ],
+  "system": "Version 27.3 (Build 24C69)",
+  "thermalState": 1
+ },
+ "before": {
+  "finished": true,
+  "limitMB": 3375,
+  "memoryMB": 7644,
+  "photos": [
+   {
+    "decodeMs": 5299.3925,
+    "drag": {
+     "bodySkin": {
+      "p50": 6.67,
+      "p95": 6.795458
+     },
+     "contour": {
+      "p50": 1.242333,
+      "p95": 1.375625
+     },
+     "everything": {
+      "p50": 8.0335,
+      "p95": 8.17625
+     },
+     "exposure": {
+      "p50": 0.854167,
+      "p95": 0.926834
+     },
+     "face": {
+      "p50": 1.379917,
+      "p95": 1.519584
+     },
+     "head": {
+      "p50": 1.30075,
+      "p95": 1.40525
+     },
+     "nothing": {
+      "p50": 0.861417,
+      "p95": 1.423417
+     },
+     "skin": {
+      "p50": 6.147125,
+      "p95": 6.560584
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 44.341625,
+      "edits": "exposure",
+      "graphMs": 3.165125,
+      "leastAvailableMB": 2975,
+      "ms": 94.71225,
+      "peakMB": 400,
+      "size": [
+       1080,
+       1616
+      ],
+      "uploadMs": 12.574042
+     },
+     {
+      "decodeMs": 21.579333,
+      "edits": "everything",
+      "graphMs": 20.373708,
+      "leastAvailableMB": 2902,
+      "ms": 69.875125,
+      "peakMB": 473,
+      "size": [
+       1080,
+       1616
+      ],
+      "uploadMs": 13.626417
+     }
+    ],
+    "faces": 1,
+    "file": "24 MP ARW (A7 III)",
+    "fileSize": [
+     1080,
+     1616
+    ],
+    "openAgainMs": 52.347084,
+    "openMB": 355,
+    "openMs": 138.757708,
+    "preview": [
+     1080,
+     1616
+    ]
+   },
+   {
+    "decodeMs": 5133.450625,
+    "drag": {
+     "bodySkin": {
+      "p50": 9.397792,
+      "p95": 9.865625
+     },
+     "contour": {
+      "p50": 1.133542,
+      "p95": 1.207708
+     },
+     "everything": {
+      "p50": 10.732208,
+      "p95": 10.958458
+     },
+     "exposure": {
+      "p50": 0.836458,
+      "p95": 0.874042
+     },
+     "face": {
+      "p50": 1.177542,
+      "p95": 1.342875
+     },
+     "head": {
+      "p50": 1.147209,
+      "p95": 1.186416
+     },
+     "nothing": {
+      "p50": 0.814208,
+      "p95": 0.866833
+     },
+     "skin": {
+      "p50": 9.239916,
+      "p95": 9.423292
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 37.701625,
+      "edits": "exposure",
+      "graphMs": 3.069709,
+      "leastAvailableMB": 2977,
+      "ms": 84.433458,
+      "peakMB": 398,
+      "size": [
+       1616,
+       1080
+      ],
+      "uploadMs": 17.313041
+     },
+     {
+      "decodeMs": 20.574834,
+      "edits": "everything",
+      "graphMs": 25.798208,
+      "leastAvailableMB": 2885,
+      "ms": 77.238458,
+      "peakMB": 490,
+      "size": [
+       1616,
+       1080
+      ],
+      "uploadMs": 15.480042
+     }
+    ],
+    "faces": 1,
+    "file": "33 MP ARW (A7 IV)",
+    "fileSize": [
+     1616,
+     1080
+    ],
+    "openAgainMs": 58.809041,
+    "openMB": 377,
+    "openMs": 99.946416,
+    "preview": [
+     1616,
+     1080
+    ]
+   },
+   {
+    "decodeMs": 69.780834,
+    "drag": {
+     "bodySkin": {
+      "p50": 15.553458,
+      "p95": 15.974792
+     },
+     "contour": {
+      "p50": 1.479333,
+      "p95": 1.520417
+     },
+     "everything": {
+      "p50": 17.560208,
+      "p95": 17.859666
+     },
+     "exposure": {
+      "p50": 1.170375,
+      "p95": 1.190375
+     },
+     "face": {
+      "p50": 1.602708,
+      "p95": 1.686042
+     },
+     "head": {
+      "p50": 1.462042,
+      "p95": 1.55425
+     },
+     "nothing": {
+      "p50": 1.146625,
+      "p95": 1.613583
+     },
+     "skin": {
+      "p50": 15.469625,
+      "p95": 15.662584
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 139.215458,
+      "edits": "exposure",
+      "graphMs": 15.996709,
+      "leastAvailableMB": 2358,
+      "ms": 415.1735,
+      "peakMB": 1017,
+      "size": [
+       3648,
+       5472
+      ],
+      "uploadMs": 145.740084
+     },
+     {
+      "decodeMs": 78.671125,
+      "edits": "everything",
+      "graphMs": 90.009417,
+      "leastAvailableMB": 1680,
+      "ms": 381.073625,
+      "peakMB": 1695,
+      "size": [
+       3648,
+       5472
+      ],
+      "uploadMs": 97.658083
+     }
+    ],
+    "faces": 1,
+    "file": "20 MP DNG",
+    "fileSize": [
+     3648,
+     5472
+    ],
+    "openAgainMs": 63.412958,
+    "openMB": 494,
+    "openMs": 86.129208,
+    "preview": [
+     1365,
+     2048
+    ]
+   },
+   {
+    "decodeMs": 271.030209,
+    "drag": {
+     "bodySkin": {
+      "p50": 12.606542,
+      "p95": 12.825583
+     },
+     "contour": {
+      "p50": 1.4535,
+      "p95": 1.479792
+     },
+     "everything": {
+      "p50": 14.600666,
+      "p95": 14.97375
+     },
+     "exposure": {
+      "p50": 1.151791,
+      "p95": 1.193625
+     },
+     "face": {
+      "p50": 1.58825,
+      "p95": 1.668
+     },
+     "head": {
+      "p50": 1.45775,
+      "p95": 1.527125
+     },
+     "nothing": {
+      "p50": 1.124083,
+      "p95": 1.159542
+     },
+     "skin": {
+      "p50": 12.518417,
+      "p95": 12.788792
+     }
+    },
+    "exports": [
+     {
+      "decodeMs": 208.121542,
+      "edits": "exposure",
+      "graphMs": 10.893125,
+      "leastAvailableMB": 2658,
+      "ms": 393.934459,
+      "peakMB": 717,
+      "size": [
+       2688,
+       4032
+      ],
+      "uploadMs": 75.620541
+     },
+     {
+      "decodeMs": 135.56475,
+      "edits": "everything",
+      "graphMs": 55.414958,
+      "leastAvailableMB": 2297,
+      "ms": 332.154458,
+      "peakMB": 1078,
+      "size": [
+       2688,
+       4032
+      ],
+      "uploadMs": 56.31875
+     }
+    ],
+    "faces": 1,
+    "file": "11 MP lossy DNG",
+    "fileSize": [
+     2688,
+     4032
+    ],
+    "openAgainMs": 62.959334,
+    "openMB": 398,
+    "openMs": 78.227417,
+    "preview": [
+     1365,
+     2048
+    ]
+   }
+  ],
+  "system": "Version 27.3 (Build 24C69)",
+  "thermalState": 1
+ }
+}

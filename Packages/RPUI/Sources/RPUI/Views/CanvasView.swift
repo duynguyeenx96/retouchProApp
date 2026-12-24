@@ -115,6 +115,19 @@ struct CanvasView: View {
                         if isHolding, isDualPane { return }
                         model.beforeAfter.holdOriginal(isHolding)
                     },
+                    step: { delta in
+                        // Two fingers, a held original and the crop are not a swipe.
+                        guard gestureZoomBaseline == nil, !isCropping,
+                            !model.beforeAfter.isHoldingOriginal
+                        else { return }
+                        Task {
+                            if delta > 0 {
+                                await model.selectNextShot()
+                            } else {
+                                await model.selectPreviousShot()
+                            }
+                        }
+                    },
                     isBrushing: isBrushing,
                     brush: { phase, point in
                         handleBrush(
@@ -951,6 +964,9 @@ struct CanvasView: View {
     ///
     /// The chips in ``FaceChipsView`` are the primary control (the mockup's);
     /// these outlines say *which* face a chip means.
+    ///
+    /// On a phone they only show: the face is where the finger goes to see the original,
+    /// and the chips choose.
     @ViewBuilder
     private func faceOutlines(size: CGSize, paneSize: CGSize) -> some View {
         if let live = model.live, live.detectedFaceCount > 1, let layout, !isCropping, !isBrushing,
@@ -985,8 +1001,16 @@ struct CanvasView: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .clipShape(PaneRect(x: originX, width: paneSize.width))
             // These tools take clicks on the faces themselves.
-            .allowsHitTesting(!isHealing && !isPickingWhite)
+            .allowsHitTesting(outlinesTakeClicks)
         }
+    }
+
+    private var outlinesTakeClicks: Bool {
+        #if os(macOS)
+            !isHealing && !isPickingWhite
+        #else
+            false
+        #endif
     }
 
     // MARK: - States
@@ -1248,6 +1272,8 @@ private struct CanvasInputModifier: ViewModifier {
     @Binding var viewport: CanvasViewport
     @Binding var gestureZoomBaseline: CGFloat?
     let holdOriginal: (Bool) -> Void
+    /// A swipe across a photo that is not zoomed in: 1 is the next one. Phone only.
+    var step: (Int) -> Void = { _ in }
     /// `true` while "Cọ mask thủ công" is armed: a drag paints instead of
     /// panning, and the press-and-hold peek is off — a slow start to a stroke
     /// must not flash the original.
@@ -1309,10 +1335,10 @@ private struct CanvasInputModifier: ViewModifier {
                 // `simultaneousGesture`, not `gesture`: the pan below is
                 // attached further out and would otherwise win the arbitration
                 // and the hold would never fire. They do not fight — the hold
-                // needs the finger still for 0.18 s, the pan needs 2 pt of
+                // needs the finger still for 0.1 s, the pan needs 2 pt of
                 // movement — and a hold that then drags legitimately does both.
                 .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.18)
+                    LongPressGesture(minimumDuration: 0.1)
                         .sequenced(before: DragGesture(minimumDistance: 0))
                         .onChanged { value in
                             if case .second(true, _) = value { holdOriginal(true) }
@@ -1330,9 +1356,19 @@ private struct CanvasInputModifier: ViewModifier {
                                 lastPan = value.translation
                                 viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
                             }
-                            .onEnded { _ in lastPan = .zero },
+                            .onEnded { value in
+                                lastPan = .zero
+                                let across = value.translation.width
+                                if viewport.isFittingToWindow, abs(across) > 60,
+                                    abs(across) > 2 * abs(value.translation.height)
+                                {
+                                    step(across < 0 ? 1 : -1)
+                                }
+                            },
                         MagnifyGesture(minimumScaleDelta: 0.005)
                             .onChanged { value in
+                                // The first finger of a pinch looks like a hold.
+                                holdOriginal(false)
                                 let baseline = gestureZoomBaseline ?? viewport.zoom
                                 if gestureZoomBaseline == nil { gestureZoomBaseline = baseline }
                                 let anchor = CGPoint(

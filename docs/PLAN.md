@@ -1493,12 +1493,20 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
+
+- Mở ảnh ra chỉ thấy ảnh đang sửa, đặt ngón tay lên thì thấy ảnh gốc. Màu ghim bên trái, Tự động ghim bên phải; chạm nhóm nào thì bảng nhóm đó mở, chạm lần nữa thì đóng. Vuốt ngang để đổi ảnh.
+- Bỏ Ống kính, các nhóm chưa dùng được và nút "Nữ" (không có tác dụng gì) khỏi iPhone.
+- Tráng RAW, Đầu, Tạo khối, Sửa da đã đo trên iPhone 16 Pro và bật. Trước đó iPhone xuất file RAW 24 MP ra chỉ 1080×1616.
+- Lần đầu mở RAW của mỗi dòng máy ảnh có thể chờ 5 giây khi iPhone không có Wi-Fi.
+- Cử chỉ chưa thử bằng tay.
+
 **Cập nhật (2026-12-24) — Công cụ của Mac lên iPhone (ADR-0054), icon app**
 
 - iPhone có thêm Tự động, Cắt & xoay, Tẩy vết, Chấm điểm trắng, Hoàn tác và Làm lại. Một ngón là của công cụ, hai ngón phóng và kéo ảnh; nút "Chọn nguồn", "Chọn vết" thay cho ⌥ và ⌘.
 - Cọ mask và cọ da trên iPhone cũng kéo được ảnh bằng hai ngón khi đang tô.
 - Icon: `App/AppIcon.icon` (Icon Composer), một file cho cả macOS và iOS.
-- Chưa có trên iPhone: histogram, hai khung. Tạo khối, Đầu, Sửa da và dựng ảnh từ dữ liệu RAW vẫn tắt ở đó vì chưa đo.
+- Chưa có trên iPhone: histogram, hai khung.
 - Đã cài và mở được trên iPhone thật, chưa thử cử chỉ bằng tay.
 
 **Cập nhật (2026-12-24) — "Tẩy vết" có ba kiểu như Lightroom (ADR-0053)**

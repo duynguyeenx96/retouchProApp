@@ -50,49 +50,53 @@ enum AppEngineSetup {
                 .filter { !$0.isEmpty })
     }
 
-    /// Enables the four measured slider groups. Idempotent.
+    /// Exporting a 33 MP RAW photo takes up to 2.3 GB (docs/ADR-0055). An iPhone with
+    /// 8 GB gives the app 3.4; those with less were not measured and keep to the
+    /// camera's JPEG in the file.
+    static func hasMemoryForRAW(
+        _ physicalMemory: UInt64 = ProcessInfo.processInfo.physicalMemory
+    ) -> Bool {
+        #if os(macOS)
+            true
+        #else
+            physicalMemory > 7 << 30
+        #endif
+    }
+
+    /// Enables the measured slider groups. Idempotent.
     @discardableResult
     static func enableRenderGraph(disabled: Set<String> = disabledGroups()) -> [String] {
         var enabled: [String] = []
         if !disabled.contains("color") {
             RPEngineFeatureFlags.enableColorRenderGraph()
             enabled.append("color")
-            // Only the Mac has been measured (Research/spikes/S4-ciraw).
-            #if os(macOS)
+            if !disabled.contains("raw"), hasMemoryForRAW() {
                 RPEngineFeatureFlags.rawDevelopment = true
-            #endif
-            // "Tạo khối" and, below, "Đầu": measured on the Mac only
-            // (Research/bench/p6-contour-macos.json, docs/ADR-0045), so on an
-            // iPhone their panels still say they are off.
-            #if os(macOS)
-                if !disabled.contains("contour") {
-                    RPEngineFeatureFlags.enableContourRenderGraph()
-                    enabled.append("contour")
-                }
-            #endif
+                enabled.append("raw")
+            }
+            if !disabled.contains("contour") {
+                RPEngineFeatureFlags.enableContourRenderGraph()
+                enabled.append("contour")
+            }
         }
         if !disabled.contains("skin") {
             RPEngineFeatureFlags.enableSkinRenderGraph()
             enabled.append("skin")
         }
-        #if os(macOS)
-            // "Sửa da" (docs/ADR-0049): measured on the Mac only. It finds the
-            // body by the person mask, so both flags go together.
-            if !disabled.contains("skin"), !disabled.contains("bodySkin") {
-                RPEngineFeatureFlags.bodySkinSync = true
-                RPVisionFeatureFlags.personSegmentation = true
-                enabled.append("bodySkin")
-            }
-        #endif
+        // "Sửa da" (docs/ADR-0049). It finds the body by the person mask, so both
+        // flags go together.
+        if !disabled.contains("skin"), !disabled.contains("bodySkin") {
+            RPEngineFeatureFlags.bodySkinSync = true
+            RPVisionFeatureFlags.personSegmentation = true
+            enabled.append("bodySkin")
+        }
         if !disabled.contains("warp") {
             RPEngineFeatureFlags.enableWarpRenderGraph()
             enabled.append("warp")
-            #if os(macOS)
-                if !disabled.contains("head") {
-                    RPEngineFeatureFlags.enableHeadRenderGraph()
-                    enabled.append("head")
-                }
-            #endif
+            if !disabled.contains("head") {
+                RPEngineFeatureFlags.enableHeadRenderGraph()
+                enabled.append("head")
+            }
         }
         if !disabled.contains("eyesTeeth") {
             RPEngineFeatureFlags.enableEyesTeethRenderGraph()
@@ -132,8 +136,8 @@ enum AppEngineSetup {
     /// incompletely measured** features to turn on for this launch. Empty by
     /// default, and it must stay that way.
     ///
-    /// The mirror image of ``disableKey``. `bodySkinSync` is on in the Mac app; on an
-    /// iPhone it has not been measured, and this turns it on there without a rebuild.
+    /// The mirror image of ``disableKey``. `bodySkinSync` is on by default since
+    /// docs/ADR-0055; here it still wins over ``disableKey``.
     ///
     /// ```
     /// defaults write com.duynguyen.RetouchPro RPEnableExperiments -string "bodySkinSync"

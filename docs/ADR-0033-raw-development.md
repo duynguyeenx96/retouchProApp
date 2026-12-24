@@ -49,6 +49,6 @@ guess; `RAWColorResponse` develops a 512 px picture with it and corrects.
 
 ## Limits
 
-- iPhone is not measured, so it still multiplies: a photo marked on the Mac looks slightly different there.
+- iPhone: measured and on since ADR-0055, with 8 GB of memory or more. Others still multiply.
 - Until the file is read (0.3 s after opening an untouched photo) a drag shows the old arithmetic.
 - The real-file tests need `Research/data/DSC05123.ARW`, which is not in the repository.

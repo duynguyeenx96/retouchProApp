@@ -244,31 +244,32 @@ public final class ExportRenderer: @unchecked Sendable {
         let headerSize = ImageDecoder.pixelSize(ofImageAt: job.sourceURL)
         let requestedLongEdge = Self.renderLongEdge(
             headerSize: headerSize, settings: job.settings, notes: &notes)
-        let decoded = try ImageDecoder.decode(
-            contentsOf: job.sourceURL, maxPixelSize: requestedLongEdge)
+        var decoded: CGImage?
+        let decodedSize: CGSize
+        do {
+            let image = try ImageDecoder.decode(
+                contentsOf: job.sourceURL, maxPixelSize: requestedLongEdge)
+            decoded = image.cgImage
+            decodedSize = image.pixelSize
+        }
         timings.decode = Self.milliseconds(since: decodeStart)
         stages.append(.decode)
 
         if let headerSize,
-            max(decoded.pixelSize.width, decoded.pixelSize.height)
+            max(decodedSize.width, decodedSize.height)
                 < max(headerSize.width, headerSize.height) - 1
         {
             notes.append(
-                "decoded \(Self.sizeText(decoded.pixelSize)) from a "
+                "decoded \(Self.sizeText(decodedSize)) from a "
                     + "\(Self.sizeText(headerSize)) file — ImageIO handed back the embedded "
-                    + "preview (RAW development is docs/PLAN.md spike S4, not this item)")
+                    + "preview")
         } else if Self.isRawExtension(job.sourceURL.pathExtension) {
-            // The check above cannot see this case, and a real iPhone run is
-            // where it showed up: exporting `DSC05123.ARW` produced 1080×1616,
-            // because iOS's ImageIO reports the *embedded preview's* size in the
-            // file properties too — header and decode agree, and both are the
-            // preview. (macOS develops the same file at 6000×4000.) So a RAW
-            // source always says what came out, rather than letting a 24 MP file
-            // quietly become a 1.7 MP export on one platform only.
+            // Where RAW is not developed iOS reports the embedded preview's size in the
+            // file properties too, so header and decode agree on 1080×1616 and the check
+            // above stays silent. A RAW source always says what came out.
             notes.append(
                 "RAW source (.\(job.sourceURL.pathExtension.lowercased())) decoded by ImageIO "
-                    + "at \(Self.sizeText(decoded.pixelSize)); full RAW development is "
-                    + "docs/PLAN.md spike S4, so this is whatever ImageIO gives on this platform")
+                    + "at \(Self.sizeText(decodedSize))")
         }
 
         // ---- upload ----
@@ -277,15 +278,17 @@ public final class ExportRenderer: @unchecked Sendable {
         let source: any MTLTexture
         if let settings = RAWDevelopment(editState, url: job.sourceURL) {
             // No fallback on failure: the file would come out in other colours
-            // than the canvas showed.
+            // than the canvas showed. The picture was only wanted for its size, and
+            // would take 8 bytes a pixel until the end.
+            decoded = nil
             source = try RAWDeveloper(
-                url: job.sourceURL, size: decoded.pixelSize, context: context
+                url: job.sourceURL, size: decodedSize, context: context
             ).developed(settings)
             editState = RAWDevelopment.remainder(of: editState)
             notes.append("exposure and white balance developed from the RAW (docs/ADR-0033)")
         } else {
             source = try ExportImageBuilder.makeTexture(
-                from: decoded.cgImage, space: RenderQuality.export.pixelSpace,
+                from: decoded!, space: RenderQuality.export.pixelSpace,
                 device: context.device, queue: context.commandQueue)
         }
         timings.upload = Self.milliseconds(since: uploadStart)

@@ -488,6 +488,14 @@ public enum RailLayout {
             lockedReason: "Phase 6.1 · cọ mask đang tắt trong bản dựng này"),
     ]
 
+    /// The phone's row between "Màu" and "Tự động", in the order a photo is worked on.
+    /// What cannot be used there is left out rather than shown locked, and so is
+    /// "Ống kính": on the phone "Tự động" sees to the lens (docs/ADR-0054).
+    static var phoneItems: [RailItemDescriptor] {
+        let order = ["templates", "faceGroup", "skinGroup", "match", "manualMask"]
+        return order.compactMap { id in items.first { $0.id == id && !$0.isLocked } }
+    }
+
     /// The one tool that is **not** in the canvas's rail and still has to be
     /// reachable: **Màu**.
     ///

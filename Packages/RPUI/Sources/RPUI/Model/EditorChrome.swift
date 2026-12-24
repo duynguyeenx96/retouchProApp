@@ -78,31 +78,6 @@ public final class EditorChrome {
         public var takesClicks: Bool { self == .heal || self == .whitePicker || self == .crop }
     }
 
-    /// The canvas overlay's subject pill in screen 1a.
-    ///
-    /// **Presentation only.** There is no per-subject behaviour in RPEngine —
-    /// every slider is one 0–100 value applied to the selected face — so this
-    /// records the photographer's own note about the frame and changes no
-    /// rendering. It is here rather than invented into `EditState` for exactly
-    /// that reason.
-    public enum Subject: String, CaseIterable, Hashable, Sendable {
-        case female, male, child, all
-
-        public var title: String {
-            switch self {
-            case .female: "Nữ"
-            case .male: "Nam"
-            case .child: "Trẻ em"
-            case .all: "Tất cả"
-            }
-        }
-
-        public var next: Subject {
-            let all = Subject.allCases
-            return all[(all.firstIndex(of: self)! + 1) % all.count]
-        }
-    }
-
     /// The library's filter pill row (2a) and the macOS sidebar chips (2c).
     public enum LibraryFilter: String, CaseIterable, Hashable, Sendable {
         case all, edited, raw
@@ -196,7 +171,6 @@ public final class EditorChrome {
     /// (docs/ADR-0054). Good for one press.
     var retouchTap = RetouchPress.Key.none
     @ObservationIgnored var triedSources: [CGVector] = []
-    public var subject: Subject = .female
     public var libraryFilter: LibraryFilter = .all
     /// The macOS sidebar's "★ 3+" chip.
     public var showsThreeStarsAndUp = false
@@ -210,6 +184,34 @@ public final class EditorChrome {
     /// Tab, as in Lightroom: the panels on both sides away, the photo on the
     /// whole window (docs/ADR-0041).
     var hidesSidePanels = false
+    /// The phone's sheet of sliders over its bottom row. Shut, the photo has the
+    /// screen (docs/ADR-0054).
+    var isPhoneSheetOpen = false {
+        didSet {
+            guard !isPhoneSheetOpen, oldValue else { return }
+            disarmBrush()
+            if macTool == .whitePicker { macTool = .pan }
+            presetLibrary = nil
+        }
+    }
+
+    /// A tap in the phone's bottom row: opens the item's sheet, or shuts it when it is
+    /// the one that is open.
+    func selectPhoneItem(_ item: RailItemDescriptor) {
+        guard !item.isLocked else { return }
+        if isPhoneItemActive(item) {
+            isPhoneSheetOpen = false
+        } else {
+            // The row does not come back to a brush put away with the sheet.
+            if !isRailItemActive(item) { selectRailItem(item) }
+            isPhoneSheetOpen = true
+        }
+    }
+
+    func isPhoneItemActive(_ item: RailItemDescriptor) -> Bool {
+        isPhoneSheetOpen && isRailItemActive(item)
+    }
+
     /// Which half of the preset library is on screen, or `nil` when it is not
     /// (docs/PLAN.md §Phase 3). Like every other property here it is pure
     /// chrome: the library writes through ``EditorModel``, and closing it
@@ -407,8 +409,6 @@ public final class EditorChrome {
         previewedMaskStrokeIndex = nil
     }
 
-
-    public func cycleSubject() { subject = subject.next }
 }
 
 /// The choices in the export sheet (2b) and the export dialog (2d).

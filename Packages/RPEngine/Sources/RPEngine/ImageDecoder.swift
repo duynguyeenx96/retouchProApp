@@ -28,13 +28,11 @@ public enum ImageDecoder {
         {
             return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(ofImageAt: url))
         }
-        #if os(macOS)
-            if mayReturnPreview(url),
-                let image = autoreleasepool(invoking: { develop(url, longEdge: maxPixelSize) })
-            {
-                return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(of: source))
-            }
-        #endif
+        if mayReturnPreview(url),
+            let image = autoreleasepool(invoking: { develop(url, longEdge: maxPixelSize) })
+        {
+            return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(ofImageAt: url))
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -49,44 +47,50 @@ public enum ImageDecoder {
         return PreviewImage(cgImage: image, sourcePixelSize: pixelSize(of: source))
     }
 
-    #if os(macOS)
-        /// Whether ImageIO might answer with the finished JPEG inside a RAW file.
-        /// For a Lightroom DNG it often does, whatever `FromImageAlways` says and
-        /// depending on the calls before. That JPEG carries Lightroom's edits and
-        /// grain, and the first touch of a white balance slider would swap it for
-        /// the RAW (docs/ADR-0038). Sony files were measured and are developed;
-        /// other makers' were not, so they are developed here too.
-        private static func mayReturnPreview(_ url: URL) -> Bool {
-            let kind = url.pathExtension.lowercased()
-            return ExportRenderer.isRawExtension(kind) && kind != "arw"
-        }
+    /// Whether ImageIO might answer with the finished JPEG inside a RAW file.
+    /// For a Lightroom DNG it often does, whatever `FromImageAlways` says and
+    /// depending on the calls before. That JPEG carries Lightroom's edits and
+    /// grain, and the first touch of a white balance slider would swap it for
+    /// the RAW (docs/ADR-0038). Sony files were measured and are developed;
+    /// other makers' were not, so they are developed here too.
+    ///
+    /// On iOS it answers with the camera's small JPEG for every RAW file, Sony's
+    /// included: 1080×1616 of a 24 MP photo.
+    private static func mayReturnPreview(_ url: URL) -> Bool {
+        let kind = url.pathExtension.lowercased()
+        guard ExportRenderer.isRawExtension(kind) else { return false }
+        #if os(macOS)
+            return kind != "arw"
+        #else
+            return RPEngineFeatureFlags.rawDevelopment
+        #endif
+    }
 
-        private static let developing = CIContext(options: [
-            .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
-            .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,
-        ])
+    private static let developing = CIContext(options: [
+        .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
+        .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,
+    ])
 
-        /// The file developed as ``RAWDeveloper`` does it with every slider at 0.
-        static func develop(_ url: URL, longEdge: Int) -> CGImage? {
-            guard let filter = CIRAWFilter(imageURL: url) else { return nil }
-            let native = max(filter.nativeSize.width, filter.nativeSize.height)
-            guard native > 0 else { return nil }
-            let wanted = min(1, Double(max(1, longEdge)) / native)
-            filter.scaleFactor = RAWDeveloper.scaleFactor(for: wanted)
-            guard let output = filter.outputImage, !output.extent.isInfinite,
-                output.extent.width >= 1, output.extent.height >= 1
-            else { return nil }
-            let extent = output.extent
-            let factor = min(1, Double(longEdge) / max(extent.width, extent.height))
-            let size = CGSize(
-                width: max(1, (extent.width * factor).rounded()),
-                height: max(1, (extent.height * factor).rounded()))
-            return developing.createCGImage(
-                RAWDeveloper.fitted(output, width: size.width, height: size.height),
-                from: CGRect(origin: .zero, size: size), format: .RGBA16,
-                colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
-        }
-    #endif
+    /// The file developed as ``RAWDeveloper`` does it with every slider at 0.
+    static func develop(_ url: URL, longEdge: Int) -> CGImage? {
+        guard let filter = CIRAWFilter(imageURL: url) else { return nil }
+        let native = max(filter.nativeSize.width, filter.nativeSize.height)
+        guard native > 0 else { return nil }
+        let wanted = min(1, Double(max(1, longEdge)) / native)
+        filter.scaleFactor = RAWDeveloper.scaleFactor(for: wanted)
+        guard let output = filter.outputImage, !output.extent.isInfinite,
+            output.extent.width >= 1, output.extent.height >= 1
+        else { return nil }
+        let extent = output.extent
+        let factor = min(1, Double(longEdge) / max(extent.width, extent.height))
+        let size = CGSize(
+            width: max(1, (extent.width * factor).rounded()),
+            height: max(1, (extent.height * factor).rounded()))
+        return developing.createCGImage(
+            RAWDeveloper.fitted(output, width: size.width, height: size.height),
+            from: CGRect(origin: .zero, size: size), format: .RGBA16,
+            colorSpace: SpikeTextureIO.PixelSpace.sRGBEncoded.cgColorSpace)
+    }
 
     /// Decodes a **grid-sized** image, taking a RAW file's embedded camera JPEG
     /// when it is big enough.
@@ -129,6 +133,14 @@ public enum ImageDecoder {
         {
             return CGSize(width: image.width, height: image.height)
         }
+        #if !os(macOS)
+            // ImageIO describes the camera's JPEG here too.
+            if mayReturnPreview(url), let size = CIRAWFilter(imageURL: url)?.outputImage?.extent.size,
+                size.width >= 1, size.height >= 1, size.width.isFinite, size.height.isFinite
+            {
+                return CGSize(width: size.width.rounded(), height: size.height.rounded())
+            }
+        #endif
         return pixelSize(of: source)
     }
 
