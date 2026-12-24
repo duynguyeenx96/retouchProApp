@@ -1273,6 +1273,8 @@ khi áp công thức mặc định, 1 thanh trượt riêng scale toàn bộ com
 — kỹ thuật là nhân hệ số scale [0,1] vào từng giá trị trong `Preset` trước khi `applying`, không phải slider
 mới trong `EditState` (không lưu riêng, tính lại mỗi lần user kéo). Effort kỹ thuật ~2-3 ngày.
 
+**Làm lại 2026-12-24 theo yêu cầu user, cách khác hẳn (đo từng ảnh, không D&B toàn khung): ADR-0051.**
+
 **GỠ BỎ 2026-09-28 — tính năng "Tự động" (6.5 + 6.5b) đã bị loại khỏi app.** Test trên ảnh thật: bản 6.5b
 (Apple Intelligence đề xuất) để D&B ~50 trên gần như mọi chân dung. "Dodge & Burn tự động" san phẳng độ sáng cục bộ
 trên **toàn khung, không theo mask da** (gain 18: ở 50, lệch sáng ~11 % là bị là phẳng hoàn toàn) nên ảnh đục và
@@ -1490,6 +1492,15 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - 15 thanh của nhóm Mặt chạy từ −100 đến 100, số 0 nằm giữa (docs/ADR-0044). Phía dương giữ nguyên như cũ, phía âm là
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
+
+**Cập nhật (2026-12-24) — Nút "Tự động" hình đũa phép (ADR-0051)**
+
+- Thanh công cụ có nút "Tự động" (⌘U), chạy cho mọi ảnh đang chọn: cân bằng trắng, độ sáng, vùng sáng / tối, hồ sơ
+  ống kính, mụn và da. Mức của từng thanh kéo được đo từ chính tấm ảnh, không phải công thức cố định.
+- Không đụng khuôn mặt, preset và các thanh khác. Má hồng, nốt ruồi và lỗ chân lông được giữ.
+- Có "Dừng", hoàn tác từng ảnh hoặc cả lượt. Ảnh không thấy mặt thì chỉ chỉnh màu và ống kính.
+- Đã click thử trên app thật: bấm nút cho từng ảnh RAW. Chưa click: chọn nhiều ảnh, "Dừng", hoàn tác cả lượt, ⌘U, ảnh
+  không có mặt.
 
 **Cập nhật (2026-12-24) — Sửa da phân biệt được da với quần áo (ADR-0050)**
 

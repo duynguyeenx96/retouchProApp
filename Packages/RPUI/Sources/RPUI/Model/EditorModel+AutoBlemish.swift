@@ -128,7 +128,7 @@ extension EditorModel {
     /// The faces come from the canvas-sized picture, whose analysis is usually
     /// cached; the marks are looked for on the full-size one, because at canvas
     /// size a pimple is a pixel or two.
-    private func searchBlemishes(on shot: Shot) async -> [DetectedBlemish]? {
+    func searchBlemishes(on shot: Shot) async -> [DetectedBlemish]? {
         let url = originalURL(for: shot)
         let provider = live?.faceProvider ?? NoFaceInputProvider()
         let hash = shot.contentHash ?? shot.id.rawValue

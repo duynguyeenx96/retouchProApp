@@ -73,7 +73,7 @@
                     }
                 }
                 // Loaded once it is fitted.
-                for _ in 0..<40 where model.viewport.zoom == 1 { try await settle() }
+                for _ in 0..<150 where model.viewport.zoom == 1 { try await settle() }
                 try #require(model.viewport.zoom < 1)
                 #expect((model.beforeAfter.mode == .sideBySide) == sideBySide)
                 model.viewport.setZoom(

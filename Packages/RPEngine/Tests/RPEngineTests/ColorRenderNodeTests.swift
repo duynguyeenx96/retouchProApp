@@ -395,6 +395,29 @@ struct ColorRenderNodeTests {
         #expect(abs(dark) < 0.002, "the dark end moved by \(dark)")
     }
 
+    /// "Vùng sáng" runs the other way round from Lightroom, so the sign is checked
+    /// on what comes out (docs/ADR-0051).
+    @Test("Tự động brings a bright picture's highlights down and lifts a dark one's shadows")
+    func autoTonesGoTheRightWay() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enterColorRenderGraph()
+        defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
+
+        let node = try ColorRenderNode(context: context)
+        for (light, range) in [(2.0, 0.75...0.95), (0.05, 0.05...0.25)] {
+            let tones = AutoAdjustment.tones(
+                of: try AutoAdjustmentTests.image(light: SIMD3(repeating: light)) { _, _ in
+                    SIMD3(1, 1, 1)
+                }, stops: 0)
+            let output = try Self.runNode(
+                node, context: context,
+                request: Self.request(
+                    ColorSliders(highlights: tones.highlights, shadows: tones.shadows)))
+            let change = Self.rampLumaChange(output, xFraction: range)
+            #expect(light > 1 ? change < -0.01 : change > 0.01, "\(tones) \(change)")
+        }
+    }
+
     @Test("Shadows lifts the dark end and leaves the bright end alone")
     func shadowsActOnlyOnTheDarkEnd() throws {
         guard let context = SpikeS3Support.context else { return }

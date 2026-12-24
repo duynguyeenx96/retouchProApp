@@ -15,6 +15,8 @@ enum EditorKey: Hashable {
     case undo, redo, undoBatch
     /// ⌘A every photo on screen, ⌘D back to the open one.
     case selectAll, selectOne
+    /// ⌘U, "Tự động".
+    case auto
     /// R, the crop tool on and off. Only the edit tab has it.
     case crop
     /// Tab, the side panels away and back. Only the edit tab has it.
@@ -33,6 +35,7 @@ enum EditorKey: Hashable {
             case ("z", [.command, .option]): self = .undoBatch
             case ("a", .command): self = .selectAll
             case ("d", .command): self = .selectOne
+            case ("u", .command): self = .auto
             default:
                 guard held.isEmpty, let scalar = key.unicodeScalars.first else { return nil }
                 switch Int(scalar.value) {
@@ -59,7 +62,7 @@ enum EditorKey: Hashable {
         }
     #endif
 
-    static let summary = "0–5 chấm sao, P pick, X loại, U bỏ cờ, phím mũi tên để chuyển ảnh, ⌘A chọn hết, ⌘D bỏ chọn"
+    static let summary = "0–5 chấm sao, P pick, X loại, U bỏ cờ, phím mũi tên để chuyển ảnh, ⌘A chọn hết, ⌘D bỏ chọn, ⌘U tự động"
 }
 
 extension View {
@@ -161,6 +164,10 @@ extension EditorModel {
         if case .moveRow = key, columns == nil { return false }
         switch key {
         case .crop, .panels, .original: return false
+        case .auto:
+            // Not in the queue of keys: a long run would hold the arrows up.
+            Task { await autoAdjust() }
+            return true
         default: break
         }
         let previous = keyTask
@@ -177,10 +184,62 @@ extension EditorModel {
             case .undoBatch: await undoLastBatch()
             case .selectAll: await selectAllShots(visible: visible())
             case .selectOne: await collapseSelection()
-            case .crop, .panels, .original: break
+            case .crop, .panels, .original, .auto: break
             }
         }
         return true
+    }
+}
+
+/// "Tự động" with its magic wand (docs/ADR-0051); while it runs, how far it is and
+/// a way to stop.
+struct AutoButton: View {
+    let model: EditorModel
+    var hasWords = true
+
+    var body: some View {
+        if let progress = model.autoProgress {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.small)
+                if progress.total > 1 {
+                    Text("\(progress.done)/\(progress.total)")
+                        .font(RPTheme.mono(11)).foregroundStyle(RPTheme.textSecondary)
+                    RPSecondaryButton(
+                        title: "Dừng", horizontalPadding: 9, verticalPadding: 5, fontSize: 12,
+                        isEnabled: !progress.isStopping
+                    ) { model.stopAuto() }
+                } else if hasWords {
+                    Text("Đang chỉnh").font(RPTheme.text(12)).foregroundStyle(RPTheme.textSecondary)
+                }
+            }
+            .fixedSize()
+        } else {
+            let count = model.autoTargetIDs.count
+            let isEnabled = count > 0 && !model.isPastingSettings
+            Button {
+                Task { await model.autoAdjust() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "wand.and.rays").font(.system(size: 14))
+                    if hasWords || count > 1 {
+                        Text(!hasWords ? "\(count)" : count > 1 ? "Tự động · \(count)" : "Tự động")
+                            .font(RPTheme.text(12)).fixedSize()
+                    }
+                }
+                .foregroundStyle(RPTheme.textPrimary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(RPTheme.fillNeutral, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .disabled(!isEnabled)
+            .opacity(isEnabled ? 1 : 0.4)
+            .help(
+                "Đo từng ảnh rồi tự chỉnh cân bằng trắng, độ sáng, ống kính, mụn và da. "
+                    + "Không đụng tới khuôn mặt và preset. Phím ⌘U")
+            .accessibilityLabel(count > 1 ? "Tự động chỉnh \(count) ảnh" : "Tự động chỉnh ảnh")
+        }
     }
 }
 

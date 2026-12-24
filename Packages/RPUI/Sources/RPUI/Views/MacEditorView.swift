@@ -195,6 +195,7 @@ struct EditorToolbar: View {
         ViewThatFits(in: .horizontal) {
             row(isTight: false)
             row(isTight: true)
+            row(isTight: true, autoHasWords: false)
         }
         .frame(maxWidth: .infinity)
         .frame(height: RPTheme.Metrics.macToolbarHeight)
@@ -202,7 +203,7 @@ struct EditorToolbar: View {
         .overlay(alignment: .bottom) { Rectangle().fill(RPTheme.hairline).frame(height: 1) }
     }
 
-    private func row(isTight: Bool) -> some View {
+    private func row(isTight: Bool, autoHasWords: Bool = true) -> some View {
         HStack(spacing: isTight ? 8 : 14) {
             // No back control here: the mockup's row has none, and the window's
             // own title-bar strip already carries the navigation stack's back
@@ -236,6 +237,7 @@ struct EditorToolbar: View {
                 historyButtons(isTight: isTight)
                 compareButtons
             }
+            AutoButton(model: model, hasWords: autoHasWords)
             BatchUndoButtons(model: model)
 
             Spacer(minLength: 8)

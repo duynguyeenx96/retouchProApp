@@ -104,6 +104,8 @@ public final class EditorModel {
     public internal(set) var blemishProgress: LightProgress?
     /// What the last search found.
     public internal(set) var blemishMessage: String?
+    /// "Tự động" (`EditorModel+Auto`): photos worked on so far.
+    public internal(set) var autoProgress: LightProgress?
     /// Red rings over what "Mụn" healed, while its panel is open. Screen only.
     public var showsBlemishMarks = true
     /// Result of the last copy, paste or sync, for the filmstrip's status line. It

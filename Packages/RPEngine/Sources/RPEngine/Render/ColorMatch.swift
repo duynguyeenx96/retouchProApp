@@ -153,6 +153,11 @@ public struct ColorMeasurement: Sendable, Equatable {
             skin: largest.flatMap { skin(in: pixels, mask: $0) })
     }
 
+    /// The lightness of the whole frame, linear, for ``AutoAdjustment/tones(of:stops:)``.
+    static func luminances(of image: CGImage) -> [Double]? {
+        LinearPixels(image, maxPixelSize: 256)?.colors.map(ColorMatch.luminance)
+    }
+
     /// The average colour around `point` (image pixels) for the white picker,
     /// or `nil` when the spot is blown out or too dark to carry a colour.
     public static func spot(in image: CGImage, at point: CGPoint) -> SIMD3<Double>? {
