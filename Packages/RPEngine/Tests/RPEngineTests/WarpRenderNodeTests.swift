@@ -170,7 +170,7 @@ struct WarpRenderNodeTests {
         defer { flags.leave { RPEngineFeatureFlags.disableWarpRenderGraph() } }
 
         let node = try WarpRenderNode(context: context)
-        let face = SyntheticFaceMesh.renderInput(width: 120, centre: CGPoint(x: 160, y: 120))
+        let face = SyntheticFaceMesh.renderInput(width: 160, centre: CGPoint(x: 160, y: 120))
         _ = try Self.runNode(
             node, context: context,
             request: Self.request(Self.allSliders, faces: [face], quality: .preview),
@@ -599,8 +599,8 @@ enum WarpAccuracy {
                 imageSize: CGSize(width: width, height: height))
         else { throw MetalContext.Failure.noCommandQueue }
 
-        let options = FaceReshape.options(for: quality)
         let imageSize = CGSize(width: width, height: height)
+        let options = FaceReshape.options(for: quality, faces: [face], imageSize: imageSize)
         let cpu = MLSDeformation.grid(
             control: built.control, options: options, imageSize: imageSize)
         var gridError = 0.0

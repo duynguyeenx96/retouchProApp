@@ -489,10 +489,10 @@ public enum RailLayout {
     ]
 
     /// The phone's row between "Màu" and "Tự động", in the order a photo is worked on.
-    /// What cannot be used there is left out rather than shown locked, and so is
-    /// "Ống kính": on the phone "Tự động" sees to the lens (docs/ADR-0054).
+    /// What cannot be used there is left out rather than shown locked. "Ống kính" is
+    /// in: "Tự động" switches the lens profile on, and that must be seen and undone.
     static var phoneItems: [RailItemDescriptor] {
-        let order = ["templates", "faceGroup", "skinGroup", "match", "manualMask"]
+        let order = ["templates", "faceGroup", "skinGroup", "match", "lens", "manualMask"]
         return order.compactMap { id in items.first { $0.id == id && !$0.isLocked } }
     }
 

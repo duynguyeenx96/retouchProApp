@@ -1,29 +1,26 @@
 import CoreGraphics
 
 /// Where the face and head reshape puts each point of the photo, and back: the
-/// mesh ``WarpRenderNode`` draws, solved on the CPU. For clicks on the edited
-/// picture, whose tools store points of the original.
+/// deformation ``WarpRenderNode`` draws, solved per point on the CPU. For clicks on
+/// the edited picture, whose tools store points of the original.
 public struct WarpPointMap: Sendable {
-    private let grid: [CGPoint]
-    private let gridWidth: Int
-    private let imageSize: CGSize
+    private let control: MLSDeformation.ControlPoints
+    private let options: MLSDeformation.Options
+    private let scale: Double
 
     /// `nil` when the request moves nothing.
-    init?(control: MLSDeformation.ControlPoints?, quality: RenderQuality, imageSize: CGSize) {
+    init?(control: MLSDeformation.ControlPoints?, imageSize: CGSize) {
         guard let control, control.count > 0, imageSize.width > 0, imageSize.height > 0 else {
             return nil
         }
-        let options = FaceReshape.options(for: quality)
-        grid = MLSDeformation.grid(control: control, options: options, imageSize: imageSize)
-        gridWidth = options.gridWidth
-        self.imageSize = imageSize
+        self.control = control
+        options = FaceReshape.options(for: .preview)
+        scale = max(Double(imageSize.width), Double(imageSize.height))
     }
 
     /// A point of the original → where the edited picture shows it. Pixels.
     public func edited(_ point: CGPoint) -> CGPoint {
-        MLSDeformation.interpolate(
-            grid: grid, gridWidth: gridWidth, gridHeight: gridWidth, at: point,
-            imageSize: imageSize)
+        MLSDeformation.evaluate(point, control: control, options: options, scale: scale)
     }
 
     /// A point of the edited picture → the point of the original shown there.

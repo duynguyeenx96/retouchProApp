@@ -765,6 +765,13 @@ public enum HeadReshape {
                 let added = built.handles.count { $0.role != .faceMesh && $0.role != .surround }
                 crowded += silhouette.ring.count + silhouette.hair.count - added
             }
+            // No outline of the hair: only the face moves, and holds what it holds
+            // without the head sliders.
+            if built.silhouette == nil, !built.handles.isEmpty {
+                handles += FaceReshape.heldPoints(
+                    of: input, touched: Set(built.handles.compactMap(\.index)), others: faces
+                ).map { Handle(index: nil, source: $0, destination: $0, role: .surround) }
+            }
             // One person's still body must not hold the head of the next one.
             handles += built.handles.filter { handle in
                 handle.role != .surround

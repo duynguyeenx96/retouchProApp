@@ -554,17 +554,48 @@ struct FaceReshapeTests {
         let expected = 2 * (FaceReshape.borderAnchorsPerEdge + 1)
             + 2 * (FaceReshape.borderAnchorsPerEdge - 1)
         #expect(built.borderAnchorCount == expected)
-        #expect(built.control.count == built.handles.count + expected)
+        #expect(built.control.count == built.handles.count + built.heldCount + expected)
         #expect(built.movedHandleCount > 0)
         #expect(built.movedHandleCount <= built.handles.count)
         #expect(built.maxDisplacement > 0)
 
         // Every anchor is on the border and is an identity handle.
-        for i in built.handles.count..<built.control.count {
+        for i in (built.handles.count + built.heldCount)..<built.control.count {
             let p = built.control.source[i]
             #expect(built.control.destination[i] == p)
             let onBorder = p.x == 0 || p.y == 0 || p.x == size.width || p.y == size.height
             #expect(onBorder, "\(p)")
+        }
+    }
+
+    /// "Rộng miệng" alone used to enlarge the whole head, most in a photo taken from
+    /// afar (docs/ADR-0056).
+    @Test("A slider leaves the rest of the face, the hair and the background alone",
+        arguments: FaceSliders.Key.all, [0.35, 0.12, 0.05])
+    func aSliderStaysInItsRegion(key: String, share: Double) throws {
+        let size = CGSize(width: 1365, height: 2048)
+        let face = SyntheticFaceMesh.renderInput(
+            width: size.height * share, centre: CGPoint(x: 680, y: 500))
+        let built = try #require(
+            FaceReshape.controlPoints(faces: [face], sliders: Self.sliders([key: 100]), imageSize: size))
+        func moved(_ p: CGPoint) -> Double {
+            let q = MLSDeformation.evaluate(
+                p, control: built.control, options: FaceReshape.options(for: .preview), scale: 2048)
+            return hypot(q.x - p.x, q.y - p.y) / face.faceWidth
+        }
+        let touched = Set(built.handles.map(\.index))
+        for index in Set(FaceMesh.allHandleIndices).subtracting(touched) {
+            #expect(moved(face.landmarks[index]) < 0.001, "\(key) \(index)")
+        }
+        let centre = FaceReshape.centroid(of: FaceMesh.faceOval, in: face.landmarks)
+        for radius in [1.1, 1.5, 2.5] {
+            for step in 0..<48 {
+                let angle = Double(step) / 48 * 2 * Double.pi
+                let point = CGPoint(
+                    x: centre.x + cos(angle) * radius * face.faceWidth,
+                    y: centre.y + sin(angle) * radius * face.faceWidth)
+                #expect(moved(point) < 0.006, "\(key) at \(radius)")
+            }
         }
     }
 
@@ -593,6 +624,13 @@ struct FaceReshapeTests {
         let export = FaceReshape.options(for: .export)
         #expect(preview.gridWidth == 65 && preview.gridHeight == 65)
         #expect(export.gridWidth == 129 && export.gridHeight == 129)
+        // A small face gets a denser lattice, the same in both.
+        let small = SyntheticFaceMesh.renderInput(width: 200, centre: CGPoint(x: 500, y: 500))
+        for quality in RenderQuality.allCases {
+            let options = FaceReshape.options(
+                for: quality, faces: [small], imageSize: CGSize(width: 1365, height: 2048))
+            #expect(options.gridWidth == 257 && options.gridHeight == 257)
+        }
         #expect(preview.variant == .similarity && export.variant == .similarity)
         #expect(preview.alpha == 2.0)
         #expect(FaceReshape.borderAnchorsPerEdge == 4)

@@ -145,11 +145,11 @@ struct DesignShellTests {
         #expect(chrome.macTool == .crop)
     }
 
-    @Test("The phone's row has no lens and nothing that cannot be used")
+    @Test("The phone's row has the lens and nothing that cannot be used")
     func phoneRow() {
         let ids = RailLayout.phoneItems.map(\.id)
         #expect(ids.starts(with: ["templates", "faceGroup", "skinGroup", "match"]))
-        #expect(!ids.contains("lens"))
+        #expect(ids.contains("lens"))
         #expect(RailLayout.phoneItems.allSatisfy { !$0.isLocked })
         #expect(RailLayout.items.contains { $0.id == "lens" })
     }

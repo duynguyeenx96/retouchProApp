@@ -19,7 +19,10 @@ import Foundation
 /// The identity handles are the load-bearing half. MLS's far field converges to
 /// one similarity transform fitted to every handle, so a region that is a handle
 /// set stays where it is put; a region that is not one gets carried along by the
-/// smooth field. That is why "Môi đầy" pins the inner lip ring (the lips thicken
+/// smooth field. So ``heldPoints(of:touched:others:)`` holds the rest of the face and a
+/// ring round the head as well (docs/ADR-0056): without them "Rộng miệng" alone
+/// enlarged the whole head, the more so the smaller the face in the photo.
+/// That is why "Môi đầy" pins the inner lip ring (the lips thicken
 /// but the mouth opening does not grow) and why "Bóp mặt" carries the upper oval
 /// as identity handles (the temples do not follow the jaw in) — the same
 /// construction spike S3's `FaceReshape` used for its two-slider benchmark.
@@ -158,6 +161,8 @@ public enum FaceReshape {
         public var maxDisplacement: CGFloat
         /// How many handles actually moved (the rest are identity anchors).
         public var movedHandleCount: Int
+        /// Identity handles that keep the rest of the face and what is round it still.
+        public var heldCount: Int
         /// Border anchors added. `2 * (perEdge + 1) + 2 * (perEdge - 1)`.
         public var borderAnchorCount: Int
     }
@@ -395,9 +400,13 @@ public enum FaceReshape {
     ) -> Built? {
         guard !sliders.isIdentity, imageSize.width > 0, imageSize.height > 0 else { return nil }
         var handles: [Handle] = []
+        var held: [CGPoint] = []
         for face in faces {
-            handles += self.handles(
+            let own = self.handles(
                 landmarks: face.landmarks, faceWidth: face.faceWidth, sliders: sliders)
+            guard !own.isEmpty else { continue }
+            handles += own
+            held += heldPoints(of: face, touched: Set(own.map(\.index)), others: faces)
         }
         guard !handles.isEmpty else { return nil }
 
@@ -411,25 +420,68 @@ public enum FaceReshape {
         guard maxDisplacement > 0 else { return nil }
 
         let control = MLSDeformation.ControlPoints(
-            source: handles.map(\.source), destination: handles.map(\.destination)
+            source: handles.map(\.source) + held, destination: handles.map(\.destination) + held
         ).pinningBorder(
             width: Double(imageSize.width), height: Double(imageSize.height),
             perEdge: borderAnchorsPerEdge)
 
         return Built(
             control: control, handles: handles, maxDisplacement: maxDisplacement,
-            movedHandleCount: moved,
-            borderAnchorCount: control.count - handles.count)
+            movedHandleCount: moved, heldCount: held.count,
+            borderAnchorCount: control.count - handles.count - held.count)
     }
 
-    /// The `MLSDeformation.Options` for a quality level. The grid is
-    /// `RenderQuality.meshGrid`: **65 preview / 129 export**, mandatory per
-    /// ADR-0007 (grid 33 drops to 43.8 dB against a 1025-vertex reference on the
-    /// worst a6300 frame, below the plan's 45 dB bar).
-    public static func options(for quality: RenderQuality) -> MLSDeformation.Options {
-        MLSDeformation.Options(
-            variant: variant, alpha: alpha,
-            gridWidth: quality.meshGrid, gridHeight: quality.meshGrid)
+    /// The rings that hold the hair and the background: the face outline this many
+    /// times as large. The outer one is for a face small in the frame, whose
+    /// surroundings are far from the border anchors.
+    static let heldRingScales: [CGFloat] = [2, 5]
+    /// Another face keeps this many of its own widths round its centre free of them.
+    static let otherFaceClearance: CGFloat = 0.8
+
+    /// What must not follow the sliders of `face`: every feature they do not touch,
+    /// and two rings round the head.
+    static func heldPoints(
+        of face: FaceRenderInput, touched: Set<Int>, others: [FaceRenderInput]
+    ) -> [CGPoint] {
+        guard face.landmarks.count > FaceMesh.highestIndex else { return [] }
+        let rest = Set(FaceMesh.allHandleIndices).subtracting(touched).sorted()
+        let centre = centroid(of: FaceMesh.faceOval, in: face.landmarks)
+        let neighbours = others.filter {
+            $0.landmarks.count > FaceMesh.highestIndex && $0.landmarks != face.landmarks
+        }.map { (centroid(of: FaceMesh.faceOval, in: $0.landmarks), $0.faceWidth) }
+        let ring = heldRingScales.flatMap { scale in
+            FaceMesh.faceOval.map { index -> CGPoint in
+                let point = face.landmarks[index]
+                return CGPoint(
+                    x: centre.x + (point.x - centre.x) * scale,
+                    y: centre.y + (point.y - centre.y) * scale)
+            }
+        }.filter { point in
+            !neighbours.contains {
+                hypot(point.x - $0.0.x, point.y - $0.0.y) < otherFaceClearance * $0.1
+            }
+        }
+        return rest.map { face.landmarks[$0] } + ring
+    }
+
+    /// Lattice cells across the width of a face. A mouth is about a third of it.
+    static let cellsPerFace: CGFloat = 24
+    static let largestGrid = 257
+
+    /// The `MLSDeformation.Options` for a render. The grid is at least
+    /// `RenderQuality.meshGrid` (ADR-0007), and denser when the smallest face is
+    /// small in the frame: the lattice spans the whole photo, and a mouth that is
+    /// two cells wide cannot be widened (docs/ADR-0056).
+    public static func options(
+        for quality: RenderQuality, faces: [FaceRenderInput] = [], imageSize: CGSize = .zero
+    ) -> MLSDeformation.Options {
+        var grid = quality.meshGrid
+        if let smallest = faces.map(\.faceWidth).filter({ $0 > 0 }).min() {
+            let cells = max(imageSize.width, imageSize.height) / smallest * cellsPerFace
+            while CGFloat(grid - 1) < cells, grid < largestGrid { grid = (grid - 1) * 2 + 1 }
+        }
+        return MLSDeformation.Options(
+            variant: variant, alpha: alpha, gridWidth: grid, gridHeight: grid)
     }
 
     // MARK: - Regions

@@ -17,7 +17,8 @@ for detail like the Mac:
 * The bottom row has Màu fixed at the left and Tự động fixed at the right. Between them scroll
   Preset, Mặt, Da, Tẩy vết, Cắt & xoay, Khớp màu and Cọ mask. A tap opens that sheet, a second
   tap or a pull on the grabber shuts it.
-* No Ống kính, and no groups that cannot be used. "Tự động" still switches the lens profile on.
+* No groups that cannot be used. Ống kính was left out at first and is in since ADR-0056:
+  "Tự động" switches the lens profile on, and that has to be seen and undone.
 * Cắt & xoay and Tẩy vết take the whole sheet, row included, until "Xong".
 * A swipe across a photo that is not zoomed in goes to the next or the previous one.
 * The face chips and "Mọi khuôn mặt" are there from two faces on. The outlines only show: the
@@ -70,4 +71,4 @@ nguồn" by itself, since nothing can be copied before that.
 
 ## Not on the phone
 
-Histogram, two panes and Ống kính.
+Histogram and two panes.

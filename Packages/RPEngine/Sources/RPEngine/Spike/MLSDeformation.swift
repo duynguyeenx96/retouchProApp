@@ -125,7 +125,7 @@ public enum MLSDeformation {
             let dx = px - vx, dy = py - vy
             let d2 = dx * dx + dy * dy
             if d2 < 1e-14 { return control.destination[i] }
-            let w = pow(d2, -options.alpha)
+            let w = options.alpha == 2 ? 1 / (d2 * d2) : pow(d2, -options.alpha)
             weights[i] = w
             wsum += w
             pStarX += w * px

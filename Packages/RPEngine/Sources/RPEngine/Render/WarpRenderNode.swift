@@ -17,8 +17,8 @@ import RPCore
 ///    `(source, destination)` handles, plus the mandatory border anchors. Pure
 ///    CPU value maths, ~150 handles for the whole group.
 /// 2. `rp_mls_grid` evaluates `f(v)` at every vertex of a
-///    `RenderQuality.meshGrid` lattice — **65 preview / 129 export**, mandatory
-///    per ADR-0007.
+///    lattice of at least `RenderQuality.meshGrid` — **65 preview / 129 export**,
+///    mandatory per ADR-0007 — and denser for a small face (docs/ADR-0056).
 /// 3. `rp_warp_vertex` / `rp_warp_fragment` draw that lattice with the deformed
 ///    positions and the *undeformed* texture coordinates, so the rasteriser does
 ///    the inverse mapping and no per-pixel inverse is solved.
@@ -288,7 +288,7 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
                 faces: request.faces, sliders: FaceSliders(request.editState),
                 imageSize: imageSize)?.control
         }
-        return WarpPointMap(control: control, quality: request.quality, imageSize: imageSize)
+        return WarpPointMap(control: control, imageSize: imageSize)
     }
 
     /// How many hair masks this node has actually traced. Internal; the
@@ -347,7 +347,8 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
             return
         }
 
-        let options = FaceReshape.options(for: request.quality)
+        let options = FaceReshape.options(
+            for: request.quality, faces: request.faces, imageSize: imageSize)
         let cache = try self.cache(
             width: source.width, height: source.height, grid: options.gridWidth)
         let warp = try makeWarp(for: destination.pixelFormat)
@@ -367,7 +368,7 @@ public final class WarpRenderNode: RenderNode, @unchecked Sendable {
         return made
     }
 
-    /// - Parameter grid: `RenderQuality.meshGrid` for the *caller's* request.
+    /// - Parameter grid: ``FaceReshape/options(for:faces:imageSize:)`` for the *caller's* request.
     ///   Keyed on, not assumed: preview and export genuinely differ (65 vs 129),
     ///   unlike `guidedSubsample`, so a cache that ignored it would render an
     ///   export at preview density — the exact class of bug ADR-0009 records for
