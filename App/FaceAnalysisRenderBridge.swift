@@ -88,7 +88,7 @@ enum FaceAnalysisRenderBridge {
             masks[.bareSkin] = RenderMask(
                 width: parsing.mask.width, height: parsing.mask.height,
                 values: parsing.feathered(
-                    [.skin, .nose, .neck, .leftEar, .rightEar],
+                    [.skin, .nose, .leftEar, .rightEar],
                     radius: FaceParsingGroup.skin.recommendedFeatherRadius),
                 maskToImage: parsing.region.outputToImage)
         }

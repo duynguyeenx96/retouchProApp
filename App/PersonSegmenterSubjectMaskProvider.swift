@@ -54,9 +54,14 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
     typealias Segmenting = @Sendable (CGImage, SubjectMaskQuality, String) throws -> RenderMask?
 
     private let cache: MaskCache
+    private let bodyParts: BodyPartRunner?
 
-    init(cacheCapacity: Int = 8, segment: @escaping Segmenting = PersonSegmenterSubjectMaskProvider.segmentWithVision) {
+    init(
+        cacheCapacity: Int = 8, bodyParts: URL? = nil,
+        segment: @escaping Segmenting = PersonSegmenterSubjectMaskProvider.segmentWithVision
+    ) {
         self.cache = MaskCache(capacity: cacheCapacity, segment: segment)
+        self.bodyParts = bodyParts.map(BodyPartRunner.init)
     }
 
     /// The real thing: one `VNGeneratePersonSegmentationRequest`, logged.
@@ -125,12 +130,12 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
     /// - Parameter probe: run `PersonSegmenter.unsupportedReason()` as well. It
     ///   costs one 64x48 request, so it is opt-in: the app pays it once at
     ///   launch to get the reason into `session.log`, and tests skip it.
-    static func standard(probe: Bool = false) -> Outcome {
+    static func standard(bodyParts: URL? = nil, probe: Bool = false) -> Outcome {
         guard RPVisionFeatureFlags.personSegmentation else { return .featureDisabled }
         if probe, let reason = PersonSegmenter.unsupportedReason() {
             return .unsupported(reason)
         }
-        return .ready(PersonSegmenterSubjectMaskProvider())
+        return .ready(PersonSegmenterSubjectMaskProvider(bodyParts: bodyParts))
     }
 
     func subjectMask(
@@ -138,6 +143,34 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
     ) async throws -> RenderMask? {
         let key = Self.cacheKey(contentHash: contentHash, size: image.pixelSize, quality: quality)
         return try await cache.mask(forKey: key, image: image.cgImage, quality: quality)
+    }
+
+    func bodyParts(
+        for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
+    ) async throws -> BodyParts? {
+        guard let bodyParts else { return nil }
+        let everyone = BodySkinFinder.missedPeople(faces: faces, subject: people)
+            .reduce(Self.box(round: people) ?? .null) { $0.union($1) }
+            .intersection(CGRect(origin: .zero, size: image.pixelSize))
+        guard !everyone.isEmpty else { return nil }
+        let widths = faces.map(\.faceWidth).sorted()
+        guard !widths.isEmpty else { return nil }
+        return try await bodyParts.parts(
+            of: image.cgImage, people: everyone, faceWidth: widths[widths.count / 2])
+    }
+
+    /// The box round what the mask is fairly sure of, in the photo's pixels.
+    static func box(round mask: RenderMask) -> CGRect? {
+        var box = CGRect.null
+        for y in 0..<mask.height {
+            let row = mask.values[(y * mask.width)..<((y + 1) * mask.width)]
+            guard let first = row.firstIndex(where: { $0 > 127 }),
+                let last = row.lastIndex(where: { $0 > 127 })
+            else { continue }
+            box = box.union(
+                CGRect(x: first - row.startIndex, y: y, width: last - first + 1, height: 1))
+        }
+        return box.isNull ? nil : box.applying(mask.maskToImage)
     }
 
     static func cacheKey(contentHash: String, size: CGSize, quality: SubjectMaskQuality) -> String {
@@ -167,6 +200,32 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
         case .fast: .fast
         case .balanced: .balanced
         case .accurate: .accurate
+        }
+    }
+
+    /// Loads the model for the first photo that needs it, and runs one photo at a time.
+    private actor BodyPartRunner {
+        private let url: URL
+        private var segmenter: BodyPartSegmenter?
+
+        init(url: URL) { self.url = url }
+
+        func parts(of image: CGImage, people: CGRect, faceWidth: CGFloat) throws -> BodyParts {
+            let segmenter = try self.segmenter ?? BodyPartSegmenter(url: url)
+            self.segmenter = segmenter
+            let started = ContinuousClock.now
+            let map = try segmenter.parts(of: image, people: people, faceWidth: faceWidth)
+            AppLog.write(
+                "body parts: \(map.side)x\(map.side) — "
+                    + String(
+                        format: "%.1f ms",
+                        PersonSegmenterSubjectMaskProvider.milliseconds(since: started)))
+            func mask(_ values: [UInt8]) -> RenderMask {
+                RenderMask(
+                    width: map.side, height: map.side, values: values, maskToImage: map.mapToImage)
+            }
+            return BodyParts(
+                skin: mask(map.skin), hair: mask(map.hair), covering: mask(map.covering))
         }
     }
 

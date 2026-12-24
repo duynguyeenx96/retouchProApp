@@ -202,6 +202,7 @@ enum AppEngineSetup {
     /// | `FaceLandmark478` | 256 px RGB **image**, fp16 | ships (ADR-0005) |
     /// | `FaceLandmark478_fp16` / `_fp32` | `MLMultiArray` | TFLite numeric control |
     /// | `FaceParsing19` | 512 px RGB **image**, fp16, `labels` out | ships (ADR-0006) |
+    /// | `BodyParts6` | 256 px RGB **image**, fp16, `parts` out | ships (ADR-0050) |
     /// | `FaceParsing19_logits_fp16` / `_fp32` | `MLMultiArray`, `logits` out | PyTorch control |
     ///
     /// `BlazeFaceModel.predict(image:)` and `FaceLandmark478Model.predict(crop:)`
@@ -214,6 +215,7 @@ enum AppEngineSetup {
         static let blazeFace = "BlazeFaceShortRange"
         static let landmark = "FaceLandmark478"
         static let parsing = "FaceParsing19"
+        static let bodyParts = "BodyParts6"
 
         /// `.mlmodelc` first: that is what Xcode's Core ML rule leaves in the app
         /// bundle. `.mlpackage` second, for `RP_MODELS_DIR` and the source tree,
@@ -226,6 +228,8 @@ enum AppEngineSetup {
     /// the source tree.
     struct ModelDiscovery {
         var models: FaceAnalyzer.Models?
+        /// Skin or clothes, for "Sửa da". It may be absent; that panel then finds nothing.
+        var bodyParts: URL?
         /// Human-readable label of the directory the models came from.
         var source: String?
         /// One line per directory searched, in order, with what was found there.
@@ -237,7 +241,8 @@ enum AppEngineSetup {
             if let models, let source {
                 let parsing = models.parsing?.lastPathComponent ?? "MISSING (skin/eyes masks off)"
                 return "face models: \(source) — \(models.blazeFace.lastPathComponent), "
-                    + "\(models.landmark.lastPathComponent), \(parsing)"
+                    + "\(models.landmark.lastPathComponent), \(parsing), "
+                    + (bodyParts?.lastPathComponent ?? "body parts MISSING (Sửa da off)")
             }
             return "face models: NOT FOUND — face detection, reshape and skin/eye "
                 + "masks are all disabled. Searched: " + searched.joined(separator: "; ")
@@ -289,6 +294,7 @@ enum AppEngineSetup {
                     directories: [
                         repo.appendingPathComponent("Research/spikes/S1-landmark/models"),
                         repo.appendingPathComponent("Research/spikes/S2-face-parsing/models"),
+                        repo.appendingPathComponent("Research/spikes/S7-body-parts/models"),
                     ]))
         }
         return sources
@@ -329,6 +335,7 @@ enum AppEngineSetup {
             result.searched.append("\(source.label) [\(where_)] complete")
             result.models = FaceAnalyzer.Models(
                 blazeFace: blazeFace, landmark: landmark, parsing: parsing)
+            result.bodyParts = find(ModelName.bodyParts, in: source)
             result.source = source.label
             return result
         }

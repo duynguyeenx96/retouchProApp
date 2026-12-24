@@ -69,10 +69,11 @@ Research/data/*.ARW
 Research/data/acne/
 
 # Converted CoreML models — not pushed to the public repo. This includes the
-# three .mlpackages ADR-0015 wires as Sources build inputs for the app itself
+# four .mlpackages ADR-0015 and ADR-0050 wire as Sources build inputs for the app itself
 # (RetouchPro.xcodeproj references them at these exact paths), so a fresh
 # clone needs to re-run the spike conversion scripts before the app builds.
 Research/spikes/S1-landmark/models/*.mlpackage/
 Research/spikes/S2-face-parsing/models/FaceParsing19.mlpackage/
+Research/spikes/S7-body-parts/models/
 Packages/RPVision/Tests/RPVisionTests/Phase2/*.mlpackage/
 Packages/RPVision/Tests/RPVisionTests/SpikeS1/*.mlpackage/

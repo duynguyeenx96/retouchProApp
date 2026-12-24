@@ -1,16 +1,14 @@
 import CoreGraphics
 import Foundation
 
-/// Finds the bare skin outside the face for "Sửa da" (docs/ADR-0049).
+/// Finds the bare skin outside the face for "Sửa da" (docs/ADR-0049, ADR-0050).
 ///
-/// Nothing here knows what colour skin is. The face in the photo says so: its own
-/// skin is the example, and the hair and clothes round it, which the parsing model
-/// has labelled too, are the counter-examples. So a dark or a badly lit skin is
-/// found as well as any other, and wood or straw behind the person is not looked at,
-/// because only the person is.
+/// ``BodyParts`` says where skin, hair and clothes are, roughly: its edges are several
+/// photo pixels wide and it is not always sure. The colours of this very photo settle
+/// the rest: the skin of the face and of the surely bare parts is the example, the
+/// hair and clothes are the counter-examples. Colour alone never makes cloth into skin.
 ///
-/// Cloth of the very colour of the skin cannot be told apart this way. "Hiện vùng da"
-/// shows it and "Bớt vùng da" takes it out.
+/// What is still wrong, "Hiện vùng da" shows and "Bớt vùng da" takes out.
 public enum BodySkinFinder {
     public static let maskKinds: Set<RenderMaskKind> = [
         .skin, .bareSkin, .hair, .lips, .eyes, .brows, .mouth, .eyeglasses, .headCover,
@@ -27,12 +25,22 @@ public enum BodySkinFinder {
         public var coverageFraction: Double
     }
 
+    /// The canvas and the export ask in the same way, so they find the same skin.
+    public static func parts(
+        from provider: any SubjectMaskProviding, image: PreviewImage, faces: [FaceRenderInput],
+        subject: RenderMask?
+    ) async throws -> BodyParts? {
+        let known = faces.filter { !$0.isSkinOnly }
+        guard let subject, !known.isEmpty else { return nil }
+        return try await provider.bodyParts(for: image, people: subject, faces: known)
+    }
+
     /// - Parameters:
     ///   - faces: in `image`'s pixels, with ``maskKinds``.
-    ///   - subject: where the people are. Without it nothing is found: colour alone
-    ///     would take a wooden wall for skin.
+    ///   - subject: where the people are.
+    ///   - parts: what is skin and what is worn. Nothing is found without any of the three.
     public static func mask(
-        image: CGImage, faces: [FaceRenderInput], subject: RenderMask?
+        image: CGImage, faces: [FaceRenderInput], subject: RenderMask?, parts: BodyParts?
     ) throws -> Result {
         let scale = min(1, Double(gridLongEdge) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * scale).rounded()))
@@ -53,7 +61,7 @@ public enum BodySkinFinder {
             y: CGFloat(image.height) / CGFloat(height))
         let coverage = find(
             rgba: bytes, width: width, height: height, gridToImage: gridToImage,
-            faces: faces.filter { !$0.isSkinOnly }, subject: subject)
+            faces: faces.filter { !$0.isSkinOnly }, subject: subject, parts: parts)
         return Result(
             mask: RenderMask(
                 width: width, height: height, values: coverage, maskToImage: gridToImage),
@@ -61,66 +69,101 @@ public enum BodySkinFinder {
                 / Double(coverage.count * 255))
     }
 
+    /// Where the bodies are of the people whose face was found but whom `subject` leaves
+    /// out, as it does with some in a group: a generous box below each such face, in
+    /// image pixels.
+    public static func missedPeople(faces: [FaceRenderInput], subject: RenderMask) -> [CGRect] {
+        faces.compactMap { face in
+            guard let skin = face.masks[.skin] else { return nil }
+            let toSubject = skin.maskToImage.concatenating(subject.imageToMask)
+            var cells = 0
+            var seen = 0
+            for y in stride(from: 0, to: skin.height, by: 4) {
+                for x in stride(from: 0, to: skin.width, by: 4)
+                where skin.values[y * skin.width + x] > 229 {
+                    cells += 1
+                    let p = CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5).applying(toSubject)
+                    guard p.x >= 0, p.y >= 0, p.x < Double(subject.width),
+                        p.y < Double(subject.height)
+                    else { continue }
+                    if subject.values[Int(p.y) * subject.width + Int(p.x)] > 127 { seen += 1 }
+                }
+            }
+            guard cells > 0, seen * 2 < cells else { return nil }
+            let middle = CGPoint(x: Double(skin.width) / 2, y: Double(skin.height) / 2)
+                .applying(skin.maskToImage)
+            let width = face.faceWidth
+            return CGRect(
+                x: middle.x - 3.5 * width, y: middle.y - width, width: 7 * width,
+                height: 10 * width)
+        }
+    }
+
     static func find(
         rgba: [UInt8], width: Int, height: Int, gridToImage: CGAffineTransform,
-        faces: [FaceRenderInput], subject: RenderMask?
+        faces: [FaceRenderInput], subject: RenderMask?, parts: BodyParts?
     ) -> [UInt8] {
         let count = width * height
         let nothing = [UInt8](repeating: 0, count: count)
-        guard let subject, !faces.isEmpty else { return nothing }
+        guard let subject, let parts, !faces.isEmpty else { return nothing }
         let grid = Grid(width: width, height: height, toImage: gridToImage)
 
         let tone = Tone(rgba: rgba, width: width, height: height)
-        let person = grid.plane([subject])
+        var person = grid.plane([subject])
+        for box in missedPeople(faces: faces, subject: subject) {
+            let cells = box.applying(gridToImage.inverted())
+                .intersection(CGRect(x: 0, y: 0, width: width, height: height)).integral
+            guard !cells.isEmpty else { continue }
+            for y in Int(cells.minY)..<min(height, Int(cells.maxY)) {
+                for x in Int(cells.minX)..<min(width, Int(cells.maxX)) { person[y * width + x] = 1 }
+            }
+        }
         func plane(_ kinds: [RenderMaskKind]) -> [Float] {
             grid.plane(faces.flatMap { face in kinds.compactMap { face.masks[$0] } })
         }
-        let hair = plane([.hair, .headCover])
-        let bare = plane([.bareSkin, .skin])
+        let body = grid.smoothPlane(parts.skin)
+        let covering = grid.smoothPlane(parts.covering)
+        let bodyHair = grid.smoothPlane(parts.hair)
         let features = plane([.lips, .eyes, .brows, .mouth, .eyeglasses])
-        let crop = grid.plane(
-            faces.compactMap { face in
-                face.masks[.skin].map {
-                    RenderMask(
-                        width: $0.width, height: $0.height,
-                        values: [UInt8](repeating: 255, count: $0.values.count),
-                        maskToImage: $0.maskToImage)
-                }
-            })
+        // The face model sees strands the other does not, but takes a bright shoulder
+        // at the edge of its crop for hair now and then.
+        var hair = plane([.hair, .headCover])
+        for i in 0..<count { hair[i] *= 1 - ramp(body[i], 0.7, 0.9) }
 
         // One look per face: people in a group do not share a skin colour.
         var looks: [Look] = []
+        var skinCells: [Int] = []
         for face in faces {
             guard let skin = face.masks[.skin] else { continue }
             let own = grid.plane([skin])
             let cells = (0..<count).filter { own[$0] > 0.9 && hair[$0] < 0.1 && person[$0] > 0.5 }
             if cells.count >= minimumSample, let look = Look(tone: tone, cells: cells) {
                 looks.append(look)
+                skinCells += cells
             }
         }
         guard !looks.isEmpty else { return nothing }
-
-        let skinCells = (0..<count).filter { bare[$0] > 0.9 }
+        skinCells += (0..<count).filter { body[$0] > 0.8 && person[$0] > 0.6 }
         let otherCells = (0..<count).filter {
-            person[$0] > 0.6 && (hair[$0] > 0.5
-                || crop[$0] > 0.5 && bare[$0] < 0.05 && features[$0] < 0.05)
+            person[$0] > 0.6 && (hair[$0] > 0.5 || covering[$0] + bodyHair[$0] > 0.8)
         }
-        let odds = otherCells.count >= minimumSample
-            ? Odds(tone: tone, skin: skinCells, other: otherCells) : nil
+        let odds = Odds(tone: tone, skin: skinCells, other: otherCells)
 
         var found = [Float](repeating: 0, count: count)
         for i in 0..<count {
-            let who = ramp(person[i], 0.4, 0.8) * (1 - hair[i])
-            guard who > 0 else { continue }
-            var best: Float = 0
-            for look in looks { best = max(best, look.likeness(tone, i)) }
-            guard best > 0 else { continue }
-            found[i] = best * who * (odds?.favour(tone, i) ?? 1)
+            let who = ramp(person[i], 0.3, 0.7) * (1 - hair[i]) * (1 - features[i])
+            guard who > 0, body[i] > 0.02 else { continue }
+            var colour: Float = 0
+            for look in looks { colour = max(colour, look.likeness(tone, i)) }
+            // The colour moves an unsure place either way, and a sure one hardly.
+            colour = min(max(min(colour, odds.share(tone, i)), 0.12), 0.75)
+            let sure = body[i] * colour / (body[i] * colour + (1 - body[i]) * (1 - colour))
+            found[i] = who * max(ramp(sure, 0.4, 0.8), ramp(body[i], 0.85, 0.95))
         }
         // Strands and creases agree with nothing round them; an arm does.
         let near = blur(found, width: width, height: height, passes: 1)
         for i in 0..<count { found[i] *= ramp(near[i], 0.25, 0.5) }
-        let smallest = max(minimumSample, Int(0.03 * Double(looks.map(\.size).max() ?? 0)))
+        let smallest = max(20, Int(0.005 * Double(looks.map(\.size).max() ?? 0)))
         dropSpecks(&found, width: width, height: height, smallest: smallest)
         return blur(found, width: width, height: height, passes: 2)
             .map { UInt8(clamping: Int(($0 * 255).rounded())) }
@@ -150,13 +193,11 @@ public enum BodySkinFinder {
         }
     }
 
-    /// The skin of one face: the middle and spread of its colour, and how light it is.
+    /// The skin of one face: the middle and spread of its colour.
     private struct Look {
         let size: Int
         private let middle: SIMD2<Float>
         private let inverse: (xx: Float, xy: Float, yy: Float)
-        private let light: Float
-        private let darkest: Float
 
         init?(tone: Tone, cells: [Int]) {
             func centre(_ values: [Float]) -> (Float, Float) {
@@ -188,12 +229,9 @@ public enum BodySkinFinder {
             }
             let determinant = xx * yy - xy * xy
             guard determinant > 0 else { return nil }
-            let lights = cells.map { tone.light[$0] }.sorted()
             size = cells.count
             middle = mean
             inverse = (yy / determinant, -xy / determinant, xx / determinant)
-            light = lights[lights.count / 2]
-            darkest = max(light - 1.3, lights[lights.count / 50] - 0.6)
         }
 
         func likeness(_ tone: Tone, _ i: Int) -> Float {
@@ -201,9 +239,7 @@ public enum BodySkinFinder {
             let y = tone.green[i] - middle.y
             let distance =
                 (x * x * inverse.xx + 2 * x * y * inverse.xy + y * y * inverse.yy).squareRoot()
-            guard distance < 3 else { return 0 }
-            return (1 - ramp(distance, 2, 3)) * ramp(tone.light[i], darkest, darkest + 0.3)
-                * (1 - ramp(tone.light[i], light + 0.6, light + 0.8))
+            return 1 - ramp(distance, 2.5, 4.5)
         }
     }
 
@@ -218,11 +254,10 @@ public enum BodySkinFinder {
             self.other = Self.histogram(tone, other)
         }
 
-        func favour(_ tone: Tone, _ i: Int) -> Float {
+        func share(_ tone: Tone, _ i: Int) -> Float {
             let bin = Self.bin(tone, i)
-            // The constant lets a colour neither has seen pass.
-            let share = (skin[bin] + 2e-6) / (skin[bin] + other[bin] + 2e-6)
-            return ramp(share, 0.35, 0.75)
+            // The constant makes a colour neither has seen an even chance.
+            return (skin[bin] + 2e-6) / (skin[bin] + other[bin] + 4e-6)
         }
 
         private static func bin(_ tone: Tone, _ i: Int) -> Int {
@@ -275,6 +310,33 @@ public enum BodySkinFinder {
                         let value = Float(mask.values[Int(p.y) * mask.width + Int(p.x)]) / 255
                         if value > out[y * width + x] { out[y * width + x] = value }
                     }
+                }
+            }
+            return out
+        }
+
+        /// A coarse mask, read between its pixels, 0…1.
+        func smoothPlane(_ mask: RenderMask) -> [Float] {
+            var out = [Float](repeating: 0, count: width * height)
+            guard mask.width > 1, mask.height > 1 else { return plane([mask]) }
+            let toMask = toImage.concatenating(mask.imageToMask)
+            for y in 0..<height {
+                for x in 0..<width {
+                    let p = CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5).applying(toMask)
+                    guard p.x >= 0, p.y >= 0, p.x < Double(mask.width), p.y < Double(mask.height)
+                    else { continue }
+                    let u = min(max(p.x - 0.5, 0), Double(mask.width - 1))
+                    let v = min(max(p.y - 0.5, 0), Double(mask.height - 1))
+                    let i = min(Int(u), mask.width - 2)
+                    let j = min(Int(v), mask.height - 2)
+                    let fx = Float(u - Double(i))
+                    let fy = Float(v - Double(j))
+                    func at(_ dx: Int, _ dy: Int) -> Float {
+                        Float(mask.values[(j + dy) * mask.width + i + dx]) / 255
+                    }
+                    out[y * width + x] =
+                        (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy)
+                        + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy
                 }
             }
             return out

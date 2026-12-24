@@ -4,7 +4,7 @@ import Testing
 
 @testable import RPEngine
 
-/// docs/ADR-0049: a drawn person, so that the right answer is known.
+/// docs/ADR-0049, ADR-0050: a drawn person, so that the right answer is known.
 @Suite("Body skin finder")
 struct BodySkinFinderTests {
     static let width = 240
@@ -75,13 +75,30 @@ struct BodySkinFinderTests {
         }
     }
 
+    /// What the model would say, on a grid eight times coarser than the photo.
+    static func parts(sure: Double = 0.95) -> BodyParts {
+        func mask(_ likely: (CGPoint) -> Double) -> RenderMask {
+            RenderMask(
+                width: width / 8, height: height / 8,
+                values: (0..<(width / 8 * (height / 8))).map {
+                    UInt8(255 * likely(
+                        CGPoint(x: $0 % (width / 8) * 8 + 4, y: $0 / (width / 8) * 8 + 4)))
+                },
+                maskToImage: CGAffineTransform(scaleX: 8, y: 8))
+        }
+        return BodyParts(
+            skin: mask { arm.contains($0) ? sure : body.contains($0) ? 1 - sure : 0 },
+            hair: mask { crop.contains($0) && $0.y < 110 && !head.contains($0) ? 0.95 : 0 },
+            covering: mask { body.contains($0) ? sure : arm.contains($0) ? 1 - sure : 0 })
+    }
+
     static func find(
         _ scene: (rgba: [UInt8], face: FaceRenderInput, subject: RenderMask),
-        faces: [FaceRenderInput]? = nil, subject: Bool = true
+        faces: [FaceRenderInput]? = nil, subject: Bool = true, parts: BodyParts? = Self.parts()
     ) -> [UInt8] {
         BodySkinFinder.find(
             rgba: scene.rgba, width: width, height: height, gridToImage: .identity,
-            faces: faces ?? [scene.face], subject: subject ? scene.subject : nil)
+            faces: faces ?? [scene.face], subject: subject ? scene.subject : nil, parts: parts)
     }
 
     /// Outside the face crop, two cells either side of the arm's edge left open:
@@ -115,15 +132,46 @@ struct BodySkinFinderTests {
         #expect(Self.score(Self.find(Self.scene(skin: Self.tones[2], shade: 0.6))).share > 0.98)
     }
 
-    @Test("Nothing is found without a face to learn from, or without a person")
+    @Test("A shirt of the very colour of the skin is not taken", arguments: 0..<6)
+    func skinColouredShirt(_ index: Int) {
+        let score = Self.score(
+            Self.find(Self.scene(skin: Self.tones[index], shirt: Self.tones[index])))
+        // Colour is no help at the edge of the arm here.
+        #expect(score.share > 0.9, "tone \(index): \(score.share)")
+        #expect(score.wrong == 0)
+    }
+
+    @Test("Where the model is only half sure, the colours of the photo settle it")
+    func colourSettles() {
+        let score = Self.score(
+            Self.find(Self.scene(skin: Self.tones[2]), parts: Self.parts(sure: 0.5)))
+        #expect(score.share > 0.85, "\(score.share)")
+        #expect(score.wrong == 0)
+    }
+
+    @Test("Someone the person mask leaves out is found by their face")
+    func missedPerson() {
+        let scene = Self.scene(skin: Self.tones[2])
+        #expect(BodySkinFinder.missedPeople(faces: [scene.face], subject: scene.subject).isEmpty)
+        let nobody = RenderMask(
+            width: 4, height: 4, values: [UInt8](repeating: 0, count: 16),
+            maskToImage: CGAffineTransform(scaleX: 60, y: 80))
+        let boxes = BodySkinFinder.missedPeople(faces: [scene.face], subject: nobody)
+        #expect(boxes.count == 1)
+        #expect(boxes[0].contains(Self.arm))
+        #expect(Self.score(Self.find((scene.rgba, scene.face, nobody))).share > 0.9)
+    }
+
+    @Test("Nothing is found without a face to learn from, a person, or the parts")
     func nothingToGoBy() {
         let scene = Self.scene(skin: Self.tones[2])
         #expect(Self.find(scene, faces: []).allSatisfy { $0 == 0 })
         #expect(Self.find(scene, subject: false).allSatisfy { $0 == 0 })
+        #expect(Self.find(scene, parts: nil).allSatisfy { $0 == 0 })
     }
 
-    @Test("An arm of a tone no face in the photo has is left alone")
-    func strangerArm() {
+    @Test("An arm in light so different that its colour is not the face's still counts")
+    func otherLight() {
         let one = Self.scene(skin: Self.tones[1])
         let other = Self.scene(skin: Self.tones[5])
         var rgba = one.rgba
@@ -135,6 +183,6 @@ struct BodySkinFinderTests {
                 }
             }
         }
-        #expect(Self.score(Self.find((rgba, one.face, one.subject))).share < 0.1)
+        #expect(Self.score(Self.find((rgba, one.face, one.subject))).share > 0.65)
     }
 }

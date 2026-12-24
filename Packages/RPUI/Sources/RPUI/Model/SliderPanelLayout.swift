@@ -558,9 +558,9 @@ public enum SliderPanelLayout {
                     // does fail, the panel says so on its own line
                     // (`notifiesFromNodeNamed`) — docs/ADR-0021 §UI.
                     detail:
-                        "Các thanh trượt Da tác động cả lên cổ, vai và tay. Máy lấy màu da mặt làm "
-                        + "mẫu nên quần áo cùng màu da có thể bị tính vào: bật Hiện vùng da để "
-                        + "xem, rồi dùng Bớt vùng da để bỏ ra.")
+                        "Các thanh trượt Da tác động cả lên cổ, vai và tay. Máy tự tách da với quần "
+                        + "áo, nhưng đôi khi vẫn nhầm: bật Hiện vùng da để xem, rồi dùng Bớt "
+                        + "vùng da để bỏ ra.")
             ],
             needsFace: true,
             // `SkinRenderNode.detectionNotice(for:)`: "Không phát hiện được da."

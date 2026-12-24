@@ -178,6 +178,22 @@ struct PersonSegmenterSubjectMaskProviderTests {
     /// With the RPVision flag off — the shipping default — there is no provider,
     /// and the reason is a named case rather than a `nil` that looks like "this
     /// photo has no person in it" (docs/ADR-0015).
+    @Test("The box round the people is in the photo's pixels and leaves faint cells out")
+    func boxRoundThePeople() {
+        var values = [UInt8](repeating: 0, count: 10 * 8)
+        values[2 * 10 + 3] = 255
+        values[5 * 10 + 6] = 200
+        values[0] = 100
+        let mask = RenderMask(
+            width: 10, height: 8, values: values, maskToImage: CGAffineTransform(scaleX: 20, y: 10))
+        #expect(
+            PersonSegmenterSubjectMaskProvider.box(round: mask)
+                == CGRect(x: 60, y: 20, width: 80, height: 40))
+        let nobody = RenderMask(
+            width: 10, height: 8, values: [UInt8](repeating: 0, count: 80), maskToImage: .identity)
+        #expect(PersonSegmenterSubjectMaskProvider.box(round: nobody) == nil)
+    }
+
     @Test("standard() refuses while personSegmentation is off, and says so by name")
     func standardRefusesWhileTheFlagIsOff() {
         let previous = RPVisionFeatureFlags.personSegmentation

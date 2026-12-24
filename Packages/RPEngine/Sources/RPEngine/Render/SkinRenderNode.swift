@@ -80,17 +80,6 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     /// `EyesTeethRenderNode.maskKinds`, which landed first.
     public static let maskKinds: Set<RenderMaskKind> = [.skin]
 
-    /// Width of the crop-border ramp that blends the per-face mask into the
-    /// whole-frame one, as a fraction of face width (docs/PLAN.md §6.2: the two
-    /// masks must join "mượt (feather ở cổ)").
-    ///
-    /// The same 0.150 as ``lowRadiusFraction``, and for the same reason: it is
-    /// the scale at which the composite already works: a step in the mask
-    /// narrower than the large blur's radius is a step the eye can find. On a
-    /// 600 px face that is a 90 px ramp, which is most of the gap between a
-    /// CelebAMask-HQ crop's lower edge and the chin.
-    public static let neckFeatherFraction: CGFloat = 0.150
-
     /// What the user is told when the whole-body skin classifier found nothing
     /// (``detectionNotice(for:)``).
     public static let noSkinNotice = "Không phát hiện được da."
@@ -571,7 +560,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
             {
                 maskTexture = try encodeUnion(
                     into: commandBuffer, faceCoverage: faceCoverage,
-                    bodyCoverage: bodyCoverage, faces: faces, cache: cache)
+                    bodyCoverage: bodyCoverage, cache: cache)
                 cache.lastUnionUsed = true
             }
         }
@@ -845,41 +834,13 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
 
     /// Merges the per-face coverage with the whole-frame coverage into one mask.
     ///
-    /// The rule is **not** `max(face, body)` — see `BodySkinShaders.metal` for
-    /// why. Inside a parsing crop the BiSeNet mask is authoritative (it knows
-    /// lips, eyes and hair are not skin; the colour classifier does not), outside
-    /// every crop the whole-frame mask is all there is, and the two are joined by
-    /// a smoothstep ramp `neckFeatherFraction × faceWidth` wide at the crop
-    /// border — which is the seam across the neck the plan asks to be feathered.
-    ///
-    /// The result is `>=` the per-face mask at every pixel, so switching this
-    /// feature on can only ever *add* covered area.
+    /// The larger of the two at every pixel, so switching the body on can only ever
+    /// *add* covered area. Lips, eyes and hair are not in the body mask to begin with
+    /// (`BodySkinFinder`).
     private func encodeUnion(
         into commandBuffer: any MTLCommandBuffer, faceCoverage: any MTLTexture,
-        bodyCoverage: any MTLTexture, faces: [FaceRenderInput], cache: Cache
+        bodyCoverage: any MTLTexture, cache: Cache
     ) throws -> any MTLTexture {
-        // At most 64 faces, so the transform table stays inside setBytes' 4 KB
-        // budget and costs no per-frame allocation. A frame with more than 64
-        // faces has no face wide enough for these sliders to matter.
-        var transforms: [BodySkinUnionTransform] = faces.prefix(64).compactMap { face in
-            guard let mask = face.masks[.skin] else { return nil }
-            let t = mask.imageToMask
-            // Mask pixels per image pixel. sqrt(|det|) is exact for the
-            // rotation + uniform scale a CropRegion produces and is the
-            // geometric mean for anything else.
-            let scale = (abs(t.a * t.d - t.b * t.c)).squareRoot()
-            let feather = Self.neckFeatherFraction * face.faceWidth * scale
-            let bounded = min(
-                max(feather.isFinite ? feather : 1, 1),
-                CGFloat(min(mask.width, mask.height)) / 2)
-            return BodySkinUnionTransform(
-                rowX: SIMD3<Float>(Float(t.a), Float(t.c), Float(t.tx)),
-                rowY: SIMD3<Float>(Float(t.b), Float(t.d), Float(t.ty)),
-                maskSize: SIMD2<Float>(Float(mask.width), Float(mask.height)),
-                feather: Float(bounded))
-        }
-        guard !transforms.isEmpty else { return faceCoverage }
-
         let pipeline = try context.computePipeline("rp_body_skin_union")
         let output = try cache.union()
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return faceCoverage }
@@ -887,13 +848,6 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         encoder.setTexture(faceCoverage, index: 0)
         encoder.setTexture(bodyCoverage, index: 1)
         encoder.setTexture(output, index: 2)
-        encoder.setBytes(
-            &transforms, length: MemoryLayout<BodySkinUnionTransform>.stride * transforms.count,
-            index: 0)
-        var params = BodySkinUnionParams(
-            size: SIMD2<UInt32>(UInt32(output.width), UInt32(output.height)),
-            faceCount: UInt32(transforms.count))
-        encoder.setBytes(&params, length: MemoryLayout<BodySkinUnionParams>.stride, index: 1)
         let dispatch = MetalContext.threadgroups(
             forWidth: output.width, height: output.height, pipeline: pipeline)
         encoder.dispatchThreadgroups(
@@ -959,22 +913,6 @@ struct SkinMaskParams {
 struct SkinMaskTransform {
     var rowX: SIMD3<Float>
     var rowY: SIMD3<Float>
-}
-
-/// Must match `BodySkinUnionParams` in BodySkinShaders.metal.
-struct BodySkinUnionParams {
-    var size: SIMD2<UInt32>
-    var faceCount: UInt32
-}
-
-/// Must match `BodySkinUnionTransform` in BodySkinShaders.metal. Metal aligns
-/// `float3` to 16 bytes, so this is 16 + 16 + 8 + 4 padded to 48 on both sides;
-/// `SkinRenderNodeTests.parameterStructsMatchShaderLayout` pins it.
-struct BodySkinUnionTransform {
-    var rowX: SIMD3<Float>
-    var rowY: SIMD3<Float>
-    var maskSize: SIMD2<Float>
-    var feather: Float
 }
 
 struct SkinCompositeParams {

@@ -18,7 +18,7 @@ import Testing
 ///    `RPEngineFeatureFlags.bodySkinSync` is off renders the *same bytes* as one
 ///    carrying none. Without this the flag is not a flag.
 /// 2. **The union widens and never narrows.** `rp_body_skin_union` is
-///    `max(face, body * (1 - authority))`, so the merged coverage is `>=` the
+///    `max(face, body)`, so the merged coverage is `>=` the
 ///    per-face coverage at every pixel: switching the feature on can only add
 ///    area, never take smoothing away from a face that already had it.
 /// 3. **The widening reaches outside the parsing crop.** That *is* the feature —
@@ -80,15 +80,6 @@ struct BodySkinUnionTests {
             }
         }
         return out
-    }
-
-    // MARK: - Layout
-
-    @Test("Shader parameter structs have the layout BodySkinShaders.metal declares")
-    func parameterStructsMatchShaderLayout() {
-        #expect(MemoryLayout<BodySkinUnionParams>.stride == 16)  // uint2 + uint, padded
-        // float3 aligns to 16 in Metal: 16 + 16 + 8 + 4 -> 44, padded to 48.
-        #expect(MemoryLayout<BodySkinUnionTransform>.stride == 48)
     }
 
     // MARK: - 1. The flag
@@ -157,6 +148,8 @@ struct BodySkinUnionTests {
         }
         #expect(worstLoss <= 1.0 / 255, "the union weakened the face mask by \(worstLoss)")
         #expect(added > 0, "the union added nothing")
+        // Right up to the face, or a shoulder inside the face crop stays bare.
+        #expect(unionCoverage.allSatisfy { $0 > 0.99 })
 
         // 3. And the added area is a real widening of what the node touches.
         let before = Self.touched(faceOnly)
@@ -238,8 +231,7 @@ struct BodySkinUnionTests {
         var request = SkinRenderNodeTests.request(SkinRenderNodeTests.allSliders, faces: [])
         request.bodySkinMask = Self.fullFrameMask()
         // "Sync the body to the face" has no meaning without a face: every length
-        // in this node is a fraction of face width, and the union's feather is
-        // measured at the crop border there is none of.
+        // in this node is a fraction of face width.
         #expect(node.isActive(for: request) == false)
         let output = try SkinRenderNodeTests.runNode(node, context: context, request: request)
         #expect(SpikeTextureIO.maxAbsoluteDifference(output, SkinRenderNodeTests.source) == 0)

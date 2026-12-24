@@ -64,6 +64,34 @@ public protocol SubjectMaskProviding: Sendable {
     func subjectMask(
         for image: PreviewImage, contentHash: String, quality: SubjectMaskQuality
     ) async throws -> RenderMask?
+
+    /// What is bare skin and what is worn, for "Sửa da" (docs/ADR-0050), or `nil` where
+    /// that cannot be told. Asked once per shot, after ``subjectMask(for:contentHash:quality:)``.
+    func bodyParts(
+        for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
+    ) async throws -> BodyParts?
+}
+
+extension SubjectMaskProviding {
+    public func bodyParts(
+        for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
+    ) async throws -> BodyParts? {
+        nil
+    }
+}
+
+/// How sure it is, at each place, that the photo shows one of these. The face is none of them.
+public struct BodyParts: Sendable, Equatable {
+    public var skin: RenderMask
+    public var hair: RenderMask
+    /// Clothes, and things worn or held.
+    public var covering: RenderMask
+
+    public init(skin: RenderMask, hair: RenderMask, covering: RenderMask) {
+        self.skin = skin
+        self.hair = hair
+        self.covering = covering
+    }
 }
 
 /// The default: no subject mask, ever.

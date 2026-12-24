@@ -103,9 +103,11 @@ final class AppContainer {
 
         let faceProvider: (any FaceInputProviding)?
         var report: [String] = []
+        var bodyParts: URL?
         if AppEngineSetup.enableFaceAnalysis(disabled: disabled) {
             let discovery = AppEngineSetup.discoverModels()
             report.append(discovery.summary)
+            bodyParts = discovery.bodyParts
             let outcome = FaceAnalyzerFaceInputProvider.standard(models: discovery.models)
             if let diagnostic = outcome.diagnostic { report.append(diagnostic) }
             faceProvider = outcome.provider
@@ -122,7 +124,7 @@ final class AppContainer {
         // the only honest way to tell "this machine cannot run the request"
         // (the iOS Simulator) from "no person in this photo".
         let segmentation = PersonSegmenterSubjectMaskProvider.standard(
-            probe: RPVisionFeatureFlags.personSegmentation)
+            bodyParts: bodyParts, probe: RPVisionFeatureFlags.personSegmentation)
         self.subjectProvider = segmentation.provider
         self.subjectMaskReport = segmentation.diagnostic
 

@@ -66,8 +66,9 @@ public enum RenderMaskKind: String, Sendable, CaseIterable, Codable {
     /// Hair and hat together, from a crop wide enough for the whole head
     /// (docs/ADR-0045). For the outline of the head: ``hair`` is cut off at the top.
     case headCover
-    /// Face, nose, ears and neck as one, without a seam at the jaw: what the skin
-    /// sliders reach when "Sửa da" is on (docs/ADR-0049).
+    /// Face, nose and ears as one: what the skin sliders reach there when "Sửa da" is
+    /// on. The neck is left to the body mask, because this model takes a sleeve held to
+    /// the chin for a neck (docs/ADR-0050).
     case bareSkin
 }
 

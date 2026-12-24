@@ -1,7 +1,7 @@
 # ADR-0049 — "Sửa da" learns the skin from the face in the photo
 
 Status: accepted — 2026-12-24. Replaces the classifier of ADR-0021; its union and its
-per-photo switch stay.
+per-photo switch stay. How the skin is found, and the neck, changed again in ADR-0050.
 
 ## Why
 

@@ -203,6 +203,7 @@ struct AppEngineSetupTests {
         #expect(AppEngineSetup.ModelName.blazeFace == "BlazeFaceShortRange")
         #expect(AppEngineSetup.ModelName.landmark == "FaceLandmark478")
         #expect(AppEngineSetup.ModelName.parsing == "FaceParsing19")
+        #expect(AppEngineSetup.ModelName.bodyParts == "BodyParts6")
         // .mlmodelc before .mlpackage: Xcode leaves the compiled form in the app
         // bundle, and preferring it skips CompiledModelCache's first-run compile.
         #expect(AppEngineSetup.ModelName.extensions == ["mlmodelc", "mlpackage"])
@@ -214,6 +215,22 @@ struct AppEngineSetupTests {
             #expect(!stem.contains("_fp32"), "\(url.lastPathComponent) is a MultiArray control build")
             #expect(!stem.contains("logits"), "\(url.lastPathComponent) is a logits control build")
         }
+    }
+
+    /// Two entries with one id: Xcode drops one of them with no more than a warning.
+    /// It left a model out of the app, and the source tree hid that on this Mac.
+    @Test("Every id in the Xcode project is used once")
+    func projectIdsAreUnique() throws {
+        let project = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("RetouchPro.xcodeproj/project.pbxproj")
+        let text = try String(contentsOf: project, encoding: .utf8)
+        var seen: Set<Substring> = []
+        for match in text.matches(of: /(?m)^\t\t([0-9A-F]{24}) .*= \{/) {
+            #expect(seen.insert(match.1).inserted, "\(match.1) is used twice")
+        }
+        #expect(seen.count > 50)
+        #expect(text.contains("BodyParts6.mlpackage in Sources */,"))
     }
 
     /// The other half: the app bundle must be searched **before** the source

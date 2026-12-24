@@ -25,6 +25,7 @@
 		0A00000000000000000000B1 /* BlazeFaceShortRange.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000000A1 /* BlazeFaceShortRange.mlpackage */; };
 		0A00000000000000000000B2 /* FaceLandmark478.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000000A2 /* FaceLandmark478.mlpackage */; };
 		0A00000000000000000000B3 /* FaceParsing19.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000000A3 /* FaceParsing19.mlpackage */; };
+		0A00000000000000000001B4 /* BodyParts6.mlpackage in Sources */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000000A4 /* BodyParts6.mlpackage */; };
 		0A00000000000000000000B4 /* FaceSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A000000000000000000001A /* FaceSelfTest.swift */; };
 		0A00000000000000000000CB /* RPCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0A00000000000000000000CA /* RPCore */; };
 		0A00000000000000000000CD /* RetouchProShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0A00000000000000000000C1 /* RetouchProShareExtension.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -79,6 +80,7 @@
 		0A00000000000000000000A1 /* BlazeFaceShortRange.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = BlazeFaceShortRange.mlpackage; path = "Research/spikes/S1-landmark/models/BlazeFaceShortRange.mlpackage"; sourceTree = "<group>"; };
 		0A00000000000000000000A2 /* FaceLandmark478.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = FaceLandmark478.mlpackage; path = "Research/spikes/S1-landmark/models/FaceLandmark478.mlpackage"; sourceTree = "<group>"; };
 		0A00000000000000000000A3 /* FaceParsing19.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = FaceParsing19.mlpackage; path = "Research/spikes/S2-face-parsing/models/FaceParsing19.mlpackage"; sourceTree = "<group>"; };
+		0A00000000000000000000A4 /* BodyParts6.mlpackage */ = {isa = PBXFileReference; lastKnownFileType = folder.mlpackage; name = BodyParts6.mlpackage; path = "Research/spikes/S7-body-parts/models/BodyParts6.mlpackage"; sourceTree = "<group>"; };
 		0A00000000000000000000C1 /* RetouchProShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = RetouchProShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A00000000000000000000D1 /* RetouchProUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RetouchProUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0A00000000000000000000E1 /* RetouchPro-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "RetouchPro-Info.plist"; sourceTree = "<group>"; };
@@ -208,6 +210,7 @@
 				0A00000000000000000000A1 /* BlazeFaceShortRange.mlpackage */,
 				0A00000000000000000000A2 /* FaceLandmark478.mlpackage */,
 				0A00000000000000000000A3 /* FaceParsing19.mlpackage */,
+				0A00000000000000000000A4 /* BodyParts6.mlpackage */,
 			);
 			name = Models;
 			sourceTree = "<group>";
@@ -404,6 +407,7 @@
 				0A00000000000000000000B1 /* BlazeFaceShortRange.mlpackage in Sources */,
 				0A00000000000000000000B2 /* FaceLandmark478.mlpackage in Sources */,
 				0A00000000000000000000B3 /* FaceParsing19.mlpackage in Sources */,
+				0A00000000000000000001B4 /* BodyParts6.mlpackage in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

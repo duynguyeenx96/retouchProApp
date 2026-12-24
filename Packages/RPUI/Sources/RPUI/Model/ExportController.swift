@@ -328,8 +328,10 @@ public struct PreviewMaskSource: ExportMaskSource {
                 let faces = try await faceProvider.faceInputs(
                     for: image, contentHash: shot.contentHash ?? shot.id.rawValue,
                     kinds: RenderMaskRequirements.forEnabledGroups())
+                let parts = try await BodySkinFinder.parts(
+                    from: subjectProvider, image: image, faces: faces, subject: subject)
                 body = try BodySkinFinder.mask(
-                    image: image.cgImage, faces: faces, subject: subject
+                    image: image.cgImage, faces: faces, subject: subject, parts: parts
                 ).mask
             } catch {
                 notes.append("body skin mask failed, exported without it: \(error)")

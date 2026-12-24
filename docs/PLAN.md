@@ -1491,6 +1491,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — Sửa da phân biệt được da với quần áo (ADR-0050)**
+
+- Thêm một model chạy ngay trên máy (MediaPipe, Apache-2.0, 8 MB) để biết chỗ nào là da, tóc hay quần áo. Màu da trong ảnh chỉ còn dùng để làm mép cho sắc, nên váy hồng, áo màu kem hay quạt lá không còn bị tính là da.
+- Ảnh có mặt nhỏ thì được chia ô ra xem từng phần. Người bị bước tách người bỏ sót vẫn được tìm theo khuôn mặt.
+- Đã xem bằng mắt trên 23 ảnh RAW. Còn sót: lớp lót tay áo màu nâu đỏ và một phần cổ tay áo hồng ở một ảnh, vài bàn tay bị che hoặc quá tối, một mẩu tay áo trắng sát miệng ở 3 ảnh (do model mặt).
+- Ảnh nhóm mới thử trên ảnh ghép, chưa có ảnh nhóm thật. Chưa bấm thử bằng chuột trên app.
+
 **Cập nhật (2026-12-24) — Sửa da chạy được trên Mac (ADR-0049); vòng bấm thử thật**
 
 - "Sửa da" bật trên bản Mac: các thanh trượt Da tác động cả lên cổ, vai, tay. Máy lấy màu da mặt trong chính ảnh đó làm mẫu, nên da ngăm hay da trong bóng đều nhận. Mỗi ảnh có công tắc riêng, mặc định tắt.

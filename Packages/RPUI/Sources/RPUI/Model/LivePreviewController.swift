@@ -474,8 +474,11 @@ public final class LivePreviewController {
         let faces = self.faces
         let result: BodySkinFinder.Result?
         do {
+            let parts = try await BodySkinFinder.parts(
+                from: subjectProvider, image: image, faces: faces, subject: prior)
             result = try await Task.detached(priority: .userInitiated) {
-                try BodySkinFinder.mask(image: source, faces: faces, subject: prior)
+                try BodySkinFinder.mask(
+                    image: source, faces: faces, subject: prior, parts: parts)
             }.value
         } catch {
             Self.log.error(
