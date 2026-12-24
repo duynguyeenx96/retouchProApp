@@ -66,6 +66,17 @@ public enum BlemishDetector {
     /// and at most one sector darker than so many times the spot. Any larger
     /// sigma finds nostrils.
     static let inflamedSigmas = [0.005, 0.007, 0.010, 0.014]
+    /// On the outline half of a spot is out of sight.
+    static let rimSigmas = [0.0035, 0.005, 0.007]
+    /// Darker than this it is the crease to an ear.
+    static let rimContrast = 0.4
+    /// How far what is behind the face is from skin, in log units of light.
+    static let rimStep: Float = 0.6
+    /// A pale, colourless fleck: a scale or the shine on a swollen spot. Nails and a
+    /// nose ring measure the same, so one counts only on red skin, beside an
+    /// inflamed spot that was found.
+    static let flakeSigmas = [0.007, 0.010]
+    static let flake = (lightness: 0.4, paleness: 0.4, redness: 0.15)
     static let inflamed = (redness: 0.07, share: 0.45, crowding: 1.25)
     /// Lighter and yellower than the skin around by this much at a head of pus.
     /// A gap between dark hairs reaches 0.07 in the second.
@@ -144,6 +155,12 @@ private struct FacePatch {
     /// Where a mark may be, and what counts as skin around it.
     let searched: [Bool]
     let skin: [Bool]
+    /// The outline of the skin, where ``searched`` stops, and the skin there
+    /// told from what is behind it by colour: the mask is a few pixels off.
+    let rim: [Bool]
+    let rimSkin: [Bool]
+    /// How far the skin's colour is from what lies behind it, near the outline.
+    let rimStep: [Float]
     /// Roughly: seen from below they lie well above these.
     let nostrils: [CGPoint]
     /// Set when there are no landmarks to tell the nostrils from moles by.
@@ -211,14 +228,19 @@ private struct FacePatch {
             for i in cover.indices { cover[i] = UInt8(max(0, Int(cover[i]) - Int(out[i]))) }
         }
         skin = cover.map { $0 > 128 }
-        var allowed = cover.map { $0 > 200 ? UInt8(255) : 0 }
-        allowed = Self.spread(allowed, width: width, height: height, by: 0.012 * faceWidth, shrink: true)
+        let inner = Self.spread(
+            cover.map { $0 > 200 ? 255 : 0 }, width: width, height: height, by: 0.012 * faceWidth,
+            shrink: true)
+        var allowed = [UInt8](repeating: 255, count: cover.count)
         let margins: [(RenderMaskKind, Double)] = [
             (.eyes, 0.045), (.brows, 0.02), (.lips, 0.035), (.mouth, 0.035), (.hair, 0.012),
             (.eyeglasses, 0.02),
         ]
+        // Skin next to a brow or to hair is not at the outline of the head.
+        var head = skin
         for (kind, margin) in margins {
             guard let mask = plane(kind) else { continue }
+            for i in head.indices where mask[i] > 90 { head[i] = true }
             let blocked = Self.spread(
                 mask.map { $0 > 90 ? 255 : 0 }, width: width, height: height,
                 by: margin * faceWidth, shrink: false)
@@ -248,7 +270,56 @@ private struct FacePatch {
             }
         }
         self.nostrils = nostrils
-        searched = allowed.map { $0 > 0 }
+        let searched = zip(allowed, inner).map { $0 > 0 && $1 > 0 }
+        let (rimSkin, rimStep) = Self.skinAtOutline(
+            skin, of: head, planes: [red, green, blue], width: width, height: height,
+            reach: 0.015 * faceWidth)
+        // As far in as the ring round a spot still meets what is behind the face.
+        let deep = Self.spread(
+            head.map { $0 ? 255 : 0 }, width: width, height: height, by: 0.03 * faceWidth,
+            shrink: true)
+        rim = searched.indices.map { deep[$0] == 0 && allowed[$0] > 0 && rimSkin[$0] }
+        self.searched = searched
+        self.rimSkin = rimSkin
+        self.rimStep = rimStep
+    }
+
+    /// `skin`, decided again within `reach` of the outline of `head`: a pixel is skin
+    /// when its colour is nearer to that of the skin inside than to what lies outside.
+    private static func skinAtOutline(
+        _ skin: [Bool], of head: [Bool], planes: [[Float]], width: Int, height: Int, reach: Double
+    ) -> (skin: [Bool], step: [Float]) {
+        let cover = skin.map { $0 ? UInt8(255) : 0 }
+        let inside = spread(cover, width: width, height: height, by: reach, shrink: true)
+        let near = spread(
+            head.map { $0 ? 255 : 0 }, width: width, height: height, by: reach, shrink: false)
+        func colours(_ weights: [Float]) -> (weight: [Float], sums: [[Float]]) {
+            func blur(_ plane: [Float]) -> [Float] {
+                blurred(plane, width: width, height: height, sigma: 1.5 * reach)
+            }
+            return (blur(weights), planes.map { blur(zip($0, weights).map(*)) })
+        }
+        let own = colours(inside.map { $0 > 0 ? 1 : 0 })
+        let other = colours(near.map { $0 > 0 ? 0 : 1 })
+        var out = skin
+        var step = [Float](repeating: 0, count: skin.count)
+        for i in out.indices where near[i] > 0 && inside[i] == 0 {
+            guard own.weight[i] > 1e-3, other.weight[i] > 1e-3 else { continue }
+            var (toOwn, toOther, apart): (Float, Float, Float) = (0, 0, 0)
+            for (channel, plane) in planes.enumerated() {
+                let a = own.sums[channel][i] / own.weight[i]
+                let b = other.sums[channel][i] / other.weight[i]
+                toOwn += (plane[i] - a) * (plane[i] - a)
+                toOther += (plane[i] - b) * (plane[i] - b)
+                apart += (a - b) * (a - b)
+            }
+            step[i] = apart.squareRoot()
+            if apart > 0.09 { out[i] = toOwn < toOther }
+        }
+        // The pixels in between are half of each.
+        let clear = spread(
+            out.map { $0 ? 255 : 0 }, width: width, height: height, by: 1, shrink: true)
+        return (clear.map { $0 > 0 }, step)
     }
 
     /// In the photo's pixels: the face, or without one the skin itself.
@@ -281,19 +352,99 @@ private struct FacePatch {
     func marks() -> [Mark] {
         var all = pusMarks()
         let calm = zip(green, red).map { $0 - $1 }
-        for mark in dots(in: green, sigmas: BlemishDetector.blobSigmas, count: 500, mark: darkMark)
-            + dots(
-                in: calm, sigmas: BlemishDetector.inflamedSigmas, count: 300, mark: inflamedMark)
+        let dark = dots(
+            in: green, sigmas: BlemishDetector.blobSigmas, count: 500, mark: darkMark)
+        let red = dots(in: calm, sigmas: BlemishDetector.inflamedSigmas, count: 300) {
+            inflamedMark(at: $0, sigma: $1)
+        }
+        for mark in dark + red + rimMarks(in: calm)
         where !all.contains(where: { hypot($0.x - mark.x, $0.y - mark.y) < 0.8 * $0.radius }) {
             all.append(mark)
         }
-        return all
+        return all + flakes(in: calm, beside: red)
+    }
+
+    /// ``rimStep`` at the outline next to `index`.
+    private func step(near index: Int) -> Float {
+        let reach = Int(0.03 * face)
+        let (x, y) = (index % width, index / width)
+        var most: Float = 0
+        for (dx, dy) in [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            for distance in 0...reach {
+                let (column, row) = (x + dx * distance, y + dy * distance)
+                guard column >= 0, row >= 0, column < width, row < height else { break }
+                most = max(most, rimStep[row * width + column])
+            }
+        }
+        return most
+    }
+
+    private func flakes(in calm: [Float], beside spots: [Mark]) -> [Mark] {
+        guard !spots.isEmpty else { return [] }
+        var all = skin.indices.filter { skin[$0] }.map { -calm[$0] }
+        let usual = Double(Self.percentile(&all, 0.5))
+        let rule = BlemishDetector.flake
+        return dots(
+            in: green.map { -$0 }, sigmas: BlemishDetector.flakeSigmas, count: 100
+        ) { index, sigma in
+            let ring = self.ring(at: index, sigma: sigma, on: skin)
+            guard ring.green.count >= 20, !ring.sectors.contains(where: \.isEmpty) else {
+                return nil
+            }
+            func middle(_ values: [Float]) -> Double {
+                var values = values
+                return Double(Self.percentile(&values, 0.5))
+            }
+            let around = ring.sectors.joined()
+            let lightness = ring.inside.green - middle(ring.green)
+            guard lightness >= rule.lightness,
+                middle(around.map { red[$0] - blue[$0] }) - Double(red[index] - blue[index])
+                    >= rule.paleness,
+                middle(around.map { -calm[$0] }) - usual >= rule.redness,
+                ring.sectors.allSatisfy({ sector in
+                    let mean = sector.reduce(0) { $0 + green[$1] } / Float(sector.count)
+                    return ring.inside.green - Double(mean) > 0.4 * lightness
+                })
+            else { return nil }
+            let mark = Mark(
+                x: Double(index % width) + 0.5, y: Double(index / width) + 0.5,
+                radius: 4.5 * sigma, contrast: lightness, isMole: false)
+            let isBeside = spots.contains {
+                hypot($0.x - mark.x, $0.y - mark.y) < $0.radius + mark.radius
+            }
+            return isBeside ? mark : nil
+        }
+    }
+
+    /// Inflamed spots on the outline, where there is skin on one side only. Only
+    /// redness counts there: shade, hair and a dark wall are not red.
+    private func rimMarks(in calm: [Float]) -> [Mark] {
+        // The skin goes on past the outline, so that its end is no dot.
+        let weights: [Float] = rimSkin.map { $0 ? 1 : 0 }
+        func blur(_ plane: [Float]) -> [Float] {
+            Self.blurred(plane, width: width, height: height, sigma: 0.006 * face)
+        }
+        let weight = blur(weights)
+        let sums = blur(zip(calm, weights).map(*))
+        let filled = calm.indices.map { i in
+            rimSkin[i] ? calm[i] : weight[i] > 1e-4 ? sums[i] / weight[i] : 0
+        }
+        return dots(
+            in: filled, sigmas: BlemishDetector.rimSigmas, count: 100, area: rim
+        ) { index, sigma in
+            // Skin goes on into a neck or an ear: that is a fold and no outline.
+            guard step(near: index) > BlemishDetector.rimStep else { return nil }
+            let found = inflamedMark(at: index, sigma: sigma, atRim: true)
+            return found
+        }
     }
 
     /// Dark dots of `plane` at any of `sigmas`, those `mark` accepts.
     private func dots(
-        in plane: [Float], sigmas: [Double], count limit: Int, mark: (Int, Double) -> Mark?
+        in plane: [Float], sigmas: [Double], count limit: Int, area: [Bool]? = nil,
+        mark: (Int, Double) -> Mark?
     ) -> [Mark] {
+        let area = area ?? searched
         let count = width * height
         var best = [Float](repeating: 0, count: count)
         var scaleIndex = [UInt8](repeating: 0, count: count)
@@ -302,7 +453,7 @@ private struct FacePatch {
             let blurred = Self.blurred(plane, width: width, height: height, sigma: sigma)
             let gain = Float(sigma * sigma)
             blurred.withUnsafeBufferPointer { g in
-                searched.withUnsafeBufferPointer { inside in
+                area.withUnsafeBufferPointer { inside in
                     best.withUnsafeMutableBufferPointer { best in
                         scaleIndex.withUnsafeMutableBufferPointer { chosen in
                             for y in 1..<(height - 1) {
@@ -359,9 +510,10 @@ private struct FacePatch {
     }
 
     /// Redder than the skin round it, in which other spots may stand.
-    private func inflamedMark(at index: Int, sigma: Double) -> Mark? {
-        let ring = self.ring(at: index, sigma: sigma)
-        guard ring.red.count >= 20, !ring.sectors.contains(where: \.isEmpty) else { return nil }
+    private func inflamedMark(at index: Int, sigma: Double, atRim: Bool = false) -> Mark? {
+        let ring = self.ring(at: index, sigma: sigma, on: atRim ? rimSkin : skin, atRim: atRim)
+        guard ring.red.count >= 20, ring.sectors.filter(\.isEmpty).count <= (atRim ? 4 : 0)
+        else { return nil }
         var values = zip(ring.red, ring.green).map { $0 - $1 }
         let usual = Self.percentile(&values, 0.5)
         var deviations = values.map { abs($0 - usual) }
@@ -369,12 +521,23 @@ private struct FacePatch {
         let redness = ring.inside.red - ring.inside.green - Double(usual)
         var greens = ring.green
         let contrast = Double(Self.percentile(&greens, 0.5)) - ring.inside.green
-        guard redness >= BlemishDetector.inflamed.redness, redness > 2.5 * noise,
-            contrast > 0, contrast < 0.7,
-            redness >= BlemishDetector.inflamed.share * contrast
+        guard redness >= BlemishDetector.inflamed.redness,
+            redness > (atRim ? 2 : 2.5) * noise, contrast > 0,
+            contrast < (atRim ? BlemishDetector.rimContrast : 0.7),
+            redness >= (atRim ? 0.4 : BlemishDetector.inflamed.share) * contrast
         else { return nil }
         let level = Self.percentile(&greens, 0.5)
+        // On the outline, what goes on past the dot is a lip, an ear or a collar.
+        if atRim {
+            let goesOn = ring.sectors.contains { sector in
+                guard sector.count > 3 else { return false }
+                var values = sector.map { red[$0] - green[$0] }
+                return Double(Self.percentile(&values, 0.5) - usual) > 0.5 * redness
+            }
+            if goesOn { return nil }
+        }
         let darker = ring.sectors.filter { sector in
+            guard !sector.isEmpty else { return false }
             var values = sector.map { green[$0] }
             return Double(level - Self.percentile(&values, 0.05))
                 > BlemishDetector.inflamed.crowding * contrast
@@ -386,7 +549,7 @@ private struct FacePatch {
     }
 
     /// The middle of a dot, and the skin 1.7 to 3 radii away in eight sectors.
-    private func ring(at index: Int, sigma: Double) -> (
+    private func ring(at index: Int, sigma: Double, on skin: [Bool], atRim: Bool = false) -> (
         inside: (green: Double, red: Double), green: [Float], red: [Float], sectors: [[Int]]
     ) {
         let x = index % width
@@ -401,6 +564,7 @@ private struct FacePatch {
                 let distance = hypot(Double(dx), Double(dy))
                 let i = index + dy * width + dx
                 if distance <= max(1, radius * 0.7) {
+                    if atRim, !skin[i] { continue }
                     inside.green += Double(green[i])
                     inside.red += Double(red[i])
                     count += 1
@@ -422,7 +586,7 @@ private struct FacePatch {
         let negative = green.map { -$0 }
         return dots(in: negative, sigmas: BlemishDetector.pusSigmas, count: 200) {
             index, sigma in
-            let ring = self.ring(at: index, sigma: sigma)
+            let ring = self.ring(at: index, sigma: sigma, on: skin)
             guard ring.green.count >= 20, !ring.sectors.contains(where: \.isEmpty) else {
                 return nil
             }

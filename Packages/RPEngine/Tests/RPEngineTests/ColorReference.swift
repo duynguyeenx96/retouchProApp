@@ -580,7 +580,7 @@ enum ColorReference {
                 let luma = luminance(c)
                 if a.highlights != 0 {
                     let w = smoothstep(highlightPivot, 1, luma)
-                    let g = a.highlights > 0 ? highlightGamma : 1 / highlightGamma
+                    let g = a.highlights < 0 ? highlightGamma : 1 / highlightGamma
                     c = mix(c, powEach(c, g), abs(a.highlights) * w)
                 }
                 if a.shadows != 0 {

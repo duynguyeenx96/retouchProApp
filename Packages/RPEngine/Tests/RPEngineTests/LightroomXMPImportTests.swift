@@ -101,7 +101,7 @@ struct LightroomXMPImportTests {
         let settings = LightroomXMPSettings(contrast2012: 20, highlights2012: -30, shadows2012: 40)
         let overrides = settings.colorSliderOverrides()
         #expect(overrides[ColorSliders.Key.contrast] == 20)
-        #expect(overrides[ColorSliders.Key.highlights] == 30)
+        #expect(overrides[ColorSliders.Key.highlights] == -30)
         #expect(overrides[ColorSliders.Key.shadows] == 40)
     }
 

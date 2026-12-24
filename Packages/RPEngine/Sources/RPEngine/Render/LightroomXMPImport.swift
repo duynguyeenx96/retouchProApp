@@ -277,16 +277,10 @@ extension LightroomXMPSettings {
     /// each one in from the shot's current value, and leaves every key that is
     /// absent here untouched at any intensity.
     ///
-    /// Two axes carry a sign-convention or scale translation rather than a
-    /// direct copy:
-    ///
-    /// * `highlights` is **negated** — `ColorSliders.highlights`' positive means
-    ///   *recovery* (darker), the opposite of Lightroom's Highlights slider
-    ///   (docs for `ColorSliders.highlights`).
-    /// * White balance comes over only when the file says *how far to move*
-    ///   (`IncrementalTemperature` / `IncrementalTint`). An absolute Kelvin is
-    ///   the light one raw file was shot in: it corrects that photo and is no
-    ///   part of a look (docs/ADR-0030, 0032).
+    /// White balance is not a direct copy: it comes over only when the file says
+    /// *how far to move* (`IncrementalTemperature` / `IncrementalTint`). An
+    /// absolute Kelvin is the light one raw file was shot in: it corrects that
+    /// photo and is no part of a look (docs/ADR-0030, 0032).
     public func colorSliderOverrides() -> [String: Double] {
         var overrides: [String: Double] = [:]
         let range = Slider.signedRange
@@ -299,7 +293,7 @@ extension LightroomXMPSettings {
             overrides[ColorSliders.Key.contrast] = Slider.clamp(contrast2012, to: range)
         }
         if let highlights2012 {
-            overrides[ColorSliders.Key.highlights] = Slider.clamp(-highlights2012, to: range)
+            overrides[ColorSliders.Key.highlights] = Slider.clamp(highlights2012, to: range)
         }
         if let shadows2012 {
             overrides[ColorSliders.Key.shadows] = Slider.clamp(shadows2012, to: range)

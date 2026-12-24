@@ -103,6 +103,57 @@ struct EditStateTests {
         #expect(reDecoded.schemaVersion == 7)
     }
 
+    /// docs/ADR-0052
+    @Test("\"Vùng sáng\" saved the old way round is turned as it is read, and only once")
+    func highlightsAreTurned() throws {
+        let sections = """
+            "sections": {
+              "color": { "highlights": 40, "shadows": 10 },
+              "look": { "highlights": -25, "amount": 80 },
+              "skin": { "highlights": 5 }
+            }
+            """
+        let old = try RPJSON.decoder.decode(
+            EditState.self, from: Fixture.json("{ \"schemaVersion\": 1, \(sections) }"))
+        #expect(old.slider("highlights", in: "color") == -40)
+        #expect(old.slider("highlights", in: "look") == 25)
+        #expect(old.slider("shadows", in: "color") == 10 && old.lookAmount == 80)
+        #expect(old.slider("highlights", in: "skin") == 5)
+        #expect(old.schemaVersion == EditState.currentSchemaVersion)
+
+        let again = try RPJSON.decoder.decode(
+            EditState.self, from: try RPJSON.encoder.encode(old))
+        #expect(again == old)
+        let new = try RPJSON.decoder.decode(
+            EditState.self, from: Fixture.json("{ \"schemaVersion\": 2, \(sections) }"))
+        #expect(new.slider("highlights", in: "color") == 40)
+
+        // What the export log of an older version compares with.
+        #expect(old.inFirstSchema.schemaVersion == 1)
+        #expect(old.inFirstSchema.slider("highlights", in: "color") == 40)
+
+        // Undo steps and presets hold the same values.
+        let step = try RPJSON.decoder.decode(
+            ShotHistory.self,
+            from: Fixture.json(
+                """
+                { "formatVersion": 1, "redo": [], "undo": [
+                  { "kind": "edit", "editState": { "schemaVersion": 1, \(sections) } } ] }
+                """))
+        #expect(step.undoSteps == [.edit(old)])
+        let preset = try RPJSON.decoder.decode(
+            Preset.self,
+            from: Fixture.json(
+                """
+                { "id": "00000000-0000-0000-0000-000000000001", "name": "a",
+                  "schemaVersion": 1, \(sections) }
+                """))
+        #expect(preset.sections["color"]?.slider("highlights") == -40)
+        #expect(
+            try RPJSON.decoder.decode(Preset.self, from: try RPJSON.encoder.encode(preset))
+                .sections == preset.sections)
+    }
+
     @Test("An unknown parameter inside a known section survives")
     func unknownSectionParameterIsPreserved() throws {
         let future = Fixture.json(

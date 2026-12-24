@@ -379,7 +379,7 @@ struct ColorRenderNodeTests {
         #expect(output[mid + 1] >= 0.999, "mid-grey did not reach white at +5 EV")
     }
 
-    @Test("Highlights pulls the bright end down and leaves the dark end alone")
+    @Test("Highlights at −100 pulls the bright end down and leaves the dark end alone")
     func highlightsActOnlyOnTheBrightEnd() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
@@ -387,16 +387,16 @@ struct ColorRenderNodeTests {
 
         let node = try ColorRenderNode(context: context)
         let output = try Self.runNode(
-            node, context: context, request: Self.request(ColorSliders(highlights: 100)))
+            node, context: context, request: Self.request(ColorSliders(highlights: -100)))
         let bright = Self.rampLumaChange(output, xFraction: 0.75...0.95)
         let dark = Self.rampLumaChange(output, xFraction: 0.05...0.25)
-        print("P2 color highlights: bright \(bright), dark \(dark)")
+        print("P2 color highlights -100: bright \(bright), dark \(dark)")
         #expect(bright < -0.02, "the bright end did not come down (\(bright))")
         #expect(abs(dark) < 0.002, "the dark end moved by \(dark)")
     }
 
-    /// "Vùng sáng" runs the other way round from Lightroom, so the sign is checked
-    /// on what comes out (docs/ADR-0051).
+    /// Checked on what comes out: the numbers alone once had the wrong sign
+    /// (docs/ADR-0051).
     @Test("Tự động brings a bright picture's highlights down and lifts a dark one's shadows")
     func autoTonesGoTheRightWay() throws {
         guard let context = SpikeS3Support.context else { return }
@@ -619,18 +619,18 @@ struct ColorRenderNodeTests {
         }
     }
 
-    @Test("Highlights at −100 pushes the bright end up and still leaves the dark end alone")
-    func negativeHighlightsPushTheBrightEndUp() throws {
+    @Test("Highlights pushes the bright end up and still leaves the dark end alone")
+    func highlightsPushTheBrightEndUp() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
         defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
 
         let node = try ColorRenderNode(context: context)
         let output = try Self.runNode(
-            node, context: context, request: Self.request(ColorSliders(highlights: -100)))
+            node, context: context, request: Self.request(ColorSliders(highlights: 100)))
         let bright = Self.rampLumaChange(output, xFraction: 0.75...0.95)
         let dark = Self.rampLumaChange(output, xFraction: 0.05...0.25)
-        print("P2 color highlights -100: bright \(bright), dark \(dark)")
+        print("P2 color highlights: bright \(bright), dark \(dark)")
         #expect(bright > 0.02, "the bright end did not come up (\(bright))")
         #expect(abs(dark) < 0.002, "the dark end moved by \(dark)")
     }

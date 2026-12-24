@@ -22,8 +22,8 @@ public struct SliderParameter: Identifiable, Hashable, Sendable {
     public let key: String
     /// What the user reads.
     public let label: String
-    /// One line saying which way the slider goes: "Vùng sáng" pulls highlights
-    /// down, "Cằm" shortens. Required of every slider (`LivePreviewWiringTests`)
+    /// One line saying which way the slider goes: "Vùng sáng" pushes highlights
+    /// up, "Cằm" shortens. Required of every slider (`LivePreviewWiringTests`)
     /// — a control whose direction is not stated is a guess, whether it is
     /// one-directional (Da / Mặt / Mắt / Răng, docs/ADR-0010) or signed (Màu,
     /// docs/ADR-0016, where the line names **both** ends).
@@ -829,7 +829,7 @@ public enum SliderPanelLayout {
                 labels: [
                     ColorSliders.Key.exposure: ("Phơi sáng", "+ sáng hơn (+5 EV) · − tối hơn (−5 EV)"),
                     ColorSliders.Key.contrast: ("Tương phản", "+ tương phản mạnh · − phẳng lại"),
-                    ColorSliders.Key.highlights: ("Vùng sáng", "+ kéo vùng sáng xuống · − đẩy lên"),
+                    ColorSliders.Key.highlights: ("Vùng sáng", "+ đẩy vùng sáng lên · − kéo xuống"),
                     ColorSliders.Key.shadows: ("Vùng tối", "+ nâng vùng tối lên · − dìm xuống"),
                     ColorSliders.Key.wbTemperature: (
                         "Nhiệt độ", "+ ấm hơn (tới 50000K) · − lạnh hơn (tới 2000K)"

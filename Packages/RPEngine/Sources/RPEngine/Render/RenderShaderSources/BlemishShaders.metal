@@ -42,7 +42,7 @@ struct RPBlemishParams {
 constant int kRPBlemishRing = 32;       // boundary samples
 constant int kRPBlemishTaps = 3;        // tangential taps per sample (dirs table = 96)
 constant int kRPBlemishCandidates = 16; // 8 directions x 2 distances
-constant int kRPBlemishStride = 33;     // float4 per spot in `heal`: 1 header + 32 diffs
+constant int kRPBlemishStride = 35;     // float4 per spot in `heal`: header, 32 diffs, edge
 
 // Bilinear read, clamp-to-edge, pixel-centre convention. Written out rather
 // than using a sampler: hardware filtering quantises the weights (8 fractional
@@ -114,11 +114,80 @@ static float3 rp_blemish_membrane_device(
     for (int k = 0; k < kRPBlemishRing; k++) {
         float2 e = dirs[k * kRPBlemishTaps + 1];
         float denominator = 1.0f - 2.0f * dot(q, e) / R + rho2;
-        float w = (1.0f - rho2) / max(denominator, 1e-6f);
+        // .a is 0 where the ring left the mark's own surface.
+        float w = ring[k].a * (1.0f - rho2) / max(denominator, 1e-6f);
         sum += w * ring[k].rgb;
         weights += w;
     }
     return sum / max(weights, 1e-12f);
+}
+
+// A mark at the outline of a face: its ring lies partly on skin, partly on what
+// is behind. `side` gets 1 for the samples on the mark's own surface.
+struct RPBlemishEdge {
+    bool found;
+    float3 own;
+    float3 other;
+};
+
+static RPBlemishEdge rp_blemish_edge(
+    thread const float3 *ring, float3 middle, thread float *side)
+{
+    RPBlemishEdge edge = { false, float3(0.0f), float3(0.0f) };
+    float3 mean = float3(0.0f);
+    for (int k = 0; k < kRPBlemishRing; k++) { side[k] = 1.0f; mean += ring[k]; }
+    mean /= float(kRPBlemishRing);
+    // Two groups, started from the sample furthest from the mean and the one
+    // furthest from that.
+    float3 a = mean, b = mean;
+    float most = -1.0f;
+    for (int k = 0; k < kRPBlemishRing; k++) {
+        float3 e = ring[k] - mean;
+        if (dot(e, e) > most) { most = dot(e, e); a = ring[k]; }
+    }
+    most = -1.0f;
+    for (int k = 0; k < kRPBlemishRing; k++) {
+        float3 e = ring[k] - a;
+        if (dot(e, e) > most) { most = dot(e, e); b = ring[k]; }
+    }
+    int countA = 0;
+    bool inA[kRPBlemishRing];
+    for (int pass = 0; pass < 3; pass++) {
+        float3 sumA = float3(0.0f), sumB = float3(0.0f);
+        countA = 0;
+        for (int k = 0; k < kRPBlemishRing; k++) {
+            float3 ea = ring[k] - a, eb = ring[k] - b;
+            inA[k] = dot(ea, ea) < dot(eb, eb);
+            if (inA[k]) { sumA += ring[k]; countA++; } else { sumB += ring[k]; }
+        }
+        if (countA == 0 || countA == kRPBlemishRing) { return edge; }
+        a = sumA / float(countA);
+        b = sumB / float(kRPBlemishRing - countA);
+    }
+    float3 gap = a - b;
+    float apart = dot(gap, gap);
+    float within = 0.0f;
+    int turns = 0;
+    for (int k = 0; k < kRPBlemishRing; k++) {
+        float3 e = ring[k] - (inA[k] ? a : b);
+        within += dot(e, e);
+        if (inA[k] != inA[(k + 1) % kRPBlemishRing]) { turns++; }
+    }
+    within /= float(kRPBlemishRing);
+    // Far apart, each of one colour, and each in one piece.
+    if (apart < 0.04f || within > 0.0625f * apart || turns != 2) { return edge; }
+    // The mark is on the larger part; where both are about as large, on the one
+    // its middle looks more like.
+    bool ownIsA = countA * 2 > kRPBlemishRing;
+    if (abs(countA * 2 - kRPBlemishRing) <= 8) {
+        float3 ea = middle - a, eb = middle - b;
+        ownIsA = dot(ea, ea) < dot(eb, eb);
+    }
+    edge.found = true;
+    edge.own = ownIsA ? a : b;
+    edge.other = ownIsA ? b : a;
+    for (int k = 0; k < kRPBlemishRing; k++) { side[k] = inA[k] == ownIsA ? 1.0f : 0.0f; }
+    return edge;
 }
 
 kernel void rp_blemish_choose(
@@ -142,9 +211,21 @@ kernel void rp_blemish_choose(
         target[k] = rp_blemish_ring_sample(source, c, r, k, dirs, prm.size);
     }
 
+    float3 middle = float3(0.0f);
+    for (int s = 0; s < 9; s++) {
+        float2 q = s == 0 ? float2(0.0f) : dirs[((s - 1) * 4) * kRPBlemishTaps + 1] * (0.5f * r);
+        middle += rp_blemish_bilinear(source, c + q, prm.size);
+    }
+    middle /= 9.0f;
+    float side[kRPBlemishRing];
+    RPBlemishEdge edge = rp_blemish_edge(target, middle, side);
+    float sides = 0.0f;
+    for (int k = 0; k < kRPBlemishRing; k++) { sides += side[k]; }
+
     float bestScore = 3.0e38f;  // not INFINITY: fast-math may assume no infinities
     int best = 0;
     float2 bestOffset = float2(0.0f);
+    int bestStray = 0;
     float3 bestRing[kRPBlemishRing];
     for (int k = 0; k < kRPBlemishRing; k++) { bestRing[k] = target[k]; }
 
@@ -171,12 +252,19 @@ kernel void rp_blemish_choose(
 
         float3 ring[kRPBlemishRing];
         float ringError = 0.0f;
+        int stray = 0;
         for (int k = 0; k < kRPBlemishRing; k++) {
             ring[k] = rp_blemish_ring_sample(source, m, r, k, dirs, prm.size);
             float3 e = ring[k] - target[k];
-            ringError += dot(e, e);
+            ringError += side[k] * dot(e, e);
+            if (edge.found) {
+                float3 own = ring[k] - edge.own, other = ring[k] - edge.other;
+                if (dot(other, other) < dot(own, own)) { stray++; }
+            }
         }
-        ringError /= float(kRPBlemishRing);
+        ringError /= sides;
+        // At an outline the donor has to be skin all over.
+        penalty += 1e6f * float(stray);
 
         // A candidate that is itself a blemish (its middle departs from what its
         // own ring predicts) is a bad donor even when its ring matches.
@@ -194,6 +282,7 @@ kernel void rp_blemish_choose(
             bestScore = score;
             best = j;
             bestOffset = offset;
+            bestStray = stray;
             for (int k = 0; k < kRPBlemishRing; k++) { bestRing[k] = ring[k]; }
         }
     }
@@ -201,8 +290,11 @@ kernel void rp_blemish_choose(
     uint base = gid * kRPBlemishStride;
     heal[base] = float4(bestOffset, float(best), bestScore);
     for (int k = 0; k < kRPBlemishRing; k++) {
-        heal[base + 1 + k] = float4(target[k] - bestRing[k], 0.0f);
+        heal[base + 1 + k] = float4(target[k] - bestRing[k], side[k]);
     }
+    // 0: no outline, 1: an outline, 2: one with no skin next to it to heal from.
+    heal[base + 33] = float4(edge.other, edge.found ? (bestStray > 2 ? 2.0f : 1.0f) : 0.0f);
+    heal[base + 34] = float4(edge.own, 0.0f);
 }
 
 kernel void rp_blemish_composite(
@@ -237,6 +329,16 @@ kernel void rp_blemish_composite(
         int sy = clamp(int(gid.y) + int(header.y), 0, maxY);
         float3 donor = source.read(uint2(sx, sy)).rgb;
         float3 healed = donor + rp_blemish_membrane_device(q, 1.15f * r, heal + base + 1, dirs);
+        float4 behind = heal[base + 33];
+        if (behind.a > 1.5f) { continue; }
+        if (behind.a > 0.5f) {
+            // How much of this pixel is skin, and how much what is behind it.
+            float s = distance(original.rgb, behind.rgb) / distance(heal[base + 34].rgb, behind.rgb);
+            s = clamp((s - 0.08f) / 0.84f, 0.0f, 1.0f);
+            healed = behind.rgb + (healed - behind.rgb) * s;
+            float u = min(1.0f, s / 0.25f);
+            w *= u * u * (3.0f - 2.0f * u);
+        }
         value = value + (healed - value) * w;
         touched = true;
     }

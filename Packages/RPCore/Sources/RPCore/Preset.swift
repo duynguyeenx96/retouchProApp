@@ -12,7 +12,7 @@ import Foundation
 /// Stored as one JSON file per preset at `presets/<preset id>.json`.
 public struct Preset: Identifiable, Hashable, Sendable {
     /// Schema of the preset envelope. Tracks ``EditState/currentSchemaVersion``.
-    public static let currentSchemaVersion = 1
+    public static let currentSchemaVersion = 2
 
     public let id: PresetID
     public var name: String
@@ -143,10 +143,11 @@ extension Preset: Codable {
         group = try container.decodeIfPresent(String.self, forKey: .group)
         collection = try container.decodeIfPresent(String.self, forKey: .collection)
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-        schemaVersion =
-            try container.decodeIfPresent(Int.self, forKey: .schemaVersion)
-            ?? Preset.currentSchemaVersion
-        sections = try container.decodeIfPresent([String: EditSection].self, forKey: .sections) ?? [:]
+        let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        schemaVersion = max(version, Preset.currentSchemaVersion)
+        let saved =
+            try container.decodeIfPresent([String: EditSection].self, forKey: .sections) ?? [:]
+        sections = version < 2 ? saved.turningHighlights : saved
         additionalValues = try UnknownKeys.collect(from: decoder, known: Preset.knownKeys)
     }
 

@@ -97,7 +97,7 @@ struct BundleFormatTests {
                   "y" : 0
                 }
               },
-              "schemaVersion" : 1,
+              "schemaVersion" : 2,
               "sections" : {
                 "face" : {
                   "jawWidth" : 30
@@ -126,7 +126,7 @@ struct BundleFormatTests {
               "group" : "Da",
               "id" : "cccccccc-0000-4000-8000-000000000003",
               "name" : "Studio soft",
-              "schemaVersion" : 1,
+              "schemaVersion" : 2,
               "sections" : {
                 "face" : {
                   "jawWidth" : 30
@@ -144,7 +144,7 @@ struct BundleFormatTests {
     func defaultEditStateFormat() throws {
         let expected = """
             {
-              "schemaVersion" : 1,
+              "schemaVersion" : 2,
               "sections" : {
 
               }

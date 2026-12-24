@@ -98,7 +98,7 @@ struct ExportLedger: Sendable {
         return Self.digest(
             Content(
                 version: Self.renderVersion, source: shot.contentHash ?? shot.id.rawValue,
-                edits: editState, strokes: strokes, settings: settings))
+                edits: editState.inFirstSchema, strokes: strokes, settings: settings))
     }
 
     private static func digest(_ value: some Encodable) -> String? {

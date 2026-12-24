@@ -244,8 +244,8 @@ constant float kRPExposureStops = 5.0;
 /// tint is the green/magenta axis *off* the Planckian locus, it has no Kelvin
 /// meaning, and Lightroom keeps it on its own small relative scale too.
 constant float kRPWBTintGain = 0.12;
-/// Gamma applied to the brightest pixels at "Highlights" = 100. > 1 darkens; the
-/// negative half uses its RECIPROCAL, so the two directions are symmetric in the
+/// Gamma applied to the brightest pixels at "Highlights" = -100. > 1 darkens; the
+/// positive half uses its RECIPROCAL, so the two directions are symmetric in the
 /// exponent's log space the same way exposure is symmetric in stops. A mirrored
 /// mix (extrapolating past the gamma) was rejected: for shadows it sends a
 /// near-black pixel below 0 and crushes it.
@@ -545,7 +545,7 @@ kernel void rp_color_composite(
     float luma = dot(c, kRPLuma);
     if (prm.highlights != 0.0) {
         float w = smoothstep(kRPHighlightPivot, 1.0, luma);
-        float g = (prm.highlights > 0.0) ? kRPHighlightGamma : 1.0 / kRPHighlightGamma;
+        float g = (prm.highlights < 0.0) ? kRPHighlightGamma : 1.0 / kRPHighlightGamma;
         c = mix(c, pow(max(c, 0.0), float3(g)), fabs(prm.highlights) * w);
     }
     if (prm.shadows != 0.0) {

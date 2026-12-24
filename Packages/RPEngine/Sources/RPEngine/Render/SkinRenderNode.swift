@@ -492,7 +492,8 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         let paint = request.skinPaint
         if let target = request.showsSkinPaint, let layer = paint?.layers[target] {
             try encodeTint(
-                into: commandBuffer, source: source, mask: layer.texture, destination: destination)
+                into: commandBuffer, source: source, mask: layer.texture, area: layer.texture,
+                destination: destination)
             return
         }
         guard
@@ -594,9 +595,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         lastBoundMask = maskTexture
         lock.unlock()
 
-        if request.showsSkinArea, let maskTexture {
+        if request.showsSkinArea, let maskTexture, let area {
             try encodeTint(
-                into: commandBuffer, source: source, mask: maskTexture, destination: destination)
+                into: commandBuffer, source: source, mask: maskTexture, area: area,
+                destination: destination)
             return
         }
 
@@ -713,9 +715,10 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         return output
     }
 
+    /// `mask` in red, and what of `area` lies outside it in a paler red.
     private func encodeTint(
         into commandBuffer: any MTLCommandBuffer, source: any MTLTexture, mask: any MTLTexture,
-        destination: any MTLTexture
+        area: any MTLTexture, destination: any MTLTexture
     ) throws {
         let pipeline = try context.computePipeline("rp_skin_tint")
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
@@ -723,6 +726,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         encoder.setTexture(source, index: 0)
         encoder.setTexture(mask, index: 1)
         encoder.setTexture(destination, index: 2)
+        encoder.setTexture(area, index: 3)
         encodeFullFrame(
             encoder, pipeline, width: source.width, height: source.height, found: true)
     }

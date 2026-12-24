@@ -73,14 +73,16 @@ enum BlemishHealReference {
         }
     }
 
-    static func membrane(_ q: SIMD2<Double>, R: Double, ring: [SIMD3<Double>]) -> SIMD3<Double> {
+    static func membrane(
+        _ q: SIMD2<Double>, R: Double, ring: [SIMD3<Double>], side: [Double]? = nil
+    ) -> SIMD3<Double> {
         let rho2 = (q.x * q.x + q.y * q.y) / (R * R)
         var sum = SIMD3<Double>(0, 0, 0)
         var weights = 0.0
         for k in 0..<32 {
             let e = ringDirection(k)
             let denominator = 1 - 2 * (q.x * e.x + q.y * e.y) / R + rho2
-            let w = (1 - rho2) / max(denominator, 1e-6)
+            let w = (side?[k] ?? 1) * (1 - rho2) / max(denominator, 1e-6)
             sum += w * ring[k]
             weights += w
         }
@@ -89,10 +91,44 @@ enum BlemishHealReference {
 
     static func squared(_ v: SIMD3<Double>) -> Double { v.x * v.x + v.y * v.y + v.z * v.z }
 
+    struct Edge {
+        var side = [Double](repeating: 1, count: 32)
+        var own = SIMD3<Double>(0, 0, 0)
+        var other = SIMD3<Double>(0, 0, 0)
+        /// As the shader stores it: 0 none, 1 an outline, 2 nothing to heal from.
+        var state = 0
+    }
+
+    /// The ring in two colours far apart, each in one piece.
+    static func edge(_ ring: [SIMD3<Double>], middle: SIMD3<Double>) -> Edge {
+        let mean = ring.reduce(SIMD3<Double>(0, 0, 0), +) / 32
+        var a = ring.max { squared($0 - mean) < squared($1 - mean) }!
+        var b = ring.max { squared($0 - a) < squared($1 - a) }!
+        var inA = [Bool]()
+        for _ in 0..<3 {
+            inA = ring.map { squared($0 - a) < squared($0 - b) }
+            let first = zip(ring, inA).filter(\.1).map(\.0)
+            let second = zip(ring, inA).filter { !$0.1 }.map(\.0)
+            guard !first.isEmpty, !second.isEmpty else { return Edge() }
+            a = first.reduce(SIMD3<Double>(0, 0, 0), +) / Double(first.count)
+            b = second.reduce(SIMD3<Double>(0, 0, 0), +) / Double(second.count)
+        }
+        let apart = squared(a - b)
+        let within = zip(ring, inA).map { squared($0 - ($1 ? a : b)) }.reduce(0, +) / 32
+        let turns = (0..<32).filter { inA[$0] != inA[($0 + 1) % 32] }.count
+        guard apart >= 0.04, within <= 0.0625 * apart, turns == 2 else { return Edge() }
+        let count = inA.filter { $0 }.count
+        let ownIsA =
+            abs(count * 2 - 32) <= 8 ? squared(middle - a) < squared(middle - b) : count * 2 > 32
+        return Edge(
+            side: inA.map { $0 == ownIsA ? 1 : 0 }, own: ownIsA ? a : b, other: ownIsA ? b : a,
+            state: 1)
+    }
+
     /// Donor choice and ring difference per spot.
     static func choose(
         _ px: [Float], width: Int, height: Int, spots: [BlemishSpotGPU]
-    ) -> [(choice: Choice, diff: [SIMD3<Double>])] {
+    ) -> [(choice: Choice, diff: [SIMD3<Double>], edge: Edge)] {
         let W = Double(width)
         let H = Double(height)
         return spots.indices.map { i in
@@ -101,6 +137,13 @@ enum BlemishHealReference {
             let c = SIMD2(Double(spot.center.x), Double(spot.center.y))
             let R = 1.15 * r
             let target = ring(px, width: width, height: height, center: c, radius: r)
+            var middle = SIMD3<Double>(0, 0, 0)
+            for s in 0..<9 {
+                let p = c + (s == 0 ? SIMD2<Double>(0, 0) : ringDirection((s - 1) * 4) * (0.5 * r))
+                middle += bilinear(px, width: width, height: height, x: p.x, y: p.y)
+            }
+            var edge = Self.edge(target, middle: middle / 9)
+            var bestStray = 0
             var bestScore = Double.infinity
             var best = Choice(offsetX: 0, offsetY: 0, candidate: 0)
             var bestRing = target
@@ -122,8 +165,15 @@ enum BlemishHealReference {
                 }
                 let candidateRing = ring(px, width: width, height: height, center: m, radius: r)
                 var ringError = 0.0
-                for k in 0..<32 { ringError += squared(candidateRing[k] - target[k]) }
-                ringError /= 32
+                for k in 0..<32 { ringError += edge.side[k] * squared(candidateRing[k] - target[k]) }
+                ringError /= edge.side.reduce(0, +)
+                let stray =
+                    edge.state == 0
+                    ? 0
+                    : candidateRing.filter {
+                        squared($0 - edge.other) < squared($0 - edge.own)
+                    }.count
+                penalty += 1e6 * Double(stray)
                 var interiorError = 0.0
                 for s in 0..<9 {
                     let q = s == 0 ? SIMD2<Double>(0, 0) : ringDirection((s - 1) * 4) * (0.5 * r)
@@ -137,9 +187,11 @@ enum BlemishHealReference {
                     bestScore = score
                     best = Choice(offsetX: Int(offsetF.x), offsetY: Int(offsetF.y), candidate: j)
                     bestRing = candidateRing
+                    bestStray = stray
                 }
             }
-            return (best, (0..<32).map { target[$0] - bestRing[$0] })
+            if edge.state == 1, bestStray > 2 { edge.state = 2 }
+            return (best, (0..<32).map { target[$0] - bestRing[$0] }, edge)
         }
     }
 
@@ -165,12 +217,25 @@ enum BlemishHealReference {
                     guard d2 < r * r else { continue }
                     let d = d2.squareRoot()
                     let t = min(max((d - 0.6 * r) / (0.4 * r), 0), 1)
-                    let w = 1 - t * t * (3 - 2 * t)
+                    var w = 1 - t * t * (3 - 2 * t)
                     let sx = min(max(x + chosen[s].choice.offsetX, 0), width - 1)
                     let sy = min(max(y + chosen[s].choice.offsetY, 0), height - 1)
                     let j = (sy * width + sx) * 4
                     let donor = SIMD3(Double(px[j]), Double(px[j + 1]), Double(px[j + 2]))
-                    let healed = donor + membrane(q, R: 1.15 * r, ring: chosen[s].diff)
+                    let edge = chosen[s].edge
+                    guard edge.state < 2 else { continue }
+                    var healed =
+                        donor + membrane(q, R: 1.15 * r, ring: chosen[s].diff, side: edge.side)
+                    if edge.state == 1 {
+                        let here = SIMD3(Double(px[i]), Double(px[i + 1]), Double(px[i + 2]))
+                        let skin =
+                            (squared(here - edge.other) / squared(edge.own - edge.other))
+                            .squareRoot()
+                        let share = min(max((skin - 0.08) / 0.84, 0), 1)
+                        healed = edge.other + (healed - edge.other) * share
+                        let u = min(1, share / 0.25)
+                        w *= u * u * (3 - 2 * u)
+                    }
                     value = value + (healed - value) * w
                     touched = true
                 }

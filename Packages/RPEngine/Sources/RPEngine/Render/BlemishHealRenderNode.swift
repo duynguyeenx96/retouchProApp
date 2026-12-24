@@ -35,6 +35,11 @@ import RPCore
 ///    list order, each blending `mix(value, healed, w)` over the running value,
 ///    every one of them from the untouched source.
 ///
+/// **At an outline** (docs/ADR-0052) the ring lies partly on what is behind the
+/// face. When it falls into two colours far apart, each in one piece, only the
+/// samples on the mark's own side count, the donor has to be of that side all
+/// over, and a pixel is healed by as much as it is not background.
+///
 /// Pixels outside every spot's disk (`|p − c| ≥ r`) are written from the source
 /// unchanged — bit-exact, which `BlemishHealRenderNodeTests` checks.
 ///
@@ -58,7 +63,7 @@ public final class BlemishHealRenderNode: RenderNode, @unchecked Sendable {
     static let ringCount = 32
     static let tapsPerSample = 3
     static let candidateCount = 16
-    static let healStride = 33
+    static let healStride = 35
 
     /// The 96 unit vectors the shader reads instead of calling cos/sin:
     /// entry `3k + j` is angle `2πk/32 + (j − 1)(2π/32)/3`. Computed in Double,

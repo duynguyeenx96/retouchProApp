@@ -172,6 +172,50 @@ struct BlemishDetectorTests {
         #expect(found.count == 1 && Self.has(found, 500, 300))
     }
 
+    /// The left half of the picture as a wall of `colour`.
+    static func wall(_ colour: SIMD3<Double>, on image: CGImage) throws -> CGImage {
+        let context = try #require(
+            CGContext(
+                data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: size * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+        context.setFillColor(
+            CGColor(srgbRed: colour.x / 255, green: colour.y / 255, blue: colour.z / 255, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: size / 2, height: size))
+        return try #require(context.makeImage())
+    }
+
+    /// docs/ADR-0052
+    @Test("A red spot on the outline is found, and a clean outline gives nothing")
+    func outline() throws {
+        // The mask is a few pixels off, as it is in life.
+        let face = FaceRenderInput(
+            landmarks: Self.face().landmarks, faceWidth: 500,
+            masks: [.skin: Self.mask { x, _ in x >= 346 }])
+        for wall in [SIMD3<Double>(155, 222, 238), SIMD3(25, 25, 28)] {
+            let spotted = try Self.wall(
+                wall, on: Self.image(dots: [(354, 300, 4, SIMD3(0.97, 0.86, 0.92))]))
+            #expect(
+                Self.has(BlemishDetector.detect(in: spotted, faces: [face]), 354, 300), "\(wall)")
+            let clean = try Self.wall(wall, on: Self.image())
+            #expect(BlemishDetector.detect(in: clean, faces: [face]).isEmpty, "\(wall)")
+        }
+    }
+
+    /// docs/ADR-0052
+    @Test("A pale fleck counts beside an inflamed spot, and not on its own")
+    func fleck() throws {
+        let fleck = (x: 330.0, y: 300.0, sigma: 5.0, tint: SIMD3(1.24, 1.55, 1.8))
+        let patch = (x: 320.0, y: 300.0, sigma: 45.0, tint: SIMD3(0.8, 0.6, 0.65))
+        let spot = (x: 300.0, y: 300.0, sigma: 6.0, tint: SIMD3(0.92, 0.72, 0.8))
+        let together = BlemishDetector.detect(
+            in: try Self.image(dots: [patch, spot, fleck]), faces: [Self.face()])
+        #expect(Self.has(together, 330, 300), "\(together)")
+        let alone = BlemishDetector.detect(in: try Self.image(dots: [fleck]), faces: [Self.face()])
+        #expect(!Self.has(alone, 330, 300), "\(alone)")
+    }
+
     @Test("Clean skin and hairs across it give nothing")
     func ignoresHair() throws {
         #expect(BlemishDetector.detect(in: try Self.image(), faces: [Self.face()]).isEmpty)

@@ -114,8 +114,7 @@ public enum AutoAdjustment {
             tint: (c.tint * share * 10).rounded() / 10)
     }
 
-    /// "Vùng sáng" and "Vùng tối" for a frame that `stops` will be added to. Positive
-    /// "Vùng sáng" pulls highlights down here, the other way round from Lightroom.
+    /// "Vùng sáng" and "Vùng tối" for a frame that `stops` will be added to.
     public static func tones(of image: CGImage, stops: Double) -> (highlights: Double, shadows: Double) {
         guard let luminances = ColorMeasurement.luminances(of: image), !luminances.isEmpty else {
             return (0, 0)
@@ -125,7 +124,7 @@ public enum AutoAdjustment {
         let bright = Double(luminances.filter { $0 * gain > 0.8 }.count) / count
         let dark = Double(luminances.filter { $0 * gain < 0.012 }.count) / count
         return (
-            (min(1, max(0, (bright - 0.01) / 0.20)) * 45).rounded(),
+            0 - (min(1, max(0, (bright - 0.01) / 0.20)) * 45).rounded(),
             (min(1, max(0, (dark - 0.05) / 0.35)) * 20).rounded()
         )
     }

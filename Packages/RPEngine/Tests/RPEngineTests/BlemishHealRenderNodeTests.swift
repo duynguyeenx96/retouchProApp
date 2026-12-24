@@ -199,6 +199,53 @@ struct BlemishHealRenderNodeTests {
         }
     }
 
+    /// docs/ADR-0052
+    @Test("At an outline only the skin is healed, from skin, and the wall behind stays")
+    func outline() throws {
+        guard let context = SpikeS3Support.context else { return }
+        try RPEngineTestFlags.exclusive {
+            RPEngineFeatureFlags.blemishHeal = true
+            defer { RPEngineFeatureFlags.blemishHeal = false }
+            let wall = SIMD3<Float>(0.61, 0.87, 0.93)
+            let clean = BlemishHealReference.skin(withBlob: false)
+            // Skin from x = 66, with a pixel that is half of each; the spot is centred on 70.
+            func scene(_ skin: [Float]) -> [Float] {
+                var px = skin
+                for y in 0..<Self.height {
+                    for x in 0...66 {
+                        let i = (y * Self.width + x) * 4
+                        for c in 0..<3 { px[i + c] = x < 66 ? wall[c] : (px[i + c] + wall[c]) / 2 }
+                    }
+                }
+                return SpikeTextureIO.float16ToFloat32(SpikeTextureIO.float32ToFloat16(px))
+            }
+            let source = scene(BlemishHealReference.skin())
+            let wanted = scene(clean)
+            let spots = [BlemishHealReference.spots[0]]
+            let node = try BlemishHealRenderNode(context: context)
+            let output = try Self.run(node, context: context, source: source, spots: spots)
+            let reference = BlemishHealReference.render(
+                source, width: Self.width, height: Self.height, spots: spots)
+            #expect(SpikeTextureIO.maxAbsoluteDifference(reference.pixels, output) < 0.01)
+
+            var (before, after) = (0.0, 0.0)
+            for y in 52..<68 {
+                for x in 58..<82 {
+                    let i = (y * Self.width + x) * 4
+                    if x < 66 {
+                        #expect(Array(output[i..<i + 4]) == Array(source[i..<i + 4]), "\(x) \(y)")
+                    }
+                    for c in 0..<3 {
+                        before = max(before, Double(abs(source[i + c] - wanted[i + c])))
+                        after = max(after, Double(abs(output[i + c] - wanted[i + c])))
+                    }
+                }
+            }
+            print("P5 blemish outline: worst before \(before), after \(after)")
+            #expect(after < 0.4 * before)
+        }
+    }
+
     @Test("A dark red blob on skin-like texture loses its contrast and keeps texture")
     func removesTheBlob() throws {
         guard let context = SpikeS3Support.context else { return }

@@ -1493,6 +1493,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-24) — Vùng sáng theo Lightroom, mụn ở viền mặt (ADR-0052)**
+
+- Thanh "Vùng sáng" đảo chiều cho giống Lightroom: dương là sáng lên, âm là kéo xuống. Ảnh, lịch sử và preset đã lưu tự đổi số khi mở, màu ảnh giữ nguyên.
+- Tìm mụn sát viền mặt; xoá vết ở viền không kéo màu nền vào da. Vết trắng chỉ tự xoá khi nằm cạnh nốt viêm, còn lại dùng "Tẩy vết".
+- "Hiện vùng da" hiện đỏ nhạt phần da nằm ngoài "Cọ mask", có nút "Bỏ Cọ mask".
+- Chưa làm: click thử trong app.
+
 **Cập nhật (2026-12-24) — Nút "Tự động" hình đũa phép (ADR-0051)**
 
 - Thanh công cụ có nút "Tự động" (⌘U), chạy cho mọi ảnh đang chọn: cân bằng trắng, độ sáng, vùng sáng / tối, hồ sơ

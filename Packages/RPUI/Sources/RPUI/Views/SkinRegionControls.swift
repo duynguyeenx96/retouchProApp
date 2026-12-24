@@ -34,6 +34,22 @@ struct SkinRegionControls: View {
                 detail: "Phủ đỏ lên chỗ các thanh trượt sẽ tác động, không ảnh hưởng ảnh xuất ra.",
                 isOn: chrome.tintsSkin, isEnabled: canPaint && chrome.skinBrush == nil,
                 onChange: { chrome.showsSkinArea = $0 })
+            if model.hasStrokes(of: .limit) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(
+                        "Ảnh này đang có Cọ mask, nên các thanh trượt chỉ tác động trong chỗ cọ "
+                            + "đó đã tô. Phần da ở ngoài hiện đỏ nhạt."
+                    )
+                    .font(RPTheme.text(11))
+                    .foregroundStyle(RPTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    RPSecondaryButton(
+                        title: "Bỏ Cọ mask", horizontalPadding: 10, verticalPadding: 5,
+                        fontSize: 11.5
+                    ) { model.clearBrushStrokes() }
+                    .help("Xoá các nét Cọ mask của ảnh này để thanh trượt tác động trên cả vùng da")
+                }
+            }
             if model.hasSkinStrokes {
                 RPSecondaryButton(
                     title: "Về vùng tự nhận", horizontalPadding: 10, verticalPadding: 5,

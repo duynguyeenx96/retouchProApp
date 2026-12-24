@@ -355,15 +355,18 @@ kernel void rp_skin_region(
     out.write(float4(m, m, m, 1.0), gid);
 }
 
-/// "Hiện vùng da": red over the area the sliders reach.
+/// "Hiện vùng da": red over the area the sliders reach, and paler over skin that
+/// "Cọ mask" keeps them out of.
 kernel void rp_skin_tint(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::read> mask [[texture(1)]],
     texture2d<float, access::write> out [[texture(2)]],
+    texture2d<float, access::read> area [[texture(3)]],
     constant SkinRegionParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
     float4 c = source.read(gid);
-    out.write(float4(mix(c.rgb, float3(0.95, 0.12, 0.10), 0.5 * mask.read(gid).r), c.a), gid);
+    float amount = max(0.5 * mask.read(gid).r, 0.25 * area.read(gid).r);
+    out.write(float4(mix(c.rgb, float3(0.95, 0.12, 0.10), amount), c.a), gid);
 }

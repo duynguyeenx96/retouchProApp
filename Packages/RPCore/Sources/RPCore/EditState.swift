@@ -232,8 +232,11 @@ extension PerImageState: Codable {
 /// build cannot silently delete a newer build's edits.
 public struct EditState: Hashable, Sendable {
     /// Schema of the *envelope*, not of the slider set. Bump only when the
-    /// envelope's own shape changes.
-    public static let currentSchemaVersion = 1
+    /// envelope's own shape changes, or when a stored value changes meaning.
+    ///
+    /// 2: "highlights" runs the way Lightroom's does (docs/ADR-0052). Older files
+    /// are converted as they are read.
+    public static let currentSchemaVersion = 2
 
     public var schemaVersion: Int
     /// Transferable adjustments, keyed by section name (see ``SectionKey``).
@@ -343,10 +346,11 @@ extension EditState: Codable {
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        schemaVersion =
-            try container.decodeIfPresent(Int.self, forKey: .schemaVersion)
-            ?? EditState.currentSchemaVersion
-        sections = try container.decodeIfPresent([String: EditSection].self, forKey: .sections) ?? [:]
+        let version = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        schemaVersion = max(version, EditState.currentSchemaVersion)
+        let saved =
+            try container.decodeIfPresent([String: EditSection].self, forKey: .sections) ?? [:]
+        sections = version < 2 ? saved.turningHighlights : saved
         perImage = try container.decodeIfPresent(PerImageState.self, forKey: .perImage)
             ?? PerImageState()
         additionalValues = try UnknownKeys.collect(from: decoder, known: EditState.knownKeys)
@@ -360,5 +364,29 @@ extension EditState: Codable {
             try container.encode(perImage, forKey: .perImage)
         }
         try UnknownKeys.encode(additionalValues, to: encoder, known: EditState.knownKeys)
+    }
+}
+
+extension [String: EditSection] {
+    /// "highlights" the other way round, in the photo's colour and in its preset
+    /// layer: between schema 1, where positive darkened, and 2 (docs/ADR-0052).
+    var turningHighlights: Self {
+        var turned = self
+        for name in [EditState.SectionKey.color, EditState.SectionKey.look] {
+            guard let value = self[name]?["highlights"]?.numberValue else { continue }
+            turned[name]?["highlights"] = .number(-value)
+        }
+        return turned
+    }
+}
+
+extension EditState {
+    /// As schema 1 wrote it. What was recorded about a file already exported is
+    /// compared with this, so the conversion does not make every photo look edited.
+    public var inFirstSchema: EditState {
+        var old = self
+        old.schemaVersion = 1
+        old.sections = sections.turningHighlights
+        return old
     }
 }

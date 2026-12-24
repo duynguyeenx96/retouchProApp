@@ -92,7 +92,7 @@ public struct ZoneTint: Sendable, Equatable {
 /// |---|---|---|
 /// | `exposure` | **brighter**, +5 EV | **darker**, −5 EV (symmetric in stops, not in gain) |
 /// | `contrast` | more contrast (S-curve) | flatter, toward mid-grey |
-/// | `highlights` | highlights pulled **down** (recovery) | highlights pushed **up** |
+/// | `highlights` | highlights pushed **up** | highlights pulled **down** (recovery) |
 /// | `shadows` | shadows pulled **up** (lift) | shadows pushed **down** |
 /// | `wbTemperature` | **warmer** — declares 50000 K light | **cooler** — declares 2000 K light |
 /// | `wbTint` | toward **magenta** | toward **green** |
@@ -102,10 +102,8 @@ public struct ZoneTint: Sendable, Equatable {
 /// | `curves` | more of the fixed film curve | **not available — 0…100** |
 /// | `autoDodgeBurn` | more local-luminance evening | **not available — 0…100** |
 ///
-/// Note `highlights`/`shadows` keep the sign convention they shipped with in
-/// docs/ADR-0012 (positive = recovery), which is the **opposite** of Lightroom's.
-/// Flipping it would silently reinterpret every value already written to
-/// `edits/*.json`, so it is written down instead.
+/// Every sign is Lightroom's. `highlights` ran the other way round until docs/ADR-0052;
+/// values saved before that are turned round as they are read.
 ///
 /// ### Why two sliders stay one-directional
 /// * `curves` is the *amount* of one fixed film look (``ColorToneCurve``). The
@@ -134,9 +132,8 @@ public struct ColorSliders: Sendable, Equatable {
     /// both directions (measured: minimum slope 0.75 at −100).
     public var contrast: Double = 0
     /// **Highlights**, −100…100 — a gamma weighted toward bright pixels: >1
-    /// (recovery, darker) at positive values, its **reciprocal** at negative
-    /// ones. Positive = recovery is docs/ADR-0012's convention and the opposite
-    /// of Lightroom's; see the type's doc comment.
+    /// (recovery, darker) at negative values, its **reciprocal** at positive
+    /// ones.
     public var highlights: Double = 0
     /// **Shadows**, −100…100 — a gamma weighted toward dark pixels: <1 (lift) at
     /// positive values, its **reciprocal** (deepen) at negative ones.

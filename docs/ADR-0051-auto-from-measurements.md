@@ -33,8 +33,9 @@ to them; and asked whether the unevenness seen in frequency separation can set t
 * **One batch**: measured first, all written at the end. "Dừng" leaves every photo alone;
   undo is per photo or "Hoàn tác cả lượt". Without a clear face only light and lens are set,
   and the message says so.
-* "Vùng sáng" is written **positive** to calm highlights: it runs the other way round from
-  Lightroom (ADR-0016). A first version had the sign wrong; a test now checks the picture.
+* "Vùng sáng" is written **negative** to calm highlights, as in Lightroom (ADR-0052). A
+  first version had the sign wrong for the slider of that time; a test now checks the
+  picture.
 * A button with a wand in the toolbar, ⌘U as in Lightroom.
 
 ## Measured

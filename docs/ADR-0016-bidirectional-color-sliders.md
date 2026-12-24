@@ -125,6 +125,8 @@ per-**parameter** exception list and not just a per-section flag.
 
 ### The sign convention on `highlights` / `shadows` is deliberately not Lightroom's
 
+**Superseded by ADR-0052 (2026-12-24)**: `highlights` runs the way Lightroom's does.
+
 Positive `highlights` pulls highlights **down** (recovery), which is the opposite
 of Lightroom, where +highlights brightens them. ADR-0012 shipped that convention
 and values are already written to `edits/*.json` under it. Flipping it now would

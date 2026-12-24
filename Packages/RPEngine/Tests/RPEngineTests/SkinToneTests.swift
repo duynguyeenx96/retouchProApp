@@ -57,7 +57,8 @@ struct SkinToneTests {
 
     static func render(
         _ sliders: SkinSliders, faces: [FaceRenderInput] = [face],
-        region: SkinRegionCoverage? = nil, showsArea: Bool = false, source: [Float]? = nil
+        region: SkinRegionCoverage? = nil, showsArea: Bool = false, source: [Float]? = nil,
+        limit: [ManualMaskStroke] = []
     ) throws -> [Float]? {
         guard let context = SpikeS3Support.context else { return nil }
         let flags = RPEngineTestFlags.enter {
@@ -75,6 +76,12 @@ struct SkinToneTests {
         var request = RenderRequest(editState: state, faces: faces, quality: .preview)
         request.skinRegion = region
         request.showsSkinArea = showsArea
+        if !limit.isEmpty {
+            request.gateMasks = [
+                try ManualMaskSession.rasterize(
+                    limit, width: width, height: height, context: context)
+            ]
+        }
         return try RenderGraph.standard(context: context).renderPixels(
             source ?? picture(), width: width, height: height, request: request
         ).0
@@ -194,6 +201,24 @@ struct SkinToneTests {
         let shown = Self.colour(out, 250, 60)
         #expect(shown.x > Self.skin.x && shown.y < Self.skin.y - 0.1)
         #expect(Self.distance(Self.colour(out, 160, 110), Self.red) < 0.002)
+    }
+
+    /// docs/ADR-0052: skin painted in outside a "Cọ mask" once looked like nothing.
+    @Test("Skin that Cọ mask keeps the sliders out of is shown, paler")
+    func tintOutsideTheLimit() throws {
+        let limit = ManualMaskStroke(
+            radius: 0.1, hardness: 1, flow: 1, mode: .add,
+            points: [.init(x: 160 / Double(Self.width), y: 110 / Double(Self.height))])
+        guard let region = try Self.region([Self.dab(250, 60, .add)]),
+            let out = try Self.render(
+                SkinSliders(), region: region, showsArea: true, limit: [limit]),
+            let all = try Self.render(SkinSliders(), region: region, showsArea: true)
+        else { return }
+        let skin = Self.colour(Self.picture(), 250, 60)
+        let paler = Self.distance(Self.colour(out, 250, 60), skin)
+        let full = Self.distance(Self.colour(all, 250, 60), skin)
+        #expect(abs(paler - full / 2) < 0.02, "\(paler) \(full)")
+        #expect(Self.distance(Self.colour(out, 160, 110), Self.colour(all, 160, 110)) < 0.002)
     }
 
     @Test("An export reads both kinds of strokes, each for its own purpose")
