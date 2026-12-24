@@ -137,8 +137,9 @@ struct RPSliderRow: View {
     /// macOS only: the number gets a faint plate under the pointer, because
     /// "this text is clickable" is otherwise invisible.
     @State private var isHoveringValue = false
-    /// The value when a sideways drag on the number began.
+    /// The value when a sideways drag on the number (the whole row on iOS) began.
     @State private var scrubStart: Double?
+    @State private var rowWidth: CGFloat = 1
 
     private var isBidirectional: Bool { range.lowerBound < 0 }
 
@@ -166,10 +167,7 @@ struct RPSliderRow: View {
                 }
                 .padding(.vertical, 1)
             } else {
-                // The vertical padding is for the sheet's own scrolling: a short
-                // row leaves almost no label-only band to start a scroll from, so
-                // a flick keeps landing on the track.
-                VStack(alignment: .leading, spacing: 11) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(label)
                             .font(RPTheme.text(13))
@@ -179,7 +177,13 @@ struct RPSliderRow: View {
                     }
                     track
                 }
-                .padding(.vertical, 14)
+                .padding(.vertical, 6)
+                #if os(iOS)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { reset() }
+                    .gesture(rowPan)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+                #endif
             }
         }
         .opacity(isEnabled ? 1 : 0.4)
@@ -226,6 +230,27 @@ struct RPSliderRow: View {
         onChange(RPSliderTrack.neutral(in: range))
         onCommit()
     }
+
+    #if os(iOS)
+        /// A finger anywhere on the row moves the thumb by as much as it moves sideways. It
+        /// need not hit the thumb, and a touch meant for scrolling changes nothing.
+        private var rowPan: TouchPan {
+            TouchPan(
+                isMine: { _, direction in isEnabled && TouchPan.isSideways(direction) },
+                onChanged: { _, travelled in
+                    let start = scrubStart ?? value
+                    scrubStart = start
+                    onChange(
+                        RPSliderTrack.value(
+                            from: start, movedBy: travelled.width / max(rowWidth, 1), in: range))
+                },
+                onEnded: {
+                    guard scrubStart != nil else { return }
+                    scrubStart = nil
+                    onCommit()
+                })
+        }
+    #endif
 
     private var hintText: String {
         isBidirectional || unit != .amount ? direction : "100 = \(direction)"
@@ -354,33 +379,11 @@ struct RPSliderRow: View {
 
 /// The track itself: 2 px line, mint fill up to the value, a round white thumb.
 ///
-/// ## Living inside a `ScrollView` (the reason for the two thresholds)
+/// ## Who moves it
 ///
-/// On the phone this control is stacked eight-to-eighteen deep inside a 250 pt
-/// scrolling sheet, and the first build made that sheet almost unscrollable: a
-/// `DragGesture(minimumDistance: 0)` wins SwiftUI's gesture arbitration
-/// immediately, so a finger landing anywhere near a track grabbed the *slider*
-/// and the list would not move.
-///
-/// The fix is two-part, and both parts are needed:
-///
-/// 1. **`minimumDistance` > 0 on touch platforms.** The scroll view's own pan
-///    recogniser starts within a couple of points; giving the slider a 12 pt
-///    threshold lets the scroll win a flick before the slider ever activates.
-///    macOS keeps 0 — a pointer has no scroll gesture to lose to, and a click
-///    should set the value immediately.
-/// 2. **A direction test on the first movement.** If the drag that *does* reach
-///    the threshold is mostly vertical, the whole sequence is ignored, so a slow
-///    vertical drag over a track cannot nudge a slider by accident.
-///
-/// Because (1) means a plain tap no longer reaches `onEnded` on iOS, tap-to-set
-/// is a separate `SpatialTapGesture` there.
-///
-/// 3. **Double-click / double-tap resets to 0 without a third recogniser.**
-///    (2026-09-21, user request.) The reset is detected from the click/tap ends
-///    the two gestures above already deliver, by ``DoubleActivation`` — see that
-///    type for why a `TapGesture(count: 2)` here would have cost either
-///    tap-to-set's latency or the scroll view's flick.
+/// On the Mac a press on the track sets the value and a second one in the same spot resets
+/// it (``DoubleActivation``). On iOS the track only draws: the row has the gestures
+/// (``TouchPan``), because the list it is in has to scroll from anywhere.
 ///
 /// ## The mint fill starts at the neutral value, not at the left edge
 /// On a `0...100` row those are the same point and the drawing is unchanged. On
@@ -397,22 +400,9 @@ struct RPSliderTrack: View {
     let onChange: (Double) -> Void
     var onCommit: () -> Void = {}
 
-    /// Nil until the first `onChanged` of a sequence has decided whether this
-    /// drag belongs to the slider (`true`) or to the scroll view (`false`).
-    @State private var isMine: Bool?
-
     /// Remembers the previous click/tap so the next one can be recognised as the
     /// second of a double — the reset to neutral.
     @State private var doubleActivation = DoubleActivation()
-
-    /// 0 on macOS, 12 pt on touch — see the type's note.
-    private var minimumDistance: CGFloat {
-        #if os(macOS)
-            0
-        #else
-            12
-        #endif
-    }
 
     var body: some View {
         GeometryReader { geometry in
@@ -454,43 +444,23 @@ struct RPSliderTrack: View {
                     .offset(x: width * fraction - thumbSize / 2)
             }
             .frame(height: geometry.size.height, alignment: .center)
-            // At either end half the thumb hangs over the edge of the track: it
-            // has to be there to grab, too.
-            .contentShape(Rectangle().inset(by: -thumbSize / 2))
-            .gesture(
-                DragGesture(minimumDistance: minimumDistance)
-                    .onChanged { gesture in
-                        guard isEnabled else { return }
-                        if isMine == nil {
-                            isMine =
-                                abs(gesture.translation.width)
-                                >= abs(gesture.translation.height)
-                        }
-                        guard isMine == true else { return }
-                        onChange(clamped(gesture.location.x / width))
-                    }
-                    .onEnded { gesture in
-                        defer { isMine = nil }
-                        guard isEnabled, isMine != false else { return }
-                        // On macOS this `onEnded` *is* the end of a click, so it
-                        // is also where a double-click is recognised. On touch a
-                        // sequence that got here travelled ≥ 12 pt, i.e. it was
-                        // a real drag, which `isStationary: false` tells the
-                        // detector to treat as "not half of a double".
-                        let travel = hypot(gesture.translation.width, gesture.translation.height)
-                        finish(
-                            atX: gesture.location.x, width: width,
-                            isStationary: travel <= Self.clickSlop)
-                    }
-            )
-            #if !os(macOS)
-                // A tap never travels 12 pt, so on touch it needs its own
-                // gesture. `SpatialTapGesture` is the one that reports where.
-                .simultaneousGesture(
-                    SpatialTapGesture()
-                        .onEnded { tap in
+            #if os(macOS)
+                // At either end half the thumb hangs over the edge of the track: it
+                // has to be there to grab, too.
+                .contentShape(Rectangle().inset(by: -thumbSize / 2))
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { gesture in
                             guard isEnabled else { return }
-                            finish(atX: tap.location.x, width: width, isStationary: true)
+                            onChange(clamped(gesture.location.x / width))
+                        }
+                        .onEnded { gesture in
+                            guard isEnabled else { return }
+                            let travel = hypot(
+                                gesture.translation.width, gesture.translation.height)
+                            finish(
+                                atX: gesture.location.x, width: width,
+                                isStationary: travel <= Self.clickSlop)
                         }
                 )
             #endif
@@ -518,6 +488,13 @@ struct RPSliderTrack: View {
         return min(range.upperBound, max(range.lowerBound, raw)).rounded()
     }
 
+    /// The value a drag of `fraction` of the track's length makes of `start`.
+    static func value(from start: Double, movedBy fraction: Double, in range: ClosedRange<Double>)
+        -> Double
+    {
+        value(atFraction: self.fraction(of: start, in: range) + fraction, in: range)
+    }
+
     /// How far a press may travel and still count as a click rather than a drag,
     /// in points. A mouse wobbles a point or two under a real click.
     static let clickSlop: CGFloat = 3
@@ -534,7 +511,7 @@ struct RPSliderTrack: View {
         isDouble ? neutral(in: range) : value(atFraction: fraction, in: range)
     }
 
-    /// The tail of both gestures: set the value (or reset it) and commit once.
+    /// The end of a press: set the value (or reset it) and commit once.
     private func finish(atX x: CGFloat, width: CGFloat, isStationary: Bool) {
         let isDouble = doubleActivation.register(
             x: x, at: Date.timeIntervalSinceReferenceDate, isStationary: isStationary)

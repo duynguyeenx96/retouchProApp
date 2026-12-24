@@ -1,7 +1,7 @@
 # ADR-0054 — The Mac toolbar's tools on the iPhone
 
-2026-12-24. Status: on the user's iPhone. The second layout below and the gestures have been
-tested in code, not by hand.
+2026-12-24. Status: on the user's iPhone, and tried by the user. The gestures below marked
+"checked" were run on it with touches sent into the app itself.
 
 "Tự động", "Cắt & xoay", "Tẩy vết", the white picker, undo and redo existed only in the
 Mac's toolbar. The user asked for them on the phone.
@@ -39,6 +39,28 @@ nothing of UIKit, so they are tested on the Mac; `ToolTouchSurface` only feeds i
 
 The crop handles are larger to the finger, and the photo keeps 24 pt round it while cropping:
 a finger at the edge of the screen would swipe back.
+
+## Sliders in a list that scrolls
+
+The user found the list hard to scroll. A `DragGesture` has the touch before it can tell that
+the finger goes up, so a flick that began on a slider moved nothing, and a tap to stop the
+list set a value. The rows were also 71 pt high in a sheet of 250.
+
+* `TouchPan` decides once, as the finger starts to move: sideways is the slider's, anything
+  else scrolls. A finger anywhere on the row moves the thumb by as much as it moves itself. One
+  tap changes nothing, a double tap resets.
+* The rows are 52 pt high.
+* The tone curve takes a finger within 24 pt of its line; beside it the list scrolls.
+
+Checked: scrolling from a slider, dragging one by its label, both taps, the curve, holding the
+photo, opening and shutting the sheet. The swipe to the next photo turned out never to have
+worked: the first points of it ended the fit it asks for. Fixed.
+
+## The canvas while the sheet moves
+
+UIKit does not draw a view again when its size changes, it stretches the last picture, and
+SwiftUI's update comes before the size. The canvas now asks for a redraw on every size and
+cuts instead of stretching. The sheet no longer covers the last 14 pt of the photo.
 
 ## Instead of ⌥ and ⌘
 

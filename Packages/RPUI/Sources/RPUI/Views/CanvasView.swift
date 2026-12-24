@@ -1349,12 +1349,13 @@ private struct CanvasInputModifier: ViewModifier {
                     SimultaneousGesture(
                         DragGesture(minimumDistance: 2)
                             .onChanged { value in
+                                // Leaves a fitted photo fitted: the swipe below asks.
                                 viewport.pan(
                                     by: CGSize(
                                         width: value.translation.width - lastPan.width,
-                                        height: value.translation.height - lastPan.height))
+                                        height: value.translation.height - lastPan.height),
+                                    imageSize: imageSize, viewSize: viewSize)
                                 lastPan = value.translation
-                                viewport.clampOffset(imageSize: imageSize, viewSize: viewSize)
                             }
                             .onEnded { value in
                                 lastPan = .zero

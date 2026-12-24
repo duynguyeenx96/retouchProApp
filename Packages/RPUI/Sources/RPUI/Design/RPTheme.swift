@@ -130,9 +130,6 @@ public enum RPTheme {
         public static let phoneSheetSliderHeight: CGFloat = 250
         /// Corner radius of the attached tool sheet.
         public static let phoneSheetRadius: CGFloat = 16
-        /// The sheet overlaps the canvas by this much, as in the mockup
-        /// (`margin-top:-14px`).
-        public static let phoneSheetOverlap: CGFloat = 14
         public static let phoneSliderThumb: CGFloat = 13
 
         // 1b — macOS editor

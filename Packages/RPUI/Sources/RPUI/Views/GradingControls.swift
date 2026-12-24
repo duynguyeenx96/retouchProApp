@@ -261,22 +261,47 @@ struct ToneCurveEditor: View {
         }
         .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 6))
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { gesture in
-                    if drag == nil {
-                        drag = Self.grab(curve, at: gesture.startLocation, in: plot)
-                    }
-                    guard let drag else { return }
-                    model.setToneCurve(
-                        Self.dragged(drag.before, drag.index, to: gesture.location, in: plot),
-                        channel)
+        #if os(iOS)
+            // Off the line the finger scrolls the list the curve is in.
+            .gesture(
+                TouchPan(
+                    isMine: { start, _ in Self.isNear(curve, start, in: plot) },
+                    onChanged: { start, travelled in
+                        move(
+                            from: start,
+                            to: CGPoint(
+                                x: start.x + travelled.width, y: start.y + travelled.height),
+                            in: plot)
+                    },
+                    onEnded: endMove)
+            )
+            .simultaneousGesture(
+                SpatialTapGesture().onEnded { tap in
+                    guard Self.isNear(curve, tap.location, in: plot) else { return }
+                    move(from: tap.location, to: tap.location, in: plot)
+                    endMove()
                 }
-                .onEnded { _ in
-                    drag = nil
-                    Task { await model.commitEditState() }
-                }
-        )
+            )
+        #else
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { move(from: $0.startLocation, to: $0.location, in: plot) }
+                    .onEnded { _ in endMove() }
+            )
+        #endif
+    }
+
+    private func move(from start: CGPoint, to location: CGPoint, in plot: CGRect) {
+        if drag == nil { drag = Self.grab(curve, at: start, in: plot) }
+        guard let drag else { return }
+        model.setToneCurve(
+            Self.dragged(drag.before, drag.index, to: location, in: plot), channel)
+    }
+
+    private func endMove() {
+        guard drag != nil else { return }
+        drag = nil
+        Task { await model.commitEditState() }
     }
 
     // MARK: - Geometry, without a view
@@ -291,6 +316,15 @@ struct ToneCurveEditor: View {
         ToneCurve.Point(
             (location.x - plot.minX) / plot.width * ToneCurve.maximum,
             (plot.maxY - location.y) / plot.height * ToneCurve.maximum)
+    }
+
+    /// Whether a finger at `location` is on the line, give or take its own width.
+    static func isNear(_ curve: ToneCurve, _ location: CGPoint, in plot: CGRect) -> Bool {
+        let inputs = Array(stride(from: 0.0, through: ToneCurve.maximum, by: 3))
+        return zip(inputs, curve.values(at: inputs)).contains { input, value in
+            let at = position(of: ToneCurve.Point(input, value), in: plot)
+            return hypot(at.x - location.x, at.y - location.y) <= 24
+        }
     }
 
     /// The point under a press, or a new one on the line at that x.

@@ -1499,7 +1499,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Bỏ Ống kính, các nhóm chưa dùng được và nút "Nữ" (không có tác dụng gì) khỏi iPhone.
 - Tráng RAW, Đầu, Tạo khối, Sửa da đã đo trên iPhone 16 Pro và bật. Trước đó iPhone xuất file RAW 24 MP ra chỉ 1080×1616.
 - Lần đầu mở RAW của mỗi dòng máy ảnh có thể chờ 5 giây khi iPhone không có Wi-Fi.
-- Cử chỉ chưa thử bằng tay.
+- Bạn thử và báo hai lỗi, đã sửa: ảnh bị kéo dãn khi bảng mở hoặc đóng; danh sách thanh trượt khó cuộn dọc (giờ chỉ kéo ngang mới đổi số, hàng thấp hơn). Vuốt đổi ảnh trước đó không chạy, cũng đã sửa.
 
 **Cập nhật (2026-12-24) — Công cụ của Mac lên iPhone (ADR-0054), icon app**
 

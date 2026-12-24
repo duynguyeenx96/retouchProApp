@@ -401,6 +401,12 @@ struct SliderPanelLayoutTests {
         #expect(RPSliderTrack.value(atFraction: 0.25, in: -100...100) == -50)
         #expect(RPSliderTrack.value(atFraction: 1, in: -100...100) == 100)
         #expect(RPSliderTrack.value(atFraction: -2, in: -100...100) == -100)
+
+        // A finger moves the thumb from where it is, not to where it lands.
+        #expect(RPSliderTrack.value(from: 30, movedBy: 0, in: 0...100) == 30)
+        #expect(RPSliderTrack.value(from: 30, movedBy: 0.1, in: 0...100) == 40)
+        #expect(RPSliderTrack.value(from: 30, movedBy: -0.1, in: -100...100) == 10)
+        #expect(RPSliderTrack.value(from: 90, movedBy: 0.5, in: 0...100) == 100)
     }
 
     /// A bidirectional row has to name both ends; a one-directional one still

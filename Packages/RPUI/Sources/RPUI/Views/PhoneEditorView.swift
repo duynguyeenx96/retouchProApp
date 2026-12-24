@@ -186,7 +186,7 @@ struct PhoneEditorView: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(model.isSyncingAllFaces ? [.isButton, .isSelected] : .isButton)
         .padding(.leading, 12)
-        .padding(.bottom, 12 + RPTheme.Metrics.phoneSheetOverlap)
+        .padding(.bottom, 12)
     }
 
     // MARK: - Tool sheet
@@ -330,7 +330,5 @@ struct PhoneEditorView: View {
             )
             .strokeBorder(RPTheme.hairlineStrong, lineWidth: 1)
         }
-        .offset(y: -RPTheme.Metrics.phoneSheetOverlap)
-        .padding(.bottom, -RPTheme.Metrics.phoneSheetOverlap)
     }
 }

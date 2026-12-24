@@ -31,6 +31,18 @@
             #expect(end.points[0] == .init(0, 0) && end.points.count == 3)
         }
 
+        @Test("A finger away from the line is not the curve's")
+        func onlyNearTheLine() {
+            let middle = CGPoint(x: plot.midX, y: plot.midY)
+            #expect(ToneCurveEditor.isNear(.identity, middle, in: plot))
+            #expect(
+                ToneCurveEditor.isNear(
+                    .identity, CGPoint(x: middle.x + 15, y: middle.y + 15), in: plot))
+            #expect(
+                !ToneCurveEditor.isNear(
+                    .identity, CGPoint(x: middle.x + 40, y: middle.y + 40), in: plot))
+        }
+
         @Test("A curve counts as an edit of the panel, is saved, undone and reset with it")
         func curveIsPartOfThePanel() async throws {
             let temp = try TempProject()

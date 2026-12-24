@@ -110,6 +110,10 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
             // shipped so far; setting it explicitly means a future default
             // cannot silently take `.shaderWrite` away from the present pass.
             layer.framebufferOnly = false
+            #if !os(macOS)
+                // While the view changes size the last picture is cut, not stretched.
+                layer.contentsGravity = .topLeft
+            #endif
         }
         return view
     }
@@ -141,8 +145,9 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
-            // Nothing to invalidate: a resize changes only the placement, and
-            // `draw(in:)` recomputes it from the new drawable size.
+            // The placement depends on the size, and SwiftUI's update came before it. Only
+            // AppKit draws again by itself after a resize; UIKit stretches the last picture.
+            view.setNeedsDisplay(view.bounds)
         }
 
         func draw(in view: MTKView) {
