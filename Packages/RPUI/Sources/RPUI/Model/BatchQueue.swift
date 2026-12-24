@@ -139,6 +139,27 @@ public struct BatchExportSummary: Hashable, Sendable {
     }
 }
 
+/// How long the rest of a batch will take, from the photos just written.
+///
+/// Only the last ``window`` count: photos differ in size and edits, and a warm iPhone
+/// slows down. Skipped and failed photos are left out, they take next to no time.
+struct ExportTimeLeft {
+    static let window = 12
+    /// The first photo also pays for starting up, so one or two say little.
+    static let needed = 3
+    private var recent: [Double] = []
+
+    mutating func add(seconds: Double) {
+        recent.append(seconds)
+        if recent.count > Self.window { recent.removeFirst() }
+    }
+
+    func seconds(photos: Int) -> Double? {
+        guard photos > 0, recent.count >= Self.needed else { return nil }
+        return recent.reduce(0, +) / Double(recent.count) * Double(photos)
+    }
+}
+
 // MARK: - The queue
 
 /// docs/PLAN.md Phase 3: `BatchQueue` — export in the background, bounded by
@@ -242,6 +263,7 @@ public final class BatchQueue {
         var alreadyDone: [URL] = []
         var failures: [BatchExportFailure] = []
         var notStarted = 0
+        var timeLeft = ExportTimeLeft()
         var ahead: Task<PreparedPhoto, any Error>?
         defer { ahead?.cancel() }
 
@@ -261,8 +283,10 @@ public final class BatchQueue {
 
             onProgress(
                 ExportProgress(
-                    currentFileName: item.fileName, completed: completed, total: total))
+                    currentFileName: item.fileName, completed: completed, total: total,
+                    secondsLeft: timeLeft.seconds(photos: total - completed)))
 
+            let photoStarted = clock.now
             let index = offset + 1
             let runner = self.runner
             let preparing = ahead ?? Self.prepare(item, index: index)
@@ -279,7 +303,8 @@ public final class BatchQueue {
                     alreadyDone.append(url)
                     onProgress(
                         ExportProgress(
-                            currentFileName: item.fileName, completed: completed + 1, total: total))
+                            currentFileName: item.fileName, completed: completed + 1, total: total,
+                            secondsLeft: timeLeft.seconds(photos: total - completed - 1)))
                     continue
                 }
                 let result = try await Task.detached(priority: .userInitiated) {
@@ -291,6 +316,7 @@ public final class BatchQueue {
                     url: result.url, byteCount: result.byteCount, pixelSize: result.pixelSize,
                     milliseconds: result.timings.total, notes: result.notes)
                 exported.append(summary)
+                timeLeft.add(seconds: Self.milliseconds(clock.now - photoStarted) / 1000)
                 ExportController.logResult(result, position: index, total: total)
             } catch {
                 let reason = String(describing: error)
@@ -303,7 +329,8 @@ public final class BatchQueue {
             }
             onProgress(
                 ExportProgress(
-                    currentFileName: item.fileName, completed: completed + 1, total: total))
+                    currentFileName: item.fileName, completed: completed + 1, total: total,
+                    secondsLeft: timeLeft.seconds(photos: total - completed - 1)))
         }
 
         let milliseconds = Self.milliseconds(clock.now - started)

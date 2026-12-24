@@ -1,6 +1,6 @@
 # ADR-0052 — "Vùng sáng" the way Lightroom runs it; marks at the outline; skin outside "Cọ mask"
 
-2026-12-24. Status: built and tested; not clicked through in the app yet.
+2026-12-24. Status: built, tested and clicked through in the app.
 
 ## "Vùng sáng" is turned round
 

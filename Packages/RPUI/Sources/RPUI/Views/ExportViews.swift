@@ -217,7 +217,9 @@ struct PhoneExportSheet: View {
         if let progress = exporter.progress {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small).tint(RPTheme.accent)
-                Text(progress.isThermalPaused ? progress.statusText : "Đang xuất ảnh…")
+                Text(
+                    progress.isThermalPaused
+                        ? progress.statusText : progress.timeLeftText ?? "Đang xuất ảnh…")
                     .font(RPTheme.text(12))
                     .foregroundStyle(RPTheme.textSecondary)
                     .lineLimit(1)
@@ -411,6 +413,12 @@ struct MacExportDialog: View {
                             }
                         }
                         .frame(height: 4)
+                        if let timeLeft = progress.timeLeftText {
+                            Text(timeLeft)
+                                .font(RPTheme.text(11.5))
+                                .foregroundStyle(RPTheme.textTertiary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
@@ -608,14 +616,18 @@ public struct ExportProgress: Hashable, Sendable {
     /// The queue is waiting between photos for the device to cool down
     /// (`ProcessInfo.thermalState` `.serious` / `.critical`).
     public var isThermalPaused: Bool
+    /// `nil` until enough photos are written to tell, and while paused.
+    public var secondsLeft: Double?
 
     public init(
-        currentFileName: String, completed: Int, total: Int, isThermalPaused: Bool = false
+        currentFileName: String, completed: Int, total: Int, isThermalPaused: Bool = false,
+        secondsLeft: Double? = nil
     ) {
         self.currentFileName = currentFileName
         self.completed = completed
         self.total = total
         self.isThermalPaused = isThermalPaused
+        self.secondsLeft = secondsLeft
     }
 
     public var fraction: CGFloat {
@@ -628,5 +640,15 @@ public struct ExportProgress: Hashable, Sendable {
         isThermalPaused
             ? "Máy đang nóng, tạm dừng…"
             : "Đang xử lý \(currentFileName)"
+    }
+
+    /// "Còn khoảng 7 phút". Rounded up and coarse: it is an estimate.
+    public var timeLeftText: String? {
+        guard let secondsLeft else { return nil }
+        if secondsLeft <= 10 { return "Còn vài giây" }
+        if secondsLeft <= 50 { return "Còn khoảng \(Int((secondsLeft / 10).rounded(.up)) * 10) giây" }
+        let minutes = Int((secondsLeft / 60).rounded(.up))
+        if minutes < 60 { return "Còn khoảng \(minutes) phút" }
+        return "Còn khoảng \(minutes / 60) giờ" + (minutes % 60 == 0 ? "" : " \(minutes % 60) phút")
     }
 }

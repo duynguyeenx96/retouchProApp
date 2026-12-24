@@ -883,7 +883,7 @@ theo GPU memory, thermal-aware" ở trên giờ đã ship; dialog xuất không 
 - **Còn treo**: (1) hành vi nhiệt trên **iPhone thật chưa đo** (Mac luôn `.nominal`; chưa biết batch dài trên
   iPhone có chạm `.serious` không, và 5 s poll có hợp lý không) — cần chạy `RP_EXPORT_SELFTEST=batch` trên máy;
   (2) chiều cao sheet iPhone tăng 430 → 480 pt cho hàng phạm vi, chưa xem trên iPhone thật; (3) gap mask ở trên;
-  (4) chưa có ETA/thời gian còn lại trên thẻ tiến trình; (5) test cấp scheme (`xcodebuild test`) vẫn bị chặn bởi
+  (4) ~~chưa có ETA/thời gian còn lại trên thẻ tiến trình~~ xong 2026-12-24; (5) test cấp scheme (`xcodebuild test`) vẫn bị chặn bởi
   `RPEngineTests` không build (type-check timeout đã ghi ở mục 2026-09-22).
 - **Sửa cùng ngày sau khi user thử thật báo "không chọn được nhiều ảnh"**: đúng — màn **Thư viện trên Mac** (lưới
   ảnh, `MacLibraryView`) chưa từng có multi-select (click nào cũng chỉ mở 1 ảnh, dòng đếm ghi cứng "1 chọn"); chỉ
@@ -928,7 +928,7 @@ theo GPU memory, thermal-aware" ở trên giờ đã ship; dialog xuất không 
 - Kèm: tách bảng `@Test(arguments:)` trong `FaceReshapeTests.swift` thành hằng có kiểu ⇒ **RPEngineTests build lại
   được** (gỡ chặn ghi ở mục 2026-09-22). Test: RPEngine 350, RPUI 297 (+7), RPCore 120 — xanh.
 - **Còn treo**: (1) Khoá nền/Sửa da toàn thân chỉ kiểm bằng test GPU + fake provider — cả 2 flag đang tắt mặc định
-  nên chưa bấm được trên UI; (2) batch ảnh không mở mà cần subject/body sẽ decode preview **2 lần** (mặt + mask) —
+  nên chưa bấm được trên UI; (2) batch ảnh không mở mà cần subject/body sẽ decode preview **2 lần** (mặt + mask; còn 1 lần từ 2026-12-24) —
   chỉ xảy ra khi bật flag, chưa gộp; (3) PNG cọ khác cỡ preview hiện tại (nếu cỡ preview đổi giữa các phiên bản)
   ⇒ canvas bỏ qua + log, còn export vẫn stretch toàn khung ⇒ lệch trong ca hiếm đó; (4) chưa chạy trên iPhone
   thật (đường ghi `masks/` trong sandbox iOS chưa ai xác nhận).
@@ -1003,7 +1003,7 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 
 - Công cụ "Cắt & xoay" trên toolbar Mac, phím R: tỉ lệ, đổi dọc ngang, làm thẳng, xoay 90°, cắt cả lượt ảnh đang chọn.
 - Canvas, thumbnail và file xuất dùng chung một phép đổi toạ độ; tẩy vết, cọ và khung mặt vẫn đúng chỗ trên ảnh đã cắt.
-- Chưa có: công cụ cắt trên iPhone.
+- iPhone cũng có công cụ cắt (ADR-0054).
 
 **Cập nhật (2026-12-23) — xuất ảnh**
 
@@ -1032,13 +1032,13 @@ lưu vào project** (docs/ADR-0025, addendum cuối ADR-0019)
 - Đã bấm: tìm mụn 3 ảnh, Dừng, hoàn tác / làm lại cả lượt, Tẩy vết và cọ mask trên mặt đã bóp, Hiệu ứng, Calibration, cắt 1:1 với viền góc, xuất 3 ảnh.
 - Sửa: phóng to ở bên "Sau" chạy lệch khỏi con trỏ; vòng Tẩy vết, vệt cọ, khung mặt tràn sang bên "Trước"; thông báo nhập ảnh che hai tab và còn tiếng Anh; nhãn thư mục xuất ghi `~/Documents` trong khi file nằm trong thư mục riêng của app.
 - Tìm mụn: nhận thêm nốt nằm sát nhau, không còn nhầm lỗ mũi là nốt ruồi (ADR-0034).
-- Chưa làm: nhớ thư mục xuất đã chọn sau khi mở lại app.
+- Nhớ thư mục xuất sau khi mở lại app: xong cùng ngày, xem "Nhớ thư mục xuất" bên dưới.
 
 **Cập nhật (2026-12-23) — tráng RAW (ADR-0033)**
 
 - Trên Mac, Phơi sáng / Nhiệt độ / Sắc độ của ảnh RAW chạy thẳng trong lúc tráng RAW; canvas, thumbnail và file xuất dùng chung.
 - Ảnh RAW đã chỉnh từ trước giữ nguyên màu. Tự động, Khớp màu và chấm điểm trắng được dò lại trên ảnh tráng thật.
-- Chưa có: iPhone (chưa đo), hiện số Kelvin thật.
+- iPhone đã đo và bật (ADR-0055). Chưa có: hiện số Kelvin thật.
 
 ### Phase 3B — Share Extension "Mở với RetouchPro" (~1.5–2 tuần, chạy song song Phase 3)
 
@@ -1109,7 +1109,7 @@ Thiết kế (3 bước, cùng dùng 1 kernel heal; làm tuần tự, mỗi bư�
   bản Mac: ARW a6300 trong "Shoot 2026-09-07", 3 vết trên da + 1 vết ngoài mặt (nút áo — biến mất sạch ở
   "Sau"), undo/redo, click pane "Trước" để gỡ, mở lại project giữ nguyên vết. Còn nghi: (1) có Mặt/Đầu warp thì
   click ở "Sau" lệch vài px (vết là toạ độ trước warp); (2) preview và export có thể chọn patch khác nhau cho
-  cùng vết; (3) chưa có ảnh mụn thật nên chất lượng heal trên mụn thật chưa đo; (4) tool chỉ có trên Mac.
+  cùng vết; (3) chưa có ảnh mụn thật nên chất lượng heal trên mụn thật chưa đo; (4) tool chỉ có trên Mac (iPhone có từ 2026-12-24, ADR-0054).
 - **Trạng thái 2026-12-23 — M3 xong trên Mac** (docs/ADR-0034): panel "Mụn" (rail Da) có nút "Tìm mụn" (chạy trên các ảnh đang
   chọn), thanh "Mụn" 0–100 và công tắc "Xoá cả nốt ruồi". Đo trên 11 ảnh RAW của user ở mức mặc định: 41 nốt, 2 nốt
   sai, thấy 33/36 nốt đã dán nhãn. Không dùng cờ `blemishAuto` vì chưa bấm nút thì không có gì chạy. Còn thiếu: ảnh
@@ -1150,6 +1150,9 @@ trên vài ảnh thật. Pass: warp không tạo méo/blob ở vùng giữa hai 
 | Tạo khối (Contour) | Tô sáng/tối theo khối mặt (gò má, sống mũi, hàm) theo mesh, không toàn khung | Xác nhận đúng hướng đã đoán ở HANDOFF: `ColorRenderNode` hiện tại của Auto D&B **đã global, chưa mask** (đọc code xác nhận). Chỉ cần thêm: vài mask ellipse/radial mềm neo tại index landmark 478 điểm sẵn có (tam giác gò má dưới mắt, đường sống mũi qua `tNasion`/`tNoseTip` `FaceReshape` đã tính, dải hàm theo oval mặt), rồi nhân mask đó vào đúng công thức dodge/burn LUT đã có. Không landmark mới, không model mới, không kernel Metal họ mới. | ~0.5 tuần |
 | Đầu (Head reshape) | Warp cả khung đầu/viền tóc, không chỉ landmark mặt | Vision không có API viền đầu/tóc riêng, nhưng RPVision **đã có** — `FaceParsingClass.hair`/`FaceParsingGroup.hair` từ BiSeNet (ADR-0006/S2). Dò biên ngoài của mask tóc (`VNContoursRequest` hoặc trace CPU/Metal) làm control point MLS thêm, kết hợp mở rộng vòng oval mặt (478 điểm) ra ngoài theo tỉ lệ neo vào biên tóc đó — cùng họ với `FaceReshape` (identity handle + vùng trọng số) hơn là một bài toán model mới. Cần vòng đo mới kiểu ADR-0010 (chưa có ground-truth viền tóc trên ảnh a6300 thật). | ~1.5 tuần |
 | **Sửa da — đồng bộ da toàn thân** (nghĩa chốt 2026-09-11) | **Không phải bộ slider mới.** Mở rộng đúng 8 slider Da hiện có (Mịn da, Giữ texture, Đều màu da, Khử đỏ, Khử bóng dầu, Sáng da, Quầng thâm, Nếp nhăn) từ mask-chỉ-trong-mặt ra một mask da-toàn-thân, dùng **cùng giá trị** người dùng đã chỉnh cho mặt — để da cổ/vai/tay lộ trong khung không bị lệch tông/độ mịn so với mặt vừa beauty. | Mask da hiện có (BiSeNet, ADR-0006) chỉ chạy trên **crop quanh mặt**, không phủ toàn khung — cần một mask "da" full-frame mới, khác nguồn. Rẻ nhất, không cần model mới: **skin-color classification cổ điển** (ngưỡng theo không gian màu YCbCr/HSV, kỹ thuật CV kinh điển, không phải deep learning) chạy toàn ảnh; đo IoU trên bộ ảnh test nhiều tông da khác nhau trước khi ship, đúng "measure before ship" (giống phương pháp đo của S2). Có thể **cộng thêm** (không bắt buộc) `VNGeneratePersonSegmentationRequest` (Khoá nền, 6.1) để loại false-positive nền màu da (gỗ, cát, tường be) — v1 ship được chỉ với ngưỡng màu, v2 cộng segmentation khi 6.1 xong. Mask da-toàn-thân và mask da-mặt (BiSeNet) phải **hợp nhất mượt** (feather ở cổ) để không lộ đường biên hai mask ráp lại. Wrinkle kiến trúc đáng ghi chú: `SkinRenderNode` hôm nay chỉ nhận mask **theo từng mặt** (`FaceRenderInput`/seam `faces`), còn mask da-toàn-thân là **whole-frame, không theo mặt** — cần mở seam để node nhận thêm 1 mask phụ whole-frame, hợp nhất trước khi dispatch (không phải viết kernel mới, `SkinRenderNode`'s kernel đã đo 79 dB, chỉ đổi input mask). UI: một toggle (không phải panel slider riêng) — chi tiết UI chốt lúc build. | ~1-1.5 tuần, không phụ thuộc 6.1 (Khoá nền là nâng cấp tuỳ chọn, không chặn) |
+
+> 2026-12-24: Tạo khối, Sửa da và Đầu đã bật trên Mac và iPhone (ADR-0045, 0049, 0050, 0055). Ba mục trạng thái dưới đây là của
+> 2026-09-21; các chỗ ghi "vẫn tắt" chỉ còn đúng với mặc định trong gói RPEngine, app thì bật.
 
 **Trạng thái 6.2 — Tạo khối (cập nhật 2026-09-21): engine xong + đã có UI, cờ vẫn tắt.**
 - **Engine (đã merge, `docs/ADR-0020-contour-sliders.md`)**: 3 slider `contourCheek`/`contourNose`/`contourJaw`
@@ -1508,12 +1511,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Đã bấm thử trên Mac với 11 ảnh RAW: "Tự động" cả lượt (khoảng 1 giây mỗi ảnh, chạy lại ra y hệt), "Dừng", hoàn tác và làm lại cả lượt, ⌘U; "Tẩy vết" với ⌥, ⌘, ⌫; "Đặt lại" rồi ⌘Z; nhớ thư mục xuất khi rút và cắm lại ổ rời.
 - Sửa: tô bằng "Sao chép", hoặc "Vá" có lấy mẫu, xong thì phím ⌫ và nút "Bỏ vết này" không ăn vào vết vừa tô.
 - Xuất hàng loạt trên Mac nhanh gấp 2,4 lần (ADR-0033): 13 ảnh RAW từ 19,8 giây còn 8,3 giây trên M1 Pro, file ra giống hệt từng byte. Trước đó mỗi ảnh được giải mã thừa một lần chỉ để biết kích thước; giờ còn chuẩn bị ảnh kế trong lúc xuất ảnh trước. iPhone gần như không đổi.
+- Xuất ảnh báo "Còn khoảng 7 phút", tính từ 12 ảnh vừa xuất gần nhất, hiện sau ba ảnh đầu. Cả Mac lẫn iPhone; chưa bấm thử.
+- Ảnh có bật "Sửa da" giờ chỉ đọc ảnh xem trước một lần cho cả tìm mặt lẫn tìm da: khoảng 0,68 giây xuống 0,58 giây mỗi ảnh RAW trên M1 Pro (chưa tính thời gian của model).
 - Chưa làm: bấm thử các phần trên trực tiếp trên iPhone.
 
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
 
 - Mở ảnh ra chỉ thấy ảnh đang sửa, đặt ngón tay lên thì thấy ảnh gốc. Màu ghim bên trái, Tự động ghim bên phải; chạm nhóm nào thì bảng nhóm đó mở, chạm lần nữa thì đóng. Vuốt ngang để đổi ảnh.
-- Bỏ Ống kính, các nhóm chưa dùng được và nút "Nữ" (không có tác dụng gì) khỏi iPhone.
+- Bỏ Ống kính (đã đưa lại, ADR-0056 cùng ngày), các nhóm chưa dùng được và nút "Nữ" (không có tác dụng gì) khỏi iPhone.
 - Tráng RAW, Đầu, Tạo khối, Sửa da đã đo trên iPhone 16 Pro và bật. Trước đó iPhone xuất file RAW 24 MP ra chỉ 1080×1616.
 - Lần đầu mở RAW của mỗi dòng máy ảnh có thể chờ 5 giây khi iPhone không có Wi-Fi.
 - Bạn thử và báo hai lỗi, đã sửa: ảnh bị kéo dãn khi bảng mở hoặc đóng; danh sách thanh trượt khó cuộn dọc (giờ chỉ kéo ngang mới đổi số, hàng thấp hơn). Vuốt đổi ảnh trước đó không chạy, cũng đã sửa.
@@ -1542,7 +1547,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Thanh "Vùng sáng" đảo chiều cho giống Lightroom: dương là sáng lên, âm là kéo xuống. Ảnh, lịch sử và preset đã lưu tự đổi số khi mở, màu ảnh giữ nguyên.
 - Tìm mụn sát viền mặt; xoá vết ở viền không kéo màu nền vào da. Vết trắng chỉ tự xoá khi nằm cạnh nốt viêm, còn lại dùng "Tẩy vết".
 - "Hiện vùng da" hiện đỏ nhạt phần da nằm ngoài "Cọ mask", có nút "Bỏ Cọ mask".
-- Chưa làm: click thử trong app.
+- Đã click thử trong app cùng ngày (xem mục "Tẩy vết" ở trên).
 
 **Cập nhật (2026-12-24) — Nút "Tự động" hình đũa phép (ADR-0051)**
 
@@ -1550,7 +1555,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   ống kính, mụn và da. Mức của từng thanh kéo được đo từ chính tấm ảnh, không phải công thức cố định.
 - Không đụng khuôn mặt, preset và các thanh khác. Má hồng, nốt ruồi và lỗ chân lông được giữ.
 - Có "Dừng", hoàn tác từng ảnh hoặc cả lượt. Ảnh không thấy mặt thì chỉ chỉnh màu và ống kính.
-- Đã click thử trên app thật: từng ảnh RAW, chọn nhiều ảnh, "Dừng", hoàn tác cả lượt, ⌘U. Chưa click: ảnh
+- Đã click thử trên app thật: từng ảnh RAW, chọn nhiều ảnh, "Dừng", hoàn tác cả lượt, ⌘U, ảnh
   không có mặt.
 
 **Cập nhật (2026-12-24) — Sửa da phân biệt được da với quần áo (ADR-0050)**
@@ -1558,7 +1563,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Thêm một model chạy ngay trên máy (MediaPipe, Apache-2.0, 8 MB) để biết chỗ nào là da, tóc hay quần áo. Màu da trong ảnh chỉ còn dùng để làm mép cho sắc, nên váy hồng, áo màu kem hay quạt lá không còn bị tính là da.
 - Ảnh có mặt nhỏ thì được chia ô ra xem từng phần. Người bị bước tách người bỏ sót vẫn được tìm theo khuôn mặt.
 - Đã xem bằng mắt trên 23 ảnh RAW. Còn sót: lớp lót tay áo màu nâu đỏ và một phần cổ tay áo hồng ở một ảnh, vài bàn tay bị che hoặc quá tối, một mẩu tay áo trắng sát miệng ở 3 ảnh (do model mặt).
-- Ảnh nhóm mới thử trên ảnh ghép, chưa có ảnh nhóm thật. Chưa bấm thử bằng chuột trên app.
+- Ảnh nhóm mới thử trên ảnh ghép, chưa có ảnh nhóm thật. Đã bấm thử "Sửa da" trên app ngày 2026-12-24.
 
 **Cập nhật (2026-12-24) — Sửa da chạy được trên Mac (ADR-0049); vòng bấm thử thật**
 
@@ -1569,7 +1574,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - "Đồng bộ" ở cuối cột phải chép chỉnh sửa của ảnh đang mở sang các ảnh đang chọn như Sync của Lightroom, có "Giữ WB", hoàn tác được cả lượt. Công tắc cũ cùng tên đổi thành "Mọi khuôn mặt", chỉ hiện khi ảnh có từ hai mặt.
 - ⌘-click và ⇧-click giữ nguyên ảnh đang mở như Lightroom. Trước đó ảnh vừa bấm sẽ mở ra, nên "Đồng bộ" có thể chép ngược từ ảnh chưa chỉnh sang ảnh đã chỉnh xong.
 - Lỗi tìm ra khi bấm thật và đã sửa: file .cube chọn lẻ bị báo không có quyền đọc (chọn cả thư mục thì được); núm thanh trượt nằm ở 0 hoặc 100 không nắm được ở nửa ngoài; bấm đúp "Sao chép" thành dán; đồng bộ hoặc dán sang đúng một ảnh thì không hoàn tác được từ ảnh đang mở; dòng trạng thái cạnh dải ảnh giờ tự tắt sau 6 giây.
-- iPhone chưa đo nên "Sửa da" vẫn tắt ở đó.
+- iPhone đã đo và bật "Sửa da" (ADR-0055).
 
 **Cập nhật (2026-12-24) — Nhập LUT `.cube` làm preset (ADR-0048)**
 
@@ -1594,7 +1599,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - "Đầu": nhận đủ đỉnh đầu và mũ nhờ một lượt nhận diện khung rộng riêng cho tóc. "Thu nhỏ đầu" không còn kéo theo vai,
   "Phồng tóc" không đẩy chân tóc lên, đầu sát mép ảnh không bị gấp hình.
 - "Tạo khối": bóng ở hàm là một dải liền từ mang tai tới cằm.
-- iPhone vẫn tắt cả hai. Độ mạnh chưa có người làm retouch duyệt. Chưa bấm thử trên app thật.
+- iPhone đã đo và bật cả hai (ADR-0055). Độ mạnh chưa có người làm retouch duyệt. Chưa bấm thử các thanh này trên app thật.
 
 **Cập nhật (2026-12-23) — Nhớ thư mục xuất**
 
@@ -1628,7 +1633,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Ống kính: công tắc theo hồ sơ (méo, tối góc, viền màu) đọc từ chính file ARW của Sony, mặc định tắt, bật được
   cho cả loạt ảnh đang chọn; thanh kéo tay cho méo hình, tối góc, viền tím, viền xanh lá. Sao chép và dán mang
   theo, preset thì không.
-- Chưa có: hồ sơ cho hãng khác. Chưa bấm thử trên app thật.
+- Chưa có: hồ sơ cho hãng khác. Đã bấm thử thanh "Dọc" của Phối cảnh; công tắc hồ sơ và các thanh kéo tay khác thì chưa.
 
 **Cập nhật (2026-12-23) — Màn hình Mac kiểu Lightroom (ADR-0041), cọ Lông tơ (ADR-0042)**
 
@@ -1637,14 +1642,14 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Panel Màu xếp theo thứ tự của Lightroom, mở đầu là "Cơ bản".
 - Nút Màu nằm trên cùng cột công cụ, và app mở lên là vào sẵn Màu, vì chỉnh màu là bước đầu tiên.
 - "Cọ da" có thêm "Lông tơ": xoá lông tơ ở chỗ được tô, giữ lỗ chân lông.
-- Chưa làm: click thử trong app.
+- Đã click thử trong app ngày 2026-12-24, có cả cọ "Lông tơ" và phím Tab.
 
 **Cập nhật (2026-12-23) — Cọ da (ADR-0040)**
 
 - Panel Mịn da, Bóng dầu và Mụn có "Cọ da": Mịn da, Khử đỏ, Đều màu, Sáng lên, Tối đi. Tô tới đâu xử lý tới đó, tô lại thì mạnh thêm, có "Tẩy bớt" và "Hiện chỗ đã tô".
 - Cọ mịn da giữ lỗ chân lông. "Khử đỏ" và "Đều màu da" không còn làm mất lỗ chân lông.
 - Thanh "Mịn da" vẫn làm nhạt lỗ chân lông như trước.
-- Chưa làm: click thử trong app.
+- Đã click thử "Mịn da" và "Đều màu" ngày 2026-12-24. Chưa click: "Khử đỏ", "Sáng lên", "Tối đi".
 
 **Cập nhật (2026-12-23) — Vùng da và màu da (ADR-0039)**
 
@@ -1652,7 +1657,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Panel Mịn da, Bóng dầu và Mụn có "Hiện vùng da", "Thêm vùng da", "Bớt vùng da", "Về vùng tự nhận"; thanh kéo, tìm mụn và file xuất cùng theo vùng này.
 - "Khử đỏ" và "Đều màu da" kéo về màu da lành xung quanh, giữ lỗ chân lông, giữ sắc ấm của bóng, không nhuộm vải trắng.
 - Tìm mụn: thêm mụn đầu mủ và nốt sưng đỏ.
-- Chưa làm: click thử các nút mới trong app.
+- Đã click thử "Hiện vùng da" và "Bớt vùng da" ngày 2026-12-24; user đã dùng "Thêm vùng da". Chưa click: "Về vùng tự nhận".
 
 **Cập nhật (2026-12-23) — Khử noise, DNG hiện đen (ADR-0037)**
 

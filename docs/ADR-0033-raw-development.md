@@ -64,3 +64,7 @@ file (ADR-0055).
 13 RAW photos of 12 to 33 MP on an M1 Pro, exposure, highlights and lens profile set, face
 models replaced by a 40 ms wait: 1.52 s a photo before, 0.63 after, files the same byte for
 byte. iPhone 16 Pro: 0.7 to 1.1 s a photo, as before.
+
+Later the same day: faces and "Sửa da" masks of one photo share one decode of its preview
+(`ExportPreview`). Same photos and method, a second decode per photo against none: 0.68 s and
+0.58 s a photo, files the same. The skin model's own time is not in either number.

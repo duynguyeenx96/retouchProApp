@@ -161,6 +161,37 @@ public enum ExportScope: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// The canvas-sized picture of one photo, decoded at most once: a RAW file takes a few
+/// tenths of a second, and both its faces and its masks are measured on this picture.
+/// Made for one photo and dropped with it.
+public actor ExportPreview {
+    public nonisolated let url: URL
+    /// `RenderQuality.preview.preferredLongEdge` — the size the canvas decodes at, so
+    /// faces and masks agree with what the user saw.
+    public nonisolated let longEdge: Int
+    private let decode: @Sendable (URL, Int) throws -> PreviewImage
+    private var decoded: PreviewImage?
+
+    public init(
+        url: URL,
+        longEdge: Int = RenderQuality.preview.preferredLongEdge ?? 2048,
+        decode: @escaping @Sendable (URL, Int) throws -> PreviewImage = {
+            try ImageDecoder.decode(contentsOf: $0, maxPixelSize: $1)
+        }
+    ) {
+        self.url = url
+        self.longEdge = longEdge
+        self.decode = decode
+    }
+
+    public func image() throws -> PreviewImage {
+        if let decoded { return decoded }
+        let image = try decode(url, longEdge)
+        decoded = image
+        return image
+    }
+}
+
 /// Faces for a shot that is **not** open on the canvas.
 ///
 /// The canvas's faces come from `LivePreviewController`, which measured them on
@@ -174,7 +205,7 @@ public protocol ExportFaceSource: Sendable {
     /// is what `ExportJob.faceReferenceSize` wants. Throws only when the
     /// preview itself cannot be decoded; an analysis failure is an empty list
     /// plus a note, the same thing the canvas falls back to.
-    func faces(for shot: Shot, originalURL: URL) async throws -> ExportFaces
+    func faces(for shot: Shot, preview: ExportPreview) async throws -> ExportFaces
 }
 
 public struct ExportFaces: Sendable {
@@ -194,20 +225,13 @@ public struct ExportFaces: Sendable {
 /// The shipping ``ExportFaceSource``: the canvas's own decode + provider.
 public struct PreviewFaceSource: ExportFaceSource {
     public let provider: any FaceInputProviding
-    /// `RenderQuality.preview.preferredLongEdge` — the size the canvas decodes
-    /// at, so the faces agree with what the user saw.
-    public let longEdge: Int
 
-    public init(
-        provider: any FaceInputProviding,
-        longEdge: Int = RenderQuality.preview.preferredLongEdge ?? 2048
-    ) {
+    public init(provider: any FaceInputProviding) {
         self.provider = provider
-        self.longEdge = longEdge
     }
 
-    public func faces(for shot: Shot, originalURL: URL) async throws -> ExportFaces {
-        let image = try ImageDecoder.decode(contentsOf: originalURL, maxPixelSize: longEdge)
+    public func faces(for shot: Shot, preview: ExportPreview) async throws -> ExportFaces {
+        let image = try await preview.image()
         do {
             let faces = try await provider.faceInputs(
                 for: image, contentHash: shot.contentHash ?? shot.id.rawValue,
@@ -231,7 +255,7 @@ public protocol ExportMaskSource: Sendable {
     ///   to skip work whose result the export would throw away (a subject mask
     ///   for a shot whose "Khoá nền" and "Sửa da" switches are both off).
     func masks(
-        for shot: Shot, originalURL: URL, editState: EditState
+        for shot: Shot, preview: ExportPreview, editState: EditState
     ) async throws -> ExportMaskResult
 }
 
@@ -270,22 +294,19 @@ public struct PreviewMaskSource: ExportMaskSource {
     public let subjectProvider: any SubjectMaskProviding
     /// The face in the photo is what "Sửa da" learns the skin from.
     public let faceProvider: any FaceInputProviding
-    public let longEdge: Int
 
     public init(
         store: ProjectStore,
         subjectProvider: any SubjectMaskProviding = NoSubjectMaskProvider(),
-        faceProvider: any FaceInputProviding = NoFaceInputProvider(),
-        longEdge: Int = RenderQuality.preview.preferredLongEdge ?? 2048
+        faceProvider: any FaceInputProviding = NoFaceInputProvider()
     ) {
         self.store = store
         self.subjectProvider = subjectProvider
         self.faceProvider = faceProvider
-        self.longEdge = longEdge
     }
 
     public func masks(
-        for shot: Shot, originalURL: URL, editState: EditState
+        for shot: Shot, preview: ExportPreview, editState: EditState
     ) async throws -> ExportMaskResult {
         var notes: [String] = []
 
@@ -313,7 +334,7 @@ public struct PreviewMaskSource: ExportMaskSource {
                 masks: ExportMasks(referenceSize: .zero, brushStrokes: strokes), notes: notes)
         }
 
-        let image = try ImageDecoder.decode(contentsOf: originalURL, maxPixelSize: longEdge)
+        let image = try await preview.image()
         var subject: RenderMask?
         do {
             subject = try await subjectProvider.subjectMask(
@@ -593,13 +614,14 @@ public final class ExportController {
             let knownStrokes: [ManualMaskStroke]? = isActive ? activeStrokes : nil
             var item = BatchExportItem(shotID: shot.id, fileName: shot.originalFileName) { index in
                 let editState = try knownState ?? store.loadEditState(for: shot.id)
+                let preview = ExportPreview(url: sourceURL)
                 let faces: ExportFaces
                 let origin: String
                 if let knownFaces {
                     faces = knownFaces
                     origin = "canvas"
                 } else if let faceSource {
-                    faces = try await faceSource.faces(for: shot, originalURL: sourceURL)
+                    faces = try await faceSource.faces(for: shot, preview: preview)
                     origin = "analysed"
                 } else {
                     faces = .none
@@ -617,7 +639,7 @@ public final class ExportController {
                         "export \(shot.originalFileName, privacy: .public): \(note, privacy: .public)")
                 }
                 let masks = try await Self.masks(
-                    for: shot, originalURL: sourceURL, editState: editState,
+                    for: shot, preview: preview, editState: editState,
                     known: knownMasks, knownComplete: knownMasksComplete,
                     knownStrokes: knownStrokes, source: maskSource, index: index)
                 return ExportJob(
@@ -659,7 +681,7 @@ public final class ExportController {
     /// `source`'s. The open shot's brush is always `knownStrokes` — the
     /// document in memory. Logged in the same shape as the face line.
     nonisolated private static func masks(
-        for shot: Shot, originalURL: URL, editState: EditState,
+        for shot: Shot, preview: ExportPreview, editState: EditState,
         known: ExportMasks?, knownComplete: Bool, knownStrokes: [ManualMaskStroke]?,
         source: any ExportMaskSource, index: Int
     ) async throws -> ExportMasks {
@@ -672,7 +694,7 @@ public final class ExportController {
         } else if let known {
             // Subject/body built now (the brush is the document's, below).
             let built = try await source.masks(
-                for: shot, originalURL: originalURL, editState: editState)
+                for: shot, preview: preview, editState: editState)
             notes = built.notes
             let hasBuilt = built.masks.subjectMask != nil || built.masks.bodySkinMask != nil
             masks = ExportMasks(
@@ -682,7 +704,7 @@ public final class ExportController {
             origin = "canvas brush + analysed"
         } else {
             let built = try await source.masks(
-                for: shot, originalURL: originalURL, editState: editState)
+                for: shot, preview: preview, editState: editState)
             notes = built.notes
             masks = built.masks
             origin = "analysed"

@@ -96,7 +96,7 @@ struct BatchQueueTests {
         private var askedStorage: [String] = []
         var asked: [String] { lock.withLock { askedStorage } }
 
-        func faces(for shot: Shot, originalURL: URL) async throws -> ExportFaces {
+        func faces(for shot: Shot, preview: ExportPreview) async throws -> ExportFaces {
             lock.withLock { askedStorage.append(shot.originalFileName) }
             return ExportFaces(faces: [], referenceSize: CGSize(width: 2048, height: 1365))
         }
@@ -229,6 +229,52 @@ struct BatchQueueTests {
                 ExportProgress(currentFileName: "b.png", completed: 2, total: 2),
             ])
         #expect(updates.allSatisfy { !$0.isThermalPaused })
+    }
+
+    @Test("The time left comes from the photos just written, and goes with the last one")
+    func timeLeft() async throws {
+        var estimate = ExportTimeLeft()
+        for _ in 0..<2 { estimate.add(seconds: 2) }
+        #expect(estimate.seconds(photos: 10) == nil)
+        estimate.add(seconds: 5)
+        #expect(estimate.seconds(photos: 10) == 30)
+        #expect(estimate.seconds(photos: 0) == nil)
+        // The slow start is forgotten.
+        for _ in 0..<ExportTimeLeft.window { estimate.add(seconds: 1) }
+        #expect(estimate.seconds(photos: 10) == 10)
+
+        let folder = Self.folder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // The second photo fails and must not count as a fast one.
+        let runner = RecordingRunner()
+        runner.failing = ["b.png"]
+        var updates: [ExportProgress] = []
+        _ = await BatchQueue(runner: runner, thermal: ScriptedThermal([.nominal])).run(
+            Self.items(["a.png", "b.png", "c.png", "d.png", "e.png"], folder: folder),
+            folder: folder
+        ) { updates.append($0) }
+        #expect(updates.filter { $0.completed < 4 }.allSatisfy { $0.secondsLeft == nil })
+        let last = updates.filter { $0.completed == 4 }
+        #expect(last.count == 2)
+        // One render sleeps 5 ms.
+        #expect(last.allSatisfy { ($0.secondsLeft ?? 0) >= 0.005 })
+        #expect(updates.last?.completed == 5 && updates.last?.secondsLeft == nil)
+    }
+
+    @Test("The time left in words")
+    func timeLeftText() {
+        func text(_ seconds: Double?) -> String? {
+            ExportProgress(currentFileName: "a", completed: 0, total: 9, secondsLeft: seconds)
+                .timeLeftText
+        }
+        #expect(text(nil) == nil)
+        #expect(text(4) == "Còn vài giây")
+        #expect(text(31) == "Còn khoảng 40 giây")
+        #expect(text(55) == "Còn khoảng 1 phút")
+        #expect(text(61) == "Còn khoảng 2 phút")
+        #expect(text(3540) == "Còn khoảng 59 phút")
+        #expect(text(3590) == "Còn khoảng 1 giờ")
+        #expect(text(4700) == "Còn khoảng 1 giờ 19 phút")
     }
 
     @Test("Cancel stops after the photo in flight; the rest are not started")

@@ -1,6 +1,6 @@
 # ADR-0041 — The Mac editor is laid out like Lightroom
 
-2026-12-23. Status: built and tested on macOS; not clicked through in the app yet.
+2026-12-23. Status: built, tested and clicked through in the app (2026-12-24).
 
 ## Why
 

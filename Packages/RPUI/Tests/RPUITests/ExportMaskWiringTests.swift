@@ -50,7 +50,7 @@ struct ExportMaskWiringTests {
         let byName: [String: ExportMasks]
         init(_ byName: [String: ExportMasks]) { self.byName = byName }
         func masks(
-            for shot: Shot, originalURL: URL, editState: EditState
+            for shot: Shot, preview: ExportPreview, editState: EditState
         ) async throws -> ExportMaskResult {
             ExportMaskResult(masks: byName[shot.originalFileName] ?? .none)
         }
@@ -169,14 +169,14 @@ struct ExportMaskWiringTests {
 
             let painted = try await source.masks(
                 for: temp.project.shots[1],
-                originalURL: temp.store.originalURL(for: temp.project.shots[1]),
+                preview: ExportPreview(url: temp.store.originalURL(for: temp.project.shots[1])),
                 editState: EditState())
             #expect(painted.masks.brushStrokes == [Self.stroke])
             #expect(painted.masks.subjectMask == nil)
 
             let untouched = try await source.masks(
                 for: temp.project.shots[0],
-                originalURL: temp.store.originalURL(for: temp.project.shots[0]),
+                preview: ExportPreview(url: temp.store.originalURL(for: temp.project.shots[0])),
                 editState: EditState())
             #expect(untouched.masks.isEmpty)
         }
@@ -190,7 +190,7 @@ struct ExportMaskWiringTests {
             let shot = temp.project.shots[0]
             try temp.store.saveManualMaskStrokes([Self.stroke], for: shot.id)
             let result = try await PreviewMaskSource(store: temp.store).masks(
-                for: shot, originalURL: temp.store.originalURL(for: shot), editState: EditState())
+                for: shot, preview: ExportPreview(url: temp.store.originalURL(for: shot)), editState: EditState())
             #expect(result.masks.isEmpty)
         }
     }
@@ -203,7 +203,7 @@ struct ExportMaskWiringTests {
             let shot = temp.project.shots[0]
             try Data("{ not json".utf8).write(to: temp.store.manualMaskStrokesURL(for: shot.id))
             let result = try await PreviewMaskSource(store: temp.store).masks(
-                for: shot, originalURL: temp.store.originalURL(for: shot), editState: EditState())
+                for: shot, preview: ExportPreview(url: temp.store.originalURL(for: shot)), editState: EditState())
             #expect(result.masks.brushStrokes.isEmpty)
             #expect(result.notes.count == 1)
         }
@@ -221,7 +221,7 @@ struct ExportMaskWiringTests {
             let url = temp.store.originalURL(for: shot)
 
             // Switch off: no segmentation is asked for.
-            let off = try await source.masks(for: shot, originalURL: url, editState: EditState())
+            let off = try await source.masks(for: shot, preview: ExportPreview(url: url), editState: EditState())
             #expect(provider.asked.isEmpty)
             #expect(off.masks.subjectMask == nil)
             #expect(off.masks.brushStrokes == [Self.stroke])
@@ -230,11 +230,46 @@ struct ExportMaskWiringTests {
             // ride along unchanged (they are normalised).
             var locked = EditState()
             BackgroundLock(isOn: true).write(into: &locked)
-            let on = try await source.masks(for: shot, originalURL: url, editState: locked)
+            let on = try await source.masks(for: shot, preview: ExportPreview(url: url), editState: locked)
             #expect(provider.asked == [shot.contentHash ?? shot.id.rawValue])
             #expect(on.masks.referenceSize == CGSize(width: 40, height: 40))
             #expect(on.masks.subjectMask != nil)
             #expect(on.masks.brushStrokes == [Self.stroke])
+        }
+    }
+
+    @Test("Faces and masks of one photo are measured on one decode of it")
+    func facesAndMasksShareTheDecode() async throws {
+        final class Decodes: @unchecked Sendable {
+            private let lock = NSLock()
+            private var storage = 0
+            var count: Int { lock.withLock { storage } }
+            func add() { lock.withLock { storage += 1 } }
+        }
+        struct OneFace: FaceInputProviding {
+            func faceInputs(
+                for image: PreviewImage, contentHash: String, kinds: Set<RenderMaskKind>
+            ) async throws -> [FaceRenderInput] { [] }
+        }
+        try await Self.withFlags(backgroundLock: true) {
+            let temp = try TempProject(shots: 1)
+            defer { temp.cleanUp() }
+            let shot = temp.project.shots[0]
+            var locked = EditState()
+            BackgroundLock(isOn: true).write(into: &locked)
+            let decodes = Decodes()
+            let preview = ExportPreview(url: temp.store.originalURL(for: shot)) { url, longEdge in
+                decodes.add()
+                return try ImageDecoder.decode(contentsOf: url, maxPixelSize: longEdge)
+            }
+            let faces = try await PreviewFaceSource(provider: OneFace())
+                .faces(for: shot, preview: preview)
+            let masks = try await PreviewMaskSource(
+                store: temp.store, subjectProvider: FakeSubjectProvider()
+            ).masks(for: shot, preview: preview, editState: locked)
+            #expect(masks.masks.subjectMask != nil)
+            #expect(faces.referenceSize == masks.masks.referenceSize)
+            #expect(decodes.count == 1)
         }
     }
 

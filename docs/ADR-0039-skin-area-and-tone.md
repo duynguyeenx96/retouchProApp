@@ -1,7 +1,7 @@
 # ADR-0039 — Skin without a whole face, an area the user can correct, and tone
 
 2026-12-23. Status: built and tested on macOS; the new buttons have not been
-clicked through in the app yet.
+clicked through in the app yet. (2026-12-24: all but "Về vùng tự nhận" have been used.)
 
 ## Why
 
