@@ -1497,6 +1497,15 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-26) — Màu giống Lightroom (ADR-0062)**
+
+- Các thanh màu có cùng tên với Lightroom giờ cho kết quả gần như Lightroom, đo trên 13 preset và 4 ảnh RAW. Ảnh và preset mà user báo lệch: từ 45 xuống 5 trên thang 255.
+- Preset nhập từ `.xmp` mang theo cân bằng trắng (chỉ có tác dụng trên RAW), độ hoà của Color Grading và đường cong tham số. Preset nhập từ trước cần nhập lại.
+- Tối góc đo lại theo Lightroom: mạnh hơn trước khoảng ba lần ở cùng con số, và giữ sáng bầu trời.
+- Ảnh đã chỉnh màu hay tối góc từ trước sẽ trông khác đi.
+- Còn lệch: ảnh mù ngược sáng với preset nặng tay, lá cây tối vẫn xanh hơn và ảnh hơi nhạt tương phản hơn Lightroom.
+- Chưa click thử trong app.
+
 **Cập nhật (2026-12-25) — Bấm thử trên Mac và iPhone**
 
 - iPhone xuất ảnh RAW chưa chỉnh gì mất 6 tới 11 giây một ảnh, giờ còn 0,5 tới 0,8 giây, ảnh ra gần như giống hệt (ADR-0055).

@@ -82,7 +82,9 @@ extension EditorModel {
         isPastingSettings = true
         defer { isPastingSettings = false }
         let result = await changeEdits(of: targets, label: "Trả màu As Shot") { _, state in
-            LightCorrection(temperature: 0, tint: 0).applied(to: state)
+            var plain = LightCorrection(temperature: 0, tint: 0).applied(to: state)
+            plain.anchorLook()
+            return plain
         }
         lightMessage = Self.lightSummary("Đã trả màu gốc cho", result)
     }
@@ -138,7 +140,8 @@ extension EditorModel {
             raw, of: reference, state: state, withExposure: anchor == .skin)
 
         await applyLight(
-            to: targets, label: "Khớp màu", verb: "Đã khớp màu", usesSkin: anchor == .skin
+            to: targets, label: "Khớp màu", verb: "Đã khớp màu", usesSkin: anchor == .skin,
+            reference: state
         ) { measured in
             (anchor == .skin ? measured.skin : measured.neutral).map {
                 LightGoal(from: $0, to: goal, matchesBrightness: anchor == .skin)
@@ -179,7 +182,7 @@ extension EditorModel {
     /// leaves the project exactly as it was.
     private func applyLight(
         to targets: [ShotID], label: String, verb: String, usesSkin: Bool,
-        _ goal: @escaping @Sendable (ColorMeasurement) -> LightGoal?
+        reference: EditState? = nil, _ goal: @escaping @Sendable (ColorMeasurement) -> LightGoal?
     ) async {
         guard !targets.isEmpty, !isPastingSettings else { return }
         isPastingSettings = true
@@ -216,10 +219,13 @@ extension EditorModel {
         }
 
         let answers = corrections
+        let moved = reference?.correctionAfterLook
         let result = await changeEdits(
             of: targets.filter { answers[$0] != nil }, label: label
         ) { id, state in
-            answers[id]?.applied(to: state) ?? state
+            guard var matched = answers[id]?.applied(to: state) else { return state }
+            if let moved { matched.anchorLook(moved: moved) }
+            return matched
         }
         var parts = [Self.lightSummary(verb, result)]
         if !unmeasured.isEmpty {

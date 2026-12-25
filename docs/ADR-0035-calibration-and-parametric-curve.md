@@ -1,6 +1,8 @@
 # ADR-0035 — Camera calibration, parametric curve, and clicks on a reshaped face
 
 2026-12-23. Extends ADR-0032 (grading) and ADR-0028 (heal tool).
+**The calibration and the parametric curve are measured ones since 2026-12-26 (ADR-0062)**;
+"Shadow tint" of the calibration is no longer imported.
 
 ## Calibration
 

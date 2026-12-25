@@ -84,6 +84,7 @@ public final class EditedThumbnailRenderer: PreviewRendering {
             try autoreleasepool {
                 // ~0.2 s, so outside the lock.
                 var editState = editState
+                let asShot = AsShotWhiteBalance.of(url, for: editState)
                 let source: any MTLTexture
                 if let settings = RAWDevelopment(editState, url: url) {
                     source = try RAWDeveloper(
@@ -104,6 +105,7 @@ public final class EditedThumbnailRenderer: PreviewRendering {
                     pixelFormat: .rgba16Float, usage: [.shaderRead, .shaderWrite, .renderTarget])
                 var request = RenderRequest(editState: editState, faces: [], quality: .preview)
                 request.lensProfile = LensProfileReader.profile(of: url)
+                request.asShotWhiteBalance = asShot
                 _ = try graph.render(source: source, destination: destination, request: request)
                 let lens = LensSettings(editState).warp(
                     profile: request.lensProfile,

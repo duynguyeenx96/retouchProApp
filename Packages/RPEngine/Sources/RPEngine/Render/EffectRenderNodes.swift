@@ -123,6 +123,8 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
     static let grainMax = 0.16
 
     private let context: MetalContext
+    /// ``ColorResponse/unbase(_:)`` and ``ColorResponse/base(_:)``.
+    private let tables: any MTLBuffer
 
     struct Params {
         var origin: SIMD2<Float>
@@ -130,7 +132,7 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
         var stepY: SIMD2<Float>
         var size: SIMD2<UInt32>
         var vignette: Float
-        var start: Float
+        var middle: Float
         var grain: Float
         var cell: Float
 
@@ -146,8 +148,11 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
             stepX = SIMD2<Float>(unit(1, 0) - zero)
             stepY = SIMD2<Float>(unit(0, 1) - zero)
             size = SIMD2(UInt32(imageSize.width), UInt32(imageSize.height))
-            vignette = Float(sliders.vignette / 100)
-            start = Float(0.35 + 0.003 * sliders.vignetteReach)
+            // Lightroom's, measured (docs/ADR-0062): this much of the light goes in the corner,
+            // and half as much `middle` of the way there.
+            let amount = abs(sliders.vignette) / 100
+            vignette = Float((1 - pow(1 - amount, 2.36)) * (sliders.vignette < 0 ? -1 : 1))
+            middle = Float(0.64 + 0.0025 * sliders.vignetteReach)
             let longSide = Double(max(imageSize.width, imageSize.height))
             let size = (sliders.grainSize + 100) / 200
             let cell = longSide * (0.0002 + 0.0006 * size)
@@ -164,6 +169,13 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
             throw RPEngineFeatureDisabled(feature: "colorSliders")
         }
         self.context = context
+        let steps = (0..<ColorResponse.count).map { Double($0) / Double(ColorResponse.count - 1) }
+        let values = (steps.map(ColorResponse.unbase) + steps.map(ColorResponse.base)).map(Float.init)
+        let bytes = values.count * MemoryLayout<Float>.stride
+        guard let tables = context.device.makeBuffer(bytes: values, length: bytes) else {
+            throw MetalContext.Failure.cannotMakeBuffer(bytes: bytes)
+        }
+        self.tables = tables
         try prewarm()
     }
 
@@ -181,7 +193,7 @@ public final class FinishRenderNode: RenderNode, @unchecked Sendable {
             EffectSliders(request.editState), crop: request.crop,
             imageSize: CGSize(width: source.width, height: source.height))
         try context.encodeEffect(
-            "rp_fx_finish", [source, destination], &params, width: source.width,
+            "rp_fx_finish", [source, destination], &params, buffers: [tables], width: source.width,
             height: source.height, into: commandBuffer)
     }
 }

@@ -3,16 +3,14 @@ import RPCore
 
 /// One of the eight hue bands the "HSL" sub-group works on.
 ///
-/// Centres are the classic eight-band split (the same set Lightroom's HSL panel
-/// uses). They are **not** evenly spaced, so the weights are normalised at use
-/// (see ``ColorRenderNode``): each band gets a triangular window of ±60°, the
-/// windows are divided by their sum, and the result is a partition of unity —
-/// which is what makes "all eight bands at 100" exactly equal to
-/// ``ColorSliders/saturation`` at 100 (`ColorRenderNodeTests.hslBandsSumToPlainSaturation`).
+/// Each band fades out at its neighbours' centres, so the weights of a hue always add up
+/// to 1. The hue is the one before the tone curve, in ProPhoto primaries
+/// (docs/ADR-0062), where the bands sit at 0, 30, 55, 95, 160, 230, 275 and 330°.
 public enum HueBand: Int, Sendable, CaseIterable {
     case red, orange, yellow, green, aqua, blue, purple, magenta
 
-    /// Hue centre in degrees, HSV convention (red 0°, green 120°, blue 240°).
+    /// The colour to show for the band, in degrees, HSV convention (red 0°, green 120°,
+    /// blue 240°).
     public var centreDegrees: Double {
         switch self {
         case .red: 0
@@ -91,18 +89,19 @@ public struct ZoneTint: Sendable, Equatable {
 /// | slider | at +100 | at −100 |
 /// |---|---|---|
 /// | `exposure` | **brighter**, +5 EV | **darker**, −5 EV (symmetric in stops, not in gain) |
-/// | `contrast` | more contrast (S-curve) | flatter, toward mid-grey |
+/// | `contrast` | more contrast | flatter |
 /// | `highlights` | highlights pushed **up** | highlights pulled **down** (recovery) |
 /// | `shadows` | shadows pulled **up** (lift) | shadows pushed **down** |
 /// | `wbTemperature` | **warmer** — declares 50000 K light | **cooler** — declares 2000 K light |
 /// | `wbTint` | toward **magenta** | toward **green** |
 /// | `vibrance` | more saturation in the least saturated colours | less, same weighting |
-/// | `saturation` | 2× saturation | 0× — grayscale |
+/// | `saturation` | twice as far from grey, before the tone curve | grayscale |
 /// | `hsl…` | more saturation in that hue band | less, down to grey at −100 |
 /// | `curves` | more of the fixed film curve | **not available — 0…100** |
 /// | `autoDodgeBurn` | more local-luminance evening | **not available — 0…100** |
 ///
-/// Every sign is Lightroom's. `highlights` ran the other way round until docs/ADR-0052;
+/// Every sign is Lightroom's, and so is what the sliders do that Lightroom has too
+/// (docs/ADR-0062); how much of each is measured there and kept in ``LightroomTables``. `highlights` ran the other way round until docs/ADR-0052;
 /// values saved before that are turned round as they are read.
 ///
 /// ### Why two sliders stay one-directional
@@ -122,35 +121,25 @@ public struct ZoneTint: Sendable, Equatable {
 /// the clamp happens); `ColorRenderNodeTests.rangesAreScopedToTheColorGroup` pins
 /// the two lists together, because RPCore cannot import RPEngine's key names.
 public struct ColorSliders: Sendable, Equatable {
-    /// **Exposure**, −100…100 — ±1 EV, applied as a gain in **linear light**.
-    /// `exp2(amount)`, so the two directions are symmetric in *stops*: −100 is
-    /// 0.5×, exactly the inverse of +100's 2×.
+    /// **Exposure**, −100…100 — ±5 EV. The photo's own is a gain in linear light
+    /// (docs/ADR-0023); a preset's is made before the tone curve, with a shoulder.
     public var exposure: Double = 0
-    /// **Contrast**, −100…100 — a smoothstep S-curve about mid-grey, mixed in at
-    /// positive values and **extrapolated away from** at negative ones, which
-    /// flattens the picture toward mid-grey. Monotone and endpoint-preserving in
-    /// both directions (measured: minimum slope 0.75 at −100).
+    /// **Contrast**, −100…100.
     public var contrast: Double = 0
-    /// **Highlights**, −100…100 — a gamma weighted toward bright pixels: >1
-    /// (recovery, darker) at negative values, its **reciprocal** at positive
-    /// ones.
+    /// **Highlights**, −100…100. A gain that follows a colour's lightness, so hues stay;
+    /// how far it reaches depends on how dark the picture is.
     public var highlights: Double = 0
-    /// **Shadows**, −100…100 — a gamma weighted toward dark pixels: <1 (lift) at
-    /// positive values, its **reciprocal** (deepen) at negative ones.
+    /// **Shadows**, −100…100, the same at the dark end.
     public var shadows: Double = 0
-    /// **WB, temperature axis**, −100…100 — warmer above 0, cooler below. A von
-    /// Kries diagonal gain in linear light, renormalised so the frame's
-    /// luminance does not move with it. The gain is `pow(base, amount)`, so
-    /// −x is the exact channel-wise inverse of +x.
+    /// **WB, temperature axis**, −100…100 — warmer above 0, cooler below
+    /// (docs/ADR-0023). Brightness stays.
     public var wbTemperature: Double = 0
     /// **WB, tint axis**, −100…100 — toward magenta above 0 (green pulled down),
     /// toward green below.
     public var wbTint: Double = 0
-    /// **Vibrance**, −100…100 — saturation change weighted by `1 − saturation`,
-    /// damped on the skin-tone hues so a portrait's face is neither the first
-    /// thing to clip nor the first thing to go grey.
+    /// **Vibrance**, −100…100 — strongest on weak colours, held back on skin.
     public var vibrance: Double = 0
-    /// **Saturation**, −100…100 — uniform: 2× at 100, 0× (grayscale) at −100.
+    /// **Saturation**, −100…100 — the same for every colour; grey at −100.
     public var saturation: Double = 0
     /// **Curves**, **0…100** — the amount of a fixed per-channel film curve
     /// (lifted toe, rolled shoulder, cool shadows / warm highlights), applied
@@ -169,8 +158,7 @@ public struct ColorSliders: Sendable, Equatable {
     /// Always ``HueBand/allCases``.count long; a shorter or longer array is
     /// padded/truncated by ``init(exposure:contrast:highlights:shadows:wbTemperature:wbTint:vibrance:saturation:curves:autoDodgeBurn:hsl:)``.
     public private(set) var hsl: [Double]
-    /// **Whites**, −100…100: moves the bright end itself, which `highlights`
-    /// leaves alone. Positive is brighter.
+    /// **Whites**, −100…100: moves the bright end itself. Positive is brighter.
     public var whites: Double = 0
     /// **Blacks**, −100…100: moves the dark end itself. Positive is brighter.
     public var blacks: Double = 0
@@ -181,6 +169,11 @@ public struct ColorSliders: Sendable, Equatable {
     public private(set) var tints: [ZoneTint]
     /// −100…100; positive gives the highlights more of the picture.
     public var gradeBalance: Double = 0
+    /// −50…50: how far the zones overlap, 0 being Lightroom's 50. No slider; it comes
+    /// with a preset.
+    public var gradeBlending: Double = 0
+    /// The white balance a preset names, for a RAW photo.
+    public var presetWhiteBalance: AsShotWhiteBalance?
     /// Only the curves that are not a straight line.
     public private(set) var toneCurves: [ToneCurve.Channel: ToneCurve]
     /// ``CalibrationAxis`` order, −100…100 (docs/ADR-0035).
@@ -192,7 +185,7 @@ public struct ColorSliders: Sendable, Equatable {
         saturation: Double = 0, curves: Double = 0, autoDodgeBurn: Double = 0,
         hsl: [Double] = [], whites: Double = 0, blacks: Double = 0, hslHue: [Double] = [],
         hslLuminance: [Double] = [], tints: [GradeZone: ZoneTint] = [:], gradeBalance: Double = 0,
-        toneCurves: [ToneCurve.Channel: ToneCurve] = [:],
+        gradeBlending: Double = 0, toneCurves: [ToneCurve.Channel: ToneCurve] = [:],
         calibration: [CalibrationAxis: Double] = [:]
     ) {
         self.exposure = Self.clamp(exposure, Key.exposure)
@@ -224,6 +217,7 @@ public struct ColorSliders: Sendable, Equatable {
                 saturation: Self.clamp(tint.saturation, zone.saturationKey))
         }
         self.gradeBalance = Self.clamp(gradeBalance, GradeZone.balanceKey)
+        self.gradeBlending = Self.clamp(gradeBlending, GradeZone.blendingKey)
         self.toneCurves = toneCurves.filter { !$0.value.isIdentity }
         self.calibration = CalibrationAxis.allCases.map {
             Self.clamp(calibration[$0] ?? 0, $0.key)
@@ -303,12 +297,18 @@ public struct ColorSliders: Sendable, Equatable {
                     )
                 }),
             gradeBalance: section.slider(GradeZone.balanceKey),
+            gradeBlending: section.slider(GradeZone.blendingKey),
             toneCurves: ToneCurve.Channel.allCases.reduce(into: [:]) {
                 $0[$1] = section.toneCurve($1)
             },
             calibration: CalibrationAxis.allCases.reduce(into: [:]) {
                 $0[$1] = section.slider($1.key)
             })
+        let kelvin = section.slider(EditState.PresetWhiteBalance.kelvin)
+        if kelvin > 0 {
+            presetWhiteBalance = AsShotWhiteBalance(
+                kelvin: kelvin, tint: section.slider(EditState.PresetWhiteBalance.tint))
+        }
     }
 
     /// Writes these values back into an `EditState`'s `color` section.
@@ -336,6 +336,7 @@ public struct ColorSliders: Sendable, Equatable {
             state.setSlider(zone.saturationKey, in: section, to: tint.saturation)
         }
         state.setSlider(GradeZone.balanceKey, in: section, to: gradeBalance)
+        state.setSlider(GradeZone.blendingKey, in: section, to: gradeBlending)
         for axis in CalibrationAxis.allCases {
             state.setSlider(axis.key, in: section, to: calibration[axis.rawValue])
         }
@@ -365,19 +366,14 @@ public struct ColorSliders: Sendable, Equatable {
     /// allocation in the whole node besides the 4 kB curve LUT.
     public var needsDodgeBurnAnalysis: Bool { autoDodgeBurn > 0 }
 
-    /// Does anything need the linear-light round trip (two `pow` per channel
-    /// each way)? Exposure and both white-balance axes do; nothing else does.
-    /// `!= 0`, not `> 0`: a slider at −40 is as much work as one at +40.
-    var needsLinearLight: Bool {
-        exposure != 0 || wbTemperature != 0 || wbTint != 0 || movesPrimaries
-    }
-
     var movesPrimaries: Bool { calibration.prefix(6).contains { $0 != 0 } }
 
-    /// Total **absolute** HSL band amount, so the kernel and the reference can
-    /// skip the whole band evaluation on the common "no HSL" document.
-    ///
-    /// Absolute, not signed: with bidirectional bands a signed sum is zero for
-    /// `hslRed = +50, hslAqua = −50`, which is emphatically not "no HSL".
-    var hslAbsoluteTotal: Double { hsl.reduce(0) { $0 + abs($1) } }
+    var mixesBands: Bool { (hsl + hslHue + hslLuminance).contains { $0 != 0 } }
+
+    /// The tone sliders whose effect follows how the picture is lit.
+    var needsStatistics: Bool { highlights != 0 || shadows != 0 || whites > 0 || blacks < 0 }
+
+    var movesTones: Bool {
+        needsStatistics || whites != 0 || blacks != 0 || contrast != 0 || toneCurves[.rgb] != nil
+    }
 }

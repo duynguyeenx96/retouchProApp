@@ -61,17 +61,12 @@ import simd
 /// document that does not set "Auto D&B" pays nothing for it.
 ///
 /// ## Value space
-/// Gamma-encoded sRGB (`RenderQuality.pixelSpace`, mandatory per ADR-0007), like
-/// every other node. Two steps are the exception and say so in the kernel:
-/// **Exposure** and **White Balance** are scalings of light, so they convert to
-/// linear, scale, and convert back inside one branch — one transfer function for
-/// both. Everything else is display-referred, which is also what Photoshop's
-/// Curves and Contrast do and what `commands.js` was written against.
-///
-/// Exposure is `exp2(amount · 5)`, i.e. **±5 EV** at ±100 (Lightroom's range,
-/// docs/ADR-0023); White Balance is a **Bradford chromatic adaptation** built on
-/// the CPU by ``WhiteBalance`` from a mired-linear Kelvin mapping, and `wbTint`
-/// is the unchanged one-channel gain from docs/ADR-0012.
+/// The picture comes and goes gamma-encoded sRGB (`RenderQuality.pixelSpace`, mandatory
+/// per ADR-0007). The photo's own exposure and white balance scale linear sRGB, i.e.
+/// ``WhiteBalance`` and docs/ADR-0023. Everything Lightroom has a slider for works in
+/// ProPhoto the way Camera Raw was measured to (``ColorResponse``, docs/ADR-0062):
+/// colours before the camera profile's tone curve, tones after it. Highlights, Shadows,
+/// Whites and Blacks follow the picture, so a small pass counts its tones first.
 ///
 /// ## Metal, not a CIFilter chain
 /// docs/PLAN.md §1.3 says "Core Image + kernel" for this row. It is a Metal
@@ -87,21 +82,11 @@ import simd
 ///   it will also even out the local luminance of hair and background. Adding the
 ///   skin mask means giving the whole colour stage a face dependency it otherwise
 ///   does not have, and the colour stage runs *before* the skin stage anyway.
-/// * Every constant (the stop, the two WB gains, the two window pivots, the two
-///   gammas, the contrast mix, the vibrance protection) is argued from what the
-///   operation physically is and is **not tuned against a retoucher's eye** — the
-///   same disclosure the "Mặt" (ADR-0010) and "Mắt / Răng" (ADR-0011) groups make.
-///   What is measured is that the GPU computes the documented formula.
-/// * Two of the eighteen (`curves`, `autoDodgeBurn`) are still one-directional,
-///   argued in ``ColorSliders`` and docs/ADR-0016 rather than left as an
-///   omission. The other sixteen are signed, and their negative halves carry the
-///   **same** untuned constants as their positive halves — nobody has looked at a
-///   −100 render either.
+/// * `curves` and `autoDodgeBurn` are one-directional, argued in ``ColorSliders`` and
+///   docs/ADR-0016.
 /// * "Curves" is the amount of a fixed film curve, not a knot editor
 ///   (``ColorToneCurve``), and its per-channel split moves the white balance
 ///   slightly at high values — that is what the look is.
-/// * HSL is per-band **saturation** only; per-band lightness and hue rotation are
-///   16 more keys and are not shipped.
 ///
 /// ## Flags
 /// Gated by `RPEngineFeatureFlags.colorSliders` alone. **No shared kernel flag**:
@@ -134,12 +119,13 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     private let downsamplePipeline: any MTLComputePipelineState
     private let boxHPipeline: any MTLComputePipelineState
     private let boxVPipeline: any MTLComputePipelineState
+    private let statisticsPipeline: any MTLComputePipelineState
+    private let resolvePipeline: any MTLComputePipelineState
 
     /// The curve LUT in the exact float32 values that were uploaded, so the
     /// golden reference reads the same numbers the GPU does and the comparison
     /// measures the kernel rather than the table.
     let curveTable: [Float]
-    private let straightTable = ColorToneCurve.drawnTable([:])
     private let curveTexture: any MTLTexture
 
     /// The contour mask's lobes, re-filled on every encode and always bound at
@@ -212,6 +198,8 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         self.downsamplePipeline = try context.computePipeline("rp_color_luma_downsample")
         self.boxHPipeline = try context.computePipeline("rp_color_box_h")
         self.boxVPipeline = try context.computePipeline("rp_color_box_v")
+        self.statisticsPipeline = try context.computePipeline("rp_color_statistics")
+        self.resolvePipeline = try context.computePipeline("rp_color_resolve")
         let table = ColorToneCurve.table()
         self.curveTable = table
         self.curveTexture = try Self.makeCurveTexture(table, device: context.device)
@@ -225,6 +213,7 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         _ = try context.computePipeline("rp_render_copy")
         for function in [
             "rp_color_composite", "rp_color_luma_downsample", "rp_color_box_h", "rp_color_box_v",
+            "rp_color_statistics", "rp_color_resolve",
         ] {
             _ = try context.computePipeline(function)
         }
@@ -237,7 +226,7 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     /// thing in this node that needs a face, and it is default-off twice over:
     /// `RPEngineFeatureFlags.contourSliders` and three sliders at 0.
     public func isActive(for request: RenderRequest) -> Bool {
-        if !sliders(for: request).isIdentity { return true }
+        if !sliders(for: request).isIdentity || presetShift(for: request) != nil { return true }
         return !contourLobes(for: request).isEmpty
     }
 
@@ -246,6 +235,21 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         case .color: ColorSliders(request.editState)
         case .look: ColorSliders(request.editState.scaledLook)
         }
+    }
+
+    /// The preset's own white balance, reached from the one this RAW photo had when the
+    /// preset went on; what the user has moved since is already in the picture below.
+    func presetShift(for request: RenderRequest) -> simd_double3x3? {
+        let state = request.editState
+        guard layer == .look, let asShot = request.asShotWhiteBalance, state.lookAmount > 0,
+            let wanted = sliders(for: request).presetWhiteBalance
+        else { return nil }
+        let anchor = state.lookAnchor
+        let from = AsShotWhiteBalance(
+            kelvin: RAWDeveloper.kelvin(slider: anchor.temperature / 100, asShot: asShot.kelvin),
+            tint: asShot.tint + anchor.tint / 100 * RAWDeveloper.tintUnits)
+        guard from != wanted else { return nil }
+        return ColorResponse.whiteBalance(from: from, to: wanted, amount: state.lookAmount / 100)
     }
 
     /// The contour lobes for a request, or `[]` when the feature flag is off,
@@ -299,7 +303,8 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
     ) throws {
         let sliders = sliders(for: request)
         let lobes = contourLobes(for: request)
-        guard !sliders.isIdentity || !lobes.isEmpty else {
+        let shift = presetShift(for: request)
+        guard !sliders.isIdentity || shift != nil || !lobes.isEmpty else {
             // Not reachable through RenderGraph (isActive gates it), but a direct
             // caller must still get the picture rather than an empty texture.
             try RenderGraph.encodeCopy(
@@ -337,6 +342,17 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
             }
         }
 
+        var params = ColorParams(
+            sliders, size: (width, height), analysisSize: analysisSize,
+            contourLobeCount: lobes.count,
+            referenceColorTemperatureKelvin: request.referenceColorTemperatureKelvin,
+            presetShift: shift, developsExposure: layer == .look)
+        let tables = try buffer(
+            params.usesProPhoto == 0
+                ? [0] : ColorResponse.build(sliders, developsExposure: layer == .look))
+        let curves = try encodeToneCurves(
+            into: commandBuffer, source: source, sliders: sliders, tables: tables)
+
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return }
         encoder.setComputePipelineState(compositePipeline)
         encoder.setTexture(source, index: 0)
@@ -347,23 +363,76 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
         encoder.setTexture(analysis?.big ?? curveTexture, index: 2)
         encoder.setTexture(analysis?.small ?? curveTexture, index: 3)
         encoder.setTexture(destination, index: 4)
-        var params = ColorParams(
-            sliders, size: (width, height), analysisSize: analysisSize,
-            contourLobeCount: lobes.count,
-            referenceColorTemperatureKelvin: request.referenceColorTemperatureKelvin)
         encoder.setBytes(&params, length: MemoryLayout<ColorParams>.stride, index: 0)
         encoder.setBuffer(lobeBuffer, offset: 0, index: 1)
-        // Always bound; read only when `drawnCurve` is 1.
-        let drawn = sliders.toneCurves.isEmpty
-            ? straightTable : ColorToneCurve.drawnTable(sliders.toneCurves)
-        drawn.withUnsafeBytes {
-            encoder.setBytes($0.baseAddress!, length: $0.count, index: 2)
-        }
+        encoder.setBuffer(tables, offset: 0, index: 2)
+        encoder.setBuffer(curves ?? tables, offset: 0, index: 3)
         let dispatch = MetalContext.threadgroups(
             forWidth: width, height: height, pipeline: compositePipeline)
         encoder.dispatchThreadgroups(
             dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
         encoder.endEncoding()
+    }
+
+    // MARK: - Tone curves
+
+    private func buffer(_ values: [Float]) throws -> any MTLBuffer {
+        let length = values.count * MemoryLayout<Float>.stride
+        guard let made = values.withUnsafeBytes({
+            context.device.makeBuffer(bytes: $0.baseAddress!, length: length, options: .storageModeShared)
+        }) else { throw MetalContext.Failure.cannotMakeBuffer(bytes: length) }
+        return made
+    }
+
+    /// The two curves of `rp_color_resolve` for this picture; `nil` when no tone slider
+    /// needs them. A few kB per render, so two renders at once never share them.
+    private func encodeToneCurves(
+        into commandBuffer: any MTLCommandBuffer, source: any MTLTexture, sliders: ColorSliders,
+        tables: any MTLBuffer
+    ) throws -> (any MTLBuffer)? {
+        guard sliders.movesTones else { return nil }
+        // Metal hands out new buffers filled with zeros.
+        let countBytes = 3 * Self.toneBins * MemoryLayout<UInt32>.stride
+        let curveBytes = 2 * ColorResponse.count * MemoryLayout<Float>.stride
+        guard
+            let counts = context.device.makeBuffer(length: countBytes, options: .storageModePrivate),
+            let curves = context.device.makeBuffer(length: curveBytes, options: .storageModeShared)
+        else { throw MetalContext.Failure.cannotMakeBuffer(bytes: countBytes + curveBytes) }
+        guard let blit = commandBuffer.makeBlitCommandEncoder() else { return nil }
+        blit.fill(buffer: counts, range: 0..<countBytes, value: 0)
+        blit.endEncoding()
+        if sliders.needsStatistics {
+            let size = Self.analysisSize(width: source.width, height: source.height)
+            encodeCompute(commandBuffer, statisticsPipeline, width: size.width, height: size.height) {
+                var params = ColorStatisticsParams(
+                    toProPhoto: ColorParams.float(ColorResponse.toProPhoto),
+                    sourceSize: SIMD2(UInt32(source.width), UInt32(source.height)),
+                    analysisSize: SIMD2(UInt32(size.width), UInt32(size.height)))
+                $0.setTexture(source, index: 0)
+                $0.setBuffer(counts, offset: 0, index: 0)
+                $0.setBytes(&params, length: MemoryLayout<ColorStatisticsParams>.stride, index: 1)
+            }
+        }
+        encodeCompute(commandBuffer, resolvePipeline, width: 1, height: 1) {
+            $0.setBuffer(counts, offset: 0, index: 0)
+            $0.setBuffer(tables, offset: 0, index: 1)
+            $0.setBuffer(curves, offset: 0, index: 2)
+        }
+        lock.withLock { lastCurves = curves }
+        return curves
+    }
+
+    static let toneBins = 256
+    private var lastCurves: (any MTLBuffer)?
+    /// The curves of the most recent `encode` that made some, for the golden test.
+    func debugToneCurves() -> [Float]? {
+        lock.withLock {
+            lastCurves.map {
+                Array(UnsafeBufferPointer(
+                    start: $0.contents().assumingMemoryBound(to: Float.self),
+                    count: 2 * ColorResponse.count))
+            }
+        }
     }
 
     // MARK: - Auto D&B analysis
@@ -519,24 +588,24 @@ struct ColorParams {
     var hueB: SIMD4<Float>
     var luminanceA: SIMD4<Float>
     var luminanceB: SIMD4<Float>
-    /// Per zone: the RGB to add at full weight, already scaled by saturation.
+    /// Per zone, ``ColorResponse/grade(_:)``.
     var tintShadows: SIMD4<Float>
     var tintMidtones: SIMD4<Float>
     var tintHighlights: SIMD4<Float>
     var tintGlobal: SIMD4<Float>
     /// The "Nhiệt độ" slider's Bradford adaptation gain in linear sRGB, built by
-    /// ``WhiteBalance/linearRGBGain(amount:neutralKelvin:)`` — the whole of the
-    /// colour science is paid once per render here, and the kernel gets a 3×3.
+    /// ``WhiteBalance/linearRGBGain(amount:neutralKelvin:)``.
     /// Exactly `identity` at `wbTemperature == 0` (docs/ADR-0023).
     var wbMatrix: simd_float3x3
-    /// ``ColorCalibration/matrix(_:)``, read when `movesPrimaries` is 1.
-    var calibration: simd_float3x3
+    /// ``ColorCalibration/matrix(_:)``.
+    var primaries: simd_float3x3
+    /// A preset's white balance, read when `shiftsWhite` is 1.
+    var presetShift: simd_float3x3
+    var toProPhoto: simd_float3x3
+    var fromProPhoto: simd_float3x3
     var size: SIMD2<UInt32>
     var analysisSize: SIMD2<UInt32>
     var exposure: Float
-    var contrast: Float
-    var highlights: Float
-    var shadows: Float
     var wbTemperature: Float
     var wbTint: Float
     var vibrance: Float
@@ -545,70 +614,59 @@ struct ColorParams {
     var autoDodgeBurn: Float
     var curveLUTSize: UInt32
     /// Number of ``ContourLobe`` entries in buffer 1. 0 turns the whole contour
-    /// branch off in the kernel. The three "Tạo khối" amounts are **not** here:
-    /// each lobe already carries its region's amount in `strength`.
+    /// branch off in the kernel.
     var contourLobeCount: UInt32
-    var whites: Float
-    var blacks: Float
-    /// The luma exponent `gradeBalance` stands for.
-    var gradeGamma: Float
-    var drawnCurve: UInt32
-    var movesPrimaries: UInt32
+    var mixesPrimaries: UInt32
+    var mixesBands: UInt32
+    var develops: UInt32
+    var movesLight: UInt32
+    var movesTones: UInt32
+    var drawsChannels: UInt32
+    var tintsZones: UInt32
+    var usesProPhoto: UInt32
+    var shiftsWhite: UInt32
 
-    /// How far a zone's tint moves a channel at saturation 100.
-    static let tintStrength = 0.5
-
-    /// The pure hue with its own luma taken out, so a tint colours without
-    /// brightening.
-    static func tint(_ tint: ZoneTint) -> SIMD4<Float> {
-        guard tint.saturation > 0 else { return .zero }
-        func ramp(_ offset: Double) -> Double {
-            let k = (offset + tint.hue / 60).truncatingRemainder(dividingBy: 6)
-            return 1 - min(max(min(k, 4 - k), 0), 1)
-        }
-        let rgb = SIMD3(ramp(5), ramp(3), ramp(1))
-        let luma = (rgb * SIMD3(0.2126, 0.7152, 0.0722)).sum()
-        let scaled = (rgb - luma) * tint.saturation / 100 * tintStrength
-        return SIMD4(Float(scaled.x), Float(scaled.y), Float(scaled.z), 0)
+    static func float(_ m: simd_double3x3) -> simd_float3x3 {
+        simd_float3x3(
+            SIMD3<Float>(m.columns.0), SIMD3<Float>(m.columns.1), SIMD3<Float>(m.columns.2))
     }
 
+    /// - Parameter developsExposure: a preset's exposure is made before the camera
+    ///   profile's tone curve, as Lightroom makes it. The photo's own is a plain gain on
+    ///   light, which is what ``ColorMatch`` solves for.
     init(
         _ sliders: ColorSliders, size: (Int, Int), analysisSize: SIMD2<UInt32>,
-        contourLobeCount: Int = 0, referenceColorTemperatureKelvin: Double? = nil
+        contourLobeCount: Int = 0, referenceColorTemperatureKelvin: Double? = nil,
+        presetShift: simd_double3x3? = nil, developsExposure: Bool = false
     ) {
-        func amount(_ band: HueBand) -> Float { Float(sliders[band] / 100) }
-        self.hslA = SIMD4<Float>(amount(.red), amount(.orange), amount(.yellow), amount(.green))
-        self.hslB = SIMD4<Float>(amount(.aqua), amount(.blue), amount(.purple), amount(.magenta))
         func bands(_ values: [Double], from start: Int) -> SIMD4<Float> {
             SIMD4((0..<4).map { Float(values[start + $0] / 100) })
         }
+        func flag(_ value: Bool) -> UInt32 { value ? 1 : 0 }
+        func vector(_ v: SIMD3<Double>) -> SIMD4<Float> {
+            SIMD4(Float(v.x), Float(v.y), Float(v.z), 0)
+        }
+        self.hslA = bands(sliders.hsl, from: 0)
+        self.hslB = bands(sliders.hsl, from: 4)
         self.hueA = bands(sliders.hslHue, from: 0)
         self.hueB = bands(sliders.hslHue, from: 4)
         self.luminanceA = bands(sliders.hslLuminance, from: 0)
         self.luminanceB = bands(sliders.hslLuminance, from: 4)
-        self.tintShadows =
-            Self.tint(sliders.tints[0]) + Self.tint(ColorCalibration.shadowTint(sliders.calibration))
-        self.tintMidtones = Self.tint(sliders.tints[1])
-        self.tintHighlights = Self.tint(sliders.tints[2])
-        self.tintGlobal = Self.tint(sliders.tints[3])
-        self.whites = Float(sliders.whites / 100)
-        self.blacks = Float(sliders.blacks / 100)
-        self.gradeGamma = Float(exp2(-sliders.gradeBalance / 100))
-        self.drawnCurve = sliders.toneCurves.isEmpty ? 0 : 1
-        self.movesPrimaries = sliders.movesPrimaries ? 1 : 0
-        let primaries = ColorCalibration.matrix(sliders.calibration)
-        self.calibration = simd_float3x3(
-            SIMD3<Float>(primaries.columns.0), SIMD3<Float>(primaries.columns.1),
-            SIMD3<Float>(primaries.columns.2))
+        let grade = ColorResponse.grade(sliders)
+        self.tintShadows = vector(grade.shadows)
+        self.tintMidtones = vector(grade.midtones)
+        self.tintHighlights = vector(grade.highlights)
+        self.tintGlobal = vector(grade.global)
         self.wbMatrix = WhiteBalance.matrix(
             amount: sliders.wbTemperature / 100,
             neutralKelvin: WhiteBalance.neutralKelvin(referenceColorTemperatureKelvin))
+        self.primaries = Self.float(ColorCalibration.matrix(sliders.calibration))
+        self.presetShift = Self.float(presetShift ?? matrix_identity_double3x3)
+        self.toProPhoto = Self.float(ColorResponse.toProPhoto)
+        self.fromProPhoto = Self.float(ColorResponse.fromProPhoto)
         self.size = SIMD2<UInt32>(UInt32(size.0), UInt32(size.1))
         self.analysisSize = analysisSize
-        self.exposure = Float(sliders.exposure / 100)
-        self.contrast = Float(sliders.contrast / 100)
-        self.highlights = Float(sliders.highlights / 100)
-        self.shadows = Float(sliders.shadows / 100)
+        self.exposure = developsExposure ? 0 : Float(sliders.exposure / 100)
         self.wbTemperature = Float(sliders.wbTemperature / 100)
         self.wbTint = Float(sliders.wbTint / 100)
         self.vibrance = Float(sliders.vibrance / 100)
@@ -617,7 +675,27 @@ struct ColorParams {
         self.autoDodgeBurn = Float(sliders.autoDodgeBurn / 100)
         self.curveLUTSize = UInt32(ColorToneCurve.size)
         self.contourLobeCount = UInt32(contourLobeCount)
+        self.mixesPrimaries = flag(sliders.movesPrimaries)
+        self.shiftsWhite = flag(presetShift != nil)
+        self.mixesBands = flag(sliders.mixesBands)
+        self.develops = flag(developsExposure && sliders.exposure != 0)
+        self.movesLight = flag(sliders.highlights != 0 || sliders.shadows != 0)
+        self.movesTones = flag(
+            sliders.whites != 0 || sliders.blacks != 0 || sliders.contrast != 0
+                || sliders.toneCurves[.rgb] != nil)
+        self.drawsChannels = flag(
+            [ToneCurve.Channel.red, .green, .blue].contains { sliders.toneCurves[$0] != nil })
+        self.tintsZones = flag(!grade.isIdentity)
+        self.usesProPhoto = flag(
+            mixesPrimaries + mixesBands + develops + movesLight + movesTones + drawsChannels
+                + tintsZones + shiftsWhite > 0 || sliders.vibrance != 0 || sliders.saturation != 0)
     }
+}
+
+struct ColorStatisticsParams {
+    var toProPhoto: simd_float3x3
+    var sourceSize: SIMD2<UInt32>
+    var analysisSize: SIMD2<UInt32>
 }
 
 struct ColorAnalysisParams {

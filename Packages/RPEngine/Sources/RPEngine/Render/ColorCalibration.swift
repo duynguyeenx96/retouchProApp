@@ -3,7 +3,7 @@ import RPCore
 import simd
 
 /// Lightroom's "Camera Calibration": where pure red, green and blue sit, and a
-/// green–magenta tint in the shadows (docs/ADR-0035).
+/// green–magenta tint in the shadows (docs/ADR-0035, docs/ADR-0062).
 public enum CalibrationAxis: Int, Sendable, CaseIterable {
     case redHue, redSaturation, greenHue, greenSaturation, blueHue, blueSaturation, shadowTint
 
@@ -35,30 +35,15 @@ public enum CalibrationAxis: Int, Sendable, CaseIterable {
 }
 
 enum ColorCalibration {
-    /// How much of the neighbouring primary is mixed in at hue ±100, linear light.
-    static let hueMax = 0.35
-    /// How far a primary moves from grey at saturation ±100.
-    static let saturationMax = 0.30
     /// Zone saturation "Sắc độ vùng tối" stands for at ±100.
     static let shadowTintMax = 50.0
 
-    /// Linear RGB → linear RGB. Moves the three primaries, then rescales them so
-    /// that they still add up to white: every grey stays exactly where it was.
+    /// Linear ProPhoto RGB before the tone curve. Every grey stays exactly where it was.
     /// `values` are −100…100 in ``CalibrationAxis`` order.
     static func matrix(_ values: [Double]) -> simd_double3x3 {
-        guard values.prefix(6).contains(where: { $0 != 0 }) else { return matrix_identity_double3x3 }
-        var columns = simd_double3x3()
-        for primary in 0..<3 {
-            let hue = values[primary * 2] / 100
-            let saturation = values[primary * 2 + 1] / 100
-            var colour = SIMD3<Double>()
-            colour[primary] = 1
-            colour[(primary + (hue > 0 ? 1 : 2)) % 3] += abs(hue) * hueMax
-            let grey = SIMD3(repeating: colour.sum() / 3)
-            columns[primary] = grey + (colour - grey) * (1 + saturation * saturationMax)
+        zip(values, LightroomTables.calibration).reduce(matrix_identity_double3x3) {
+            $0 + ColorResponse.matrix($1.1) * ($1.0 / 100)
         }
-        let scale = columns.inverse * SIMD3<Double>(repeating: 1)
-        return columns * simd_double3x3(diagonal: scale)
     }
 
     static func shadowTint(_ values: [Double]) -> ZoneTint {
@@ -79,18 +64,40 @@ struct ParametricCurve: Sendable, Equatable {
 
     var isIdentity: Bool { shadows == 0 && darks == 0 && lights == 0 && highlights == 0 }
 
-    /// Each region is a smooth bump whose height follows its width; black and
-    /// white stay, and the result never turns back down.
+    /// Each region as Camera Raw was measured to bend it, placed by the splits. Black and
+    /// white stay.
     func value(at x: Double) -> Double {
+        typealias T = LightroomTables
         let (s, m, h) = (shadowSplit / 100, midtoneSplit / 100, highlightSplit / 100)
-        func bump(_ low: Double, _ peak: Double, _ high: Double) -> Double {
-            guard x > low, x < high else { return 0 }
-            let t = x < peak ? (x - low) / (peak - low) : (high - x) / (high - peak)
-            return 0.4 * min(peak - low, high - peak) * t * t * (3 - 2 * t)
+        /// - Parameters:
+        ///   - places: where the standard places 0, ¼ (or ½), ½ (or ¾) and 1 are now.
+        ///   - isDark: the region sits below the middle.
+        func region(
+            _ amount: Double, _ up: [[Int16]], _ down: [[Int16]], places: [Double],
+            width: Double, isDark: Bool
+        ) -> Double {
+            guard amount != 0 else { return 0 }
+            let at = ColorResponse.interpolate(
+                x, places, isDark ? [0, 0.25, 0.5, 1] : [0, 0.5, 0.75, 1])
+            let table = amount > 0 ? up : down
+            let t = min(max(((isDark ? at : 1 - at) - 0.3) / 0.2, 0), 1)
+            let near = 1 - 0.5 * t * t * (3 - 2 * t)
+            return ColorResponse.measured(table[0], table[1], amount: amount / 100, at)
+                * (1 + (width - 1) * near)
         }
-        return x + shadows / 100 * bump(0, 0.75 * s, m) + darks / 100 * bump(0, (s + m) / 2, h)
-            + lights / 100 * bump(s, (m + h) / 2, 1)
-            + highlights / 100 * bump(m, 1 - 0.75 * (1 - h), 1)
+        return x
+            + region(
+                shadows, T.parametricShadowsUp, T.parametricShadowsDown,
+                places: [0, s, m, 1], width: s / 0.25, isDark: true)
+            + region(
+                darks, T.parametricDarksUp, T.parametricDarksDown,
+                places: [0, m / 2, m, 1], width: m / 0.5, isDark: true)
+            + region(
+                lights, T.parametricLightsUp, T.parametricLightsDown,
+                places: [0, m, (1 + m) / 2, 1], width: (1 - m) / 0.5, isDark: false)
+            + region(
+                highlights, T.parametricHighlightsUp, T.parametricHighlightsDown,
+                places: [0, m, h, 1], width: (1 - h) / 0.25, isDark: false)
     }
 
     var toneCurve: ToneCurve {

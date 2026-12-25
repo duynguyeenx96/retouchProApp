@@ -3,9 +3,8 @@ import Foundation
 /// A tone curve drawn with points, on Lightroom's 0…255 scale
 /// (docs/ADR-0032).
 ///
-/// Monotone cubic between the points (Fritsch–Carlson), so a curve never dips
-/// or overshoots where its points do not, and flat before the first point and
-/// after the last. Stored in a colour section as an array of `[x, y]` pairs.
+/// A natural cubic spline through the points, as Lightroom draws them (docs/ADR-0062),
+/// and flat before the first point and after the last. Stored in a colour section as an array of `[x, y]` pairs.
 public struct ToneCurve: Hashable, Sendable {
     public struct Point: Hashable, Sendable {
         public var x: Double
@@ -72,31 +71,29 @@ public struct ToneCurve: Hashable, Sendable {
         let t = (x - a.x) / h
         let t2 = t * t
         let t3 = t2 * t
-        return (2 * t3 - 3 * t2 + 1) * a.y + (t3 - 2 * t2 + t) * h * slopes[i]
-            + (3 * t2 - 2 * t3) * b.y + (t3 - t2) * h * slopes[i + 1]
+        return Self.clamp(
+            (2 * t3 - 3 * t2 + 1) * a.y + (t3 - 2 * t2 + t) * h * slopes[i]
+                + (3 * t2 - 2 * t3) * b.y + (t3 - t2) * h * slopes[i + 1])
     }
 
+    /// The slope at every point that makes the curvature continuous, and zero at the ends.
     private var slopes: [Double] {
+        let widths = zip(points, points.dropFirst()).map { $1.x - $0.x }
         let secants = zip(points, points.dropFirst()).map { ($1.y - $0.y) / ($1.x - $0.x) }
-        var slopes = [secants[0]]
-        for i in 1..<max(1, secants.count) where i < secants.count {
-            let (a, b) = (secants[i - 1], secants[i])
-            slopes.append(a * b <= 0 ? 0 : (a + b) / 2)
+        let last = points.count - 1
+        var upper = [0.5]
+        var right = [1.5 * secants[0]]
+        for i in 1..<max(1, last) where i < last {
+            let (before, after) = (1 / widths[i - 1], 1 / widths[i])
+            let pivot = 2 * (before + after) - before * upper[i - 1]
+            upper.append(after / pivot)
+            right.append(
+                (3 * (secants[i - 1] * before + secants[i] * after) - before * right[i - 1]) / pivot)
         }
-        slopes.append(secants[secants.count - 1])
-        for (i, secant) in secants.enumerated() {
-            guard secant != 0 else {
-                slopes[i] = 0
-                slopes[i + 1] = 0
-                continue
-            }
-            let a = slopes[i] / secant
-            let b = slopes[i + 1] / secant
-            let size = (a * a + b * b).squareRoot()
-            if size > 3 {
-                slopes[i] = 3 / size * a * secant
-                slopes[i + 1] = 3 / size * b * secant
-            }
+        var slopes = [Double](repeating: 0, count: points.count)
+        slopes[last] = (3 * secants[last - 1] - right[last - 1]) / (2 - upper[last - 1])
+        for i in stride(from: last - 1, through: 0, by: -1) {
+            slopes[i] = right[i] - upper[i] * slopes[i + 1]
         }
         return slopes
     }
@@ -194,11 +191,14 @@ public enum GradeZone: String, CaseIterable, Sendable {
     public var saturationKey: String { "grade\(rawValue)Sat" }
     /// Which side the split between shadows and highlights leans to.
     public static let balanceKey = "gradeBalance"
+    /// How far the zones overlap, −50…50. Presets only.
+    public static let blendingKey = "gradeBlending"
 
     /// Values that say *where* and not *how much*: a preset at half strength
     /// keeps them whole.
     public static let placementKeys = Set(
-        allCases.map(\.hueKey) + [balanceKey] + effectPlacement.map(\.key))
+        allCases.map(\.hueKey) + [balanceKey, blendingKey] + effectPlacement.map(\.key)
+            + [EditState.PresetWhiteBalance.kelvin, EditState.PresetWhiteBalance.tint])
 
     /// The same for a vignette and grain (docs/ADR-0036), each with the amount it
     /// belongs to.

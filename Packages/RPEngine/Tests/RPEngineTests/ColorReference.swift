@@ -349,48 +349,11 @@ enum ColorReference {
         let xyz = mul(coneInverse, mul(diagonal, coneMatrix))
         return mul(xyzToRGB, mul(xyz, rgbToXYZ))
     }
-    static let highlightGamma = 1.45
-    static let highlightPivot = 0.45
-    static let shadowGamma = 0.65
-    static let shadowPivot = 0.55
-    static let contrastMax = 0.50
-    static let vibranceMax = 1.0
-    static let vibranceSkinProtect = 0.6
-    static let vibranceSkinHue = 25.0
-    static let vibranceSkinHalfWidth = 40.0
-    static let saturationMax = 1.0
-    static let hslSatMax = 1.0
-    static let hslBandHalfWidth = 60.0
     static let dnbGain = 18.0
     static let dodgeGamma = 0.8091
     static let burnGamma = 1.2199
     static let contourDodgeGamma = 0.60
     static let contourBurnGamma = 1.60
-
-    static let whitesMax = 0.15
-    static let blacksMax = 0.10
-    static let hslHueMax = 30.0
-    static let hslLuminanceMax = 0.75
-    static let hslLuminanceChroma = 0.30
-    static let tintStrength = 0.5
-
-    /// The hue turned by `degrees` at the same value and saturation, then moved
-    /// back to the luma it had.
-    static func rotated(_ c: (Double, Double, Double), degrees: Double) -> (Double, Double, Double) {
-        let hi = max(c.0, max(c.1, c.2))
-        let lo = min(c.0, min(c.1, c.2))
-        guard hi > 0 else { return c }
-        let turned = hsvToRGB(hue: hue(c) + degrees, s: (hi - lo) / hi, v: hi)
-        let back = luminance(c) - luminance(turned)
-        return (turned.0 + back, turned.1 + back, turned.2 + back)
-    }
-
-    static func tint(_ t: ZoneTint, weight: Double) -> (Double, Double, Double) {
-        let pure = hsvToRGB(hue: t.hue, s: 1, v: 1)
-        let k = weight * t.saturation / 100 * tintStrength
-        let y = luminance(pure)
-        return ((pure.0 - y) * k, (pure.1 - y) * k, (pure.2 - y) * k)
-    }
 
     static let lumaWeights = (r: 0.2126, g: 0.7152, b: 0.0722)
 
@@ -425,22 +388,6 @@ enum ColorReference {
         return h < 0 ? h + 360 : h
     }
 
-    static func bandWeight(hue: Double, centre: Double, halfWidth: Double) -> Double {
-        var d = abs(hue - centre)
-        d = min(d, 360 - d)
-        return max(0, 1 - d / halfWidth)
-    }
-
-    static func saturation(_ c: (Double, Double, Double), _ k: Double) -> (Double, Double, Double) {
-        let g = luminance(c)
-        return (g + (c.0 - g) * (1 + k), g + (c.1 - g) * (1 + k), g + (c.2 - g) * (1 + k))
-    }
-
-    static func smoothstep(_ edge0: Double, _ edge1: Double, _ x: Double) -> Double {
-        let t = clamp01((x - edge0) / (edge1 - edge0))
-        return t * t * (3 - 2 * t)
-    }
-
     static func clamp01(_ v: Double) -> Double { min(max(v, 0), 1) }
 
     static func mix(
@@ -457,45 +404,28 @@ enum ColorReference {
 
     /// Amounts in 0…1, the way the kernel receives them.
     struct Amounts {
-        var exposure = 0.0, contrast = 0.0, highlights = 0.0, shadows = 0.0
-        var wbTemperature = 0.0, wbTint = 0.0, vibrance = 0.0, saturation = 0.0
+        var exposure = 0.0, wbTemperature = 0.0, wbTint = 0.0
         var curves = 0.0, autoDodgeBurn = 0.0
-        var hsl: [Double] = []
-        var whites = 0.0, blacks = 0.0, balance = 0.0
-        var hslHue: [Double] = [], hslLuminance: [Double] = []
-        var tints: [ZoneTint] = []
-        var curves3: [ToneCurve.Channel: ToneCurve] = [:]
-        var calibration: [Double] = []
+        /// Everything Lightroom has a slider for, read by ``ReferenceGrade``.
+        var sliders: ColorSliders
+        /// A preset's exposure is made before the tone curve.
+        var developsExposure: Bool
         /// The photograph's own neutral (docs/ADR-0023). `RenderRequest`
         /// carries it; D65 when it carries nothing.
         var neutralKelvin = 6500.0
+        /// A preset's white balance.
+        var presetShift: simd_double3x3?
 
-        init(_ sliders: ColorSliders, neutralKelvin: Double = 6500) {
+        init(_ sliders: ColorSliders, neutralKelvin: Double = 6500, developsExposure: Bool = false) {
             self.neutralKelvin = neutralKelvin
-            exposure = sliders.exposure / 100
-            contrast = sliders.contrast / 100
-            highlights = sliders.highlights / 100
-            shadows = sliders.shadows / 100
+            self.developsExposure = developsExposure
+            self.sliders = sliders
+            exposure = developsExposure ? 0 : sliders.exposure / 100
             wbTemperature = sliders.wbTemperature / 100
             wbTint = sliders.wbTint / 100
-            vibrance = sliders.vibrance / 100
-            saturation = sliders.saturation / 100
             curves = sliders.curves / 100
             autoDodgeBurn = sliders.autoDodgeBurn / 100
-            hsl = sliders.hsl.map { $0 / 100 }
-            whites = sliders.whites / 100
-            blacks = sliders.blacks / 100
-            balance = sliders.gradeBalance / 100
-            hslHue = sliders.hslHue.map { $0 / 100 }
-            hslLuminance = sliders.hslLuminance.map { $0 / 100 }
-            tints = sliders.tints
-            calibration = sliders.calibration
-            curves3 = sliders.toneCurves
         }
-
-        /// **Absolute**, matching the kernel: with signed bands a plain sum
-        /// cancels `+50 red, −50 aqua` into "no HSL" (docs/ADR-0016).
-        var hslAbsoluteTotal: Double { hsl.reduce(0) { $0 + abs($1) } }
     }
 
     /// `rp_color_composite` in `Double`.
@@ -512,21 +442,15 @@ enum ColorReference {
         amounts a: Amounts, curveTable: [Float], contourLobes: [ContourLobe] = []
     ) -> [Float] {
         var out = source
-        let active =
-            abs(a.exposure) + abs(a.contrast) + abs(a.highlights) + abs(a.shadows)
-            + abs(a.wbTemperature) + abs(a.wbTint) + abs(a.vibrance) + abs(a.saturation)
-            + a.curves + a.autoDodgeBurn + a.hslAbsoluteTotal + abs(a.whites) + abs(a.blacks)
-            + (a.hslHue + a.hslLuminance).reduce(0) { $0 + abs($1) }
-            + a.tints.reduce(0) { $0 + $1.saturation } + Double(a.curves3.count)
-            + a.calibration.reduce(0) { $0 + abs($1) }
-        guard active > 0 || !contourLobes.isEmpty else { return out }
+        guard !a.sliders.isIdentity || a.presetShift != nil || !contourLobes.isEmpty else { return out }
 
         // Uniform over the frame, exactly as ColorParams computes it once per
         // render on the CPU.
         let wb = whiteBalanceMatrix(amount: a.wbTemperature, neutralKelvin: a.neutralKelvin)
 
-        let primaries = ColorCalibration.matrix(a.calibration)
-        let shadowTint = ColorCalibration.shadowTint(a.calibration)
+        let grade = ReferenceGrade(
+            a.sliders, source: source, width: width, height: height,
+            developsExposure: a.developsExposure, shift: a.presetShift)
 
         for y in 0..<height {
             for x in 0..<width {
@@ -564,9 +488,7 @@ enum ColorReference {
                 }
 
                 // 2. Exposure + White Balance, in linear light.
-                if a.exposure != 0 || a.wbTemperature != 0 || a.wbTint != 0
-                    || a.calibration.prefix(6).contains(where: { $0 != 0 })
-                {
+                if a.exposure != 0 || a.wbTemperature != 0 || a.wbTint != 0 {
                     var lin = (toLinear(c.0), toLinear(c.1), toLinear(c.2))
                     let e = pow(2, a.exposure * exposureStops)
                     lin = (lin.0 * e, lin.1 * e, lin.2 * e)
@@ -579,47 +501,18 @@ enum ColorReference {
                     var white = apply(wb, (1.0, 1.0, 1.0))
                     white = (white.0 * tint.0, white.1 * tint.1, white.2 * tint.2)
                     let norm = max(luminance(white), 1e-4)
-                    let moved =
-                        primaries * SIMD3(adapted.0 / norm, adapted.1 / norm, adapted.2 / norm)
-                    c = (toSRGB(moved.x), toSRGB(moved.y), toSRGB(moved.z))
-                }
-
-                // 3/4. Highlights and Shadows.
-                // The sign picks the gamma (g or 1/g), the magnitude is the mix.
-                let luma = luminance(c)
-                if a.highlights != 0 {
-                    let w = smoothstep(highlightPivot, 1, luma)
-                    let g = a.highlights < 0 ? highlightGamma : 1 / highlightGamma
-                    c = mix(c, powEach(c, g), abs(a.highlights) * w)
-                }
-                if a.shadows != 0 {
-                    let w = 1 - smoothstep(0, shadowPivot, luma)
-                    let g = a.shadows > 0 ? shadowGamma : 1 / shadowGamma
-                    c = mix(c, powEach(c, g), abs(a.shadows) * w)
-                }
-
-                // 4b. Whites and Blacks.
-                if a.whites != 0 || a.blacks != 0 {
-                    func ends(_ v: Double) -> Double {
-                        let x = clamp01(v)
-                        return clamp01(
-                            v + a.whites * whitesMax * pow(x, 3) + a.blacks * blacksMax * pow(1 - x, 3))
-                    }
-                    c = (ends(c.0), ends(c.1), ends(c.2))
-                }
-
-                // 5. Contrast — a negative amount extrapolates away from the
-                //    S-curve, i.e. flattens toward mid-grey.
-                if a.contrast != 0 {
-                    let s = (clamp01(c.0), clamp01(c.1), clamp01(c.2))
-                    let curve = (
-                        s.0 * s.0 * (3 - 2 * s.0), s.1 * s.1 * (3 - 2 * s.1),
-                        s.2 * s.2 * (3 - 2 * s.2)
+                    c = (
+                        toSRGB(adapted.0 / norm), toSRGB(adapted.1 / norm), toSRGB(adapted.2 / norm)
                     )
-                    c = mix(c, curve, a.contrast * contrastMax)
                 }
 
-                // 6. Curves.
+                // 3. The grade.
+                if let grade {
+                    let graded = grade.apply(SIMD3(toLinear(c.0), toLinear(c.1), toLinear(c.2)))
+                    c = (toSRGB(graded.x), toSRGB(graded.y), toSRGB(graded.z))
+                }
+
+                // 4. Curves.
                 if a.curves > 0 {
                     let f = (
                         ColorToneCurve.lookup(curveTable, c.0, channel: 0),
@@ -627,75 +520,6 @@ enum ColorReference {
                         ColorToneCurve.lookup(curveTable, c.2, channel: 2)
                     )
                     c = mix(c, f, a.curves)
-                }
-
-                // 6b. The drawn curves, evaluated exactly rather than sampled.
-                if !a.curves3.isEmpty {
-                    func drawn(_ v: Double, _ channel: ToneCurve.Channel) -> Double {
-                        let shared = a.curves3[.rgb]?.value(at: clamp01(v) * 255) ?? clamp01(v) * 255
-                        return (a.curves3[channel]?.value(at: shared) ?? shared) / 255
-                    }
-                    c = (drawn(c.0, .red), drawn(c.1, .green), drawn(c.2, .blue))
-                }
-
-                // 7. Vibrance.
-                if a.vibrance != 0 {
-                    let hi = max(c.0, max(c.1, c.2))
-                    let lo = min(c.0, min(c.1, c.2))
-                    let sat = (hi - lo) / max(hi, 1e-4)
-                    let skin = bandWeight(
-                        hue: hue(c), centre: vibranceSkinHue, halfWidth: vibranceSkinHalfWidth)
-                    let k =
-                        a.vibrance * vibranceMax * clamp01(1 - sat)
-                        * (1 - vibranceSkinProtect * skin)
-                    c = saturation(c, k)
-                }
-
-                // 8. Saturation.
-                if a.saturation != 0 {
-                    c = saturation(c, a.saturation * saturationMax)
-                }
-
-                // 9. HSL bands. The branch test is absolute; `amountSum` is not.
-                if a.hslAbsoluteTotal > 0 || (a.hslHue + a.hslLuminance).contains(where: { $0 != 0 }) {
-                    let h = hue(c)
-                    var weightSum = 0.0
-                    var amountSum = 0.0
-                    var hueSum = 0.0
-                    var luminanceSum = 0.0
-                    for band in HueBand.allCases {
-                        let w = bandWeight(
-                            hue: h, centre: band.centreDegrees, halfWidth: hslBandHalfWidth)
-                        weightSum += w
-                        amountSum += w * a.hsl[band.rawValue]
-                        hueSum += w * a.hslHue[band.rawValue]
-                        luminanceSum += w * a.hslLuminance[band.rawValue]
-                    }
-                    if weightSum > 0 {
-                        c = rotated(c, degrees: hueSum / weightSum * hslHueMax)
-                        c = saturation(c, (amountSum / weightSum) * hslSatMax)
-                        let chroma = max(c.0, max(c.1, c.2)) - min(c.0, min(c.1, c.2))
-                        let y = min(max(luminance(c), 1e-4), 1)
-                        let stops =
-                            luminanceSum / weightSum * hslLuminanceMax
-                            * smoothstep(0, hslLuminanceChroma, chroma)
-                        let gain = pow(y, pow(2, -stops)) / y
-                        c = (c.0 * gain, c.1 * gain, c.2 * gain)
-                    }
-                }
-
-                // 10. Zone tints.
-                if a.tints.contains(where: { $0.saturation > 0 }) || shadowTint.saturation > 0 {
-                    let y = clamp01(luminance(c))
-                    let t = pow(y, pow(2, -a.balance))
-                    let envelope = 1 - pow(2 * y - 1, 4)
-                    for (zone, weight) in zip(
-                        a.tints + [shadowTint],
-                        [(1 - t) * (1 - t), 2 * t * (1 - t), t * t, 1, (1 - t) * (1 - t)])
-                    {
-                        let add = tint(zone, weight: weight * envelope)
-                        c = (c.0 + add.0, c.1 + add.1, c.2 + add.2)
-                    }
                 }
 
                 out[o] = Float(clamp01(c.0))
@@ -709,7 +533,8 @@ enum ColorReference {
     /// The whole node in `Double`: analysis (when needed) then composite.
     static func renderNode(
         source: [Float], width: Int, height: Int, sliders: ColorSliders, curveTable: [Float],
-        contourLobes: [ContourLobe] = [], neutralKelvin: Double = 6500
+        contourLobes: [ContourLobe] = [], neutralKelvin: Double = 6500,
+        developsExposure: Bool = false
     ) -> [Float] {
         var big: [Double] = []
         var small: [Double] = []
@@ -722,7 +547,9 @@ enum ColorReference {
         }
         return composite(
             source: source, width: width, height: height, big: big, small: small,
-            analysisSize: size, amounts: Amounts(sliders, neutralKelvin: neutralKelvin),
+            analysisSize: size,
+            amounts: Amounts(
+                sliders, neutralKelvin: neutralKelvin, developsExposure: developsExposure),
             curveTable: curveTable, contourLobes: contourLobes)
     }
 

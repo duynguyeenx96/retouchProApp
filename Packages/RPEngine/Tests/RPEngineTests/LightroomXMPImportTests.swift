@@ -105,10 +105,19 @@ struct LightroomXMPImportTests {
         #expect(overrides[ColorSliders.Key.shadows] == 40)
     }
 
-    @Test("An absolute white balance belongs to the raw it came from and is not imported")
-    func absoluteWhiteBalanceIsNotALook() throws {
-        let settings = LightroomXMPSettings(temperatureKelvin: 5000, tint: 75, vibrance: 5)
+    @Test("A preset's own white balance arrives; \"As Shot\" leaves the photo's")
+    func absoluteWhiteBalance() throws {
+        var settings = LightroomXMPSettings(temperatureKelvin: 5000, tint: 75, vibrance: 5)
+        #expect(
+            settings.colorSliderOverrides() == [
+                ColorSliders.Key.vibrance: 5, EditState.PresetWhiteBalance.kelvin: 5000,
+                EditState.PresetWhiteBalance.tint: 75,
+            ])
+        settings.whiteBalance = "As Shot"
         #expect(settings.colorSliderOverrides() == [ColorSliders.Key.vibrance: 5])
+        let read = try LightroomXMPSettings.parse(Data(Self.preset.utf8))
+        #expect(read.whiteBalance == "Custom" && ColorSliders(read.colorSection()).presetWhiteBalance
+            == AsShotWhiteBalance(kelvin: 6389, tint: 17))
     }
 
     @Test("A non-raw sidecar's already-relative IncrementalTemperature is used directly")
@@ -152,7 +161,8 @@ struct LightroomXMPImportTests {
         <x:xmpmeta xmlns:x="adobe:ns:meta/">
          <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
           <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
-            crs:Whites2012="-33" crs:Blacks2012="+22"
+            crs:WhiteBalance="Custom" crs:Temperature="6389" crs:Tint="+17"
+            crs:Whites2012="-33" crs:Blacks2012="+22" crs:ColorGradeBlending="100"
             crs:HueAdjustmentGreen="+56" crs:LuminanceAdjustmentOrange="+5"
             crs:SplitToningShadowHue="197" crs:SplitToningShadowSaturation="13"
             crs:SplitToningHighlightHue="45" crs:SplitToningHighlightSaturation="0"
@@ -181,7 +191,8 @@ struct LightroomXMPImportTests {
                 == EditSection(values: [
                     "whites": -33, "blacks": 22, "hslHueGreen": 56, "hslLumOrange": 5,
                     "gradeShadowHue": 197, "gradeShadowSat": 13, "gradeMidHue": 8, "gradeMidSat": 8,
-                    "gradeBalance": -33, "toneCurve": [[0, 53], [54, 62], [255, 224]],
+                    "gradeBalance": -33, "gradeBlending": 50, "presetKelvin": 6389,
+                    "presetTint": 17, "toneCurve": [[0, 53], [54, 62], [255, 224]],
                 ]))
     }
 
@@ -198,7 +209,7 @@ struct LightroomXMPImportTests {
             #"crs:ShadowTint="-5" crs:RedHue="+25" crs:GreenSaturation="0" crs:BlueSaturation="-32""#)
         #expect(
             calibrated
-                == EditSection(values: ["calShadowTint": -5, "calRedHue": 25, "calBlueSat": -32]))
+                == EditSection(values: ["calRedHue": 25, "calBlueSat": -32]))
 
         let regions = #"crs:ParametricShadows="43" crs:ParametricShadowSplit="29""#
         let curve = try #require(try section(regions).toneCurve(.rgb))
@@ -223,7 +234,7 @@ struct LightroomXMPImportTests {
             )
                 == EditSection(values: [
                     "texture": -22, "clarity": 7, "dehaze": -2, "grain": 34, "grainSize": -50,
-                    "vignette": -53, "vignetteReach": -56,
+                    "vignette": -26, "vignetteReach": 37,
                 ]))
         #expect(
             try section(

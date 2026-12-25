@@ -1,6 +1,7 @@
 # ADR-0032 — Whites/Blacks, three-axis HSL, zone tints and drawn curves
 
 2026-12-23. Extends ADR-0012 / 0016 (colour kernel) and ADR-0030 (look layer).
+**The formulas below were replaced on 2026-12-26 by ADR-0062**; the controls stay.
 
 ## Why
 

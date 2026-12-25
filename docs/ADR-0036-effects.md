@@ -1,5 +1,6 @@
 # ADR-0036 — Texture, Clarity, Dehaze, vignette, grain
 
+**The vignette is Lightroom's measured one since 2026-12-26 (ADR-0062).**
 2026-12-23. Extends ADR-0032 / 0035. All twelve sample presets set Texture and
 eleven set Clarity; six have a dehaze, four a grain, three a vignette.
 

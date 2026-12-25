@@ -7,7 +7,8 @@ import RPCore
 /// Only fields that have a real counterpart in ``ColorSliders`` are parsed:
 /// the tone sliders, white balance, Vibrance/Saturation, the three HSL sliders
 /// of each band, colour grading and the point curves (docs/ADR-0032).
-/// Camera calibration and the parametric curve too (docs/ADR-0035).
+/// Camera calibration and the parametric curve too (docs/ADR-0035), and what the values
+/// do is measured on Camera Raw (docs/ADR-0062).
 /// Everything else a Lightroom sidecar can carry — vignette, sharpening,
 /// noise reduction, crop, lens corrections, masks — has nothing to land on
 /// here, so it is left unparsed rather than approximated onto something it
@@ -39,6 +40,9 @@ public struct LightroomXMPSettings: Sendable, Equatable {
     public var tintHue: [GradeZone: Double] = [:]
     public var tintSaturation: [GradeZone: Double] = [:]
     public var gradeBalance: Double?
+    public var gradeBlending: Double?
+    /// "As Shot", "Custom", "Daylight"…
+    public var whiteBalance: String?
     /// `ToneCurvePV2012` and its Red / Green / Blue.
     public var toneCurves: [ToneCurve.Channel: ToneCurve] = [:]
     public var calibration: [CalibrationAxis: Double] = [:]
@@ -201,6 +205,7 @@ extension LightroomXMPSettings {
         }
 
         private func apply(localName: String, rawValue: String) {
+            if localName == "WhiteBalance" { settings.whiteBalance = rawValue }
             guard !rawValue.isEmpty, let number = Double(rawValue) else { return }
             switch localName {
             case "Exposure2012": settings.exposure2012 = settings.exposure2012 ?? number
@@ -221,6 +226,7 @@ extension LightroomXMPSettings {
             case "SplitToningHighlightHue": settings.tintHue[.highlights] = number
             case "SplitToningHighlightSaturation": settings.tintSaturation[.highlights] = number
             case "SplitToningBalance": settings.gradeBalance = number
+            case "ColorGradeBlending": settings.gradeBlending = number
             case "ColorGradeMidtoneHue": settings.tintHue[.midtones] = number
             case "ColorGradeMidtoneSat": settings.tintSaturation[.midtones] = number
             case "ColorGradeGlobalHue": settings.tintHue[.global] = number
@@ -277,10 +283,9 @@ extension LightroomXMPSettings {
     /// each one in from the shot's current value, and leaves every key that is
     /// absent here untouched at any intensity.
     ///
-    /// White balance is not a direct copy: it comes over only when the file says
-    /// *how far to move* (`IncrementalTemperature` / `IncrementalTint`). An
-    /// absolute Kelvin is the light one raw file was shot in: it corrects that
-    /// photo and is no part of a look (docs/ADR-0030, 0032).
+    /// White balance comes over the way the file says it: how far to move
+    /// (`IncrementalTemperature` / `IncrementalTint`), or the temperature a RAW photo ends
+    /// up at (docs/ADR-0062). "As Shot" and "Auto" leave the photo's own.
     public func colorSliderOverrides() -> [String: Double] {
         var overrides: [String: Double] = [:]
         let range = Slider.signedRange
@@ -310,6 +315,11 @@ extension LightroomXMPSettings {
             overrides[zone.saturationKey] = Slider.clamp(saturation)
             overrides[zone.hueKey] = Slider.clamp(tintHue[zone] ?? 0, to: Slider.hueRange)
             overrides[GradeZone.balanceKey] = Slider.clamp(gradeBalance ?? 0, to: range)
+            overrides[GradeZone.blendingKey] = (gradeBlending ?? 50) - 50
+        }
+        if let temperatureKelvin, whiteBalance != "As Shot", whiteBalance != "Auto" {
+            overrides[EditState.PresetWhiteBalance.kelvin] = min(max(temperatureKelvin, 2000), 50000)
+            overrides[EditState.PresetWhiteBalance.tint] = min(max(tint ?? 0, -150), 150)
         }
         if let vibrance {
             overrides[ColorSliders.Key.vibrance] = Slider.clamp(vibrance, to: range)
@@ -334,14 +344,19 @@ extension LightroomXMPSettings {
             }
             overrides[key] = Slider.clamp(value, for: key, in: EditState.SectionKey.color)
         }
-        let vignette = vignettes[0].amount + vignettes[1].amount
+        // The one of the lens corrections is gentler and stays nearer the corners.
+        let lens = vignettes[0].amount / 100
+        let ofLens = (1 - exp2(-0.805 * abs(lens))) * 100 * (lens < 0 ? -1 : 1)
+        let vignette = (ofLens + vignettes[1].amount).rounded()
         if vignette != 0 {
-            let main = abs(vignettes[0].amount) > abs(vignettes[1].amount) ? 0 : 1
+            let reach =
+                abs(ofLens) > abs(vignettes[1].amount)
+                ? 17 + 0.93 * vignettes[0].midpoint : (vignettes[1].midpoint - 50) * 2
             overrides[EffectSliders.Key.vignette] = Slider.clamp(vignette, to: range)
-            overrides[EffectSliders.Key.vignetteReach] = Slider.clamp(
-                (vignettes[main].midpoint - 50) * 2, to: range)
+            overrides[EffectSliders.Key.vignetteReach] = Slider.clamp(reach.rounded(), to: range)
         }
-        for (axis, value) in calibration { overrides[axis.key] = Slider.clamp(value, to: range) }
+        // Camera Raw no longer does anything with the shadow tint.
+        for (axis, value) in calibration where axis != .shadowTint { overrides[axis.key] = Slider.clamp(value, to: range) }
         return overrides
     }
 

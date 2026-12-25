@@ -201,6 +201,34 @@ public final class RAWDeveloper: @unchecked Sendable {
     }
 }
 
+extension AsShotWhiteBalance {
+    private final class Known: @unchecked Sendable {
+        let lock = NSLock()
+        var values: [URL: AsShotWhiteBalance] = [:]
+    }
+    private static let known = Known()
+
+    /// What the camera wrote into the RAW file at `url`; `nil` for any other photo. Reads
+    /// the file's header once, about 0.1 s.
+    public static func of(_ url: URL) -> AsShotWhiteBalance? {
+        guard ExportRenderer.isRawExtension(url.pathExtension), !UnreadableDNG.contains(url)
+        else { return nil }
+        if let value = known.lock.withLock({ known.values[url] }) { return value }
+        guard let filter = CIRAWFilter(imageURL: url), filter.neutralTemperature > 1000 else {
+            return nil
+        }
+        let value = AsShotWhiteBalance(
+            kelvin: Double(filter.neutralTemperature), tint: Double(filter.neutralTint))
+        known.lock.withLock { known.values[url] = value }
+        return value
+    }
+
+    /// For rendering `state`: only a preset that names a white balance asks for it.
+    public static func of(_ url: URL, for state: EditState) -> AsShotWhiteBalance? {
+        state.visible.scaledLook.slider(EditState.PresetWhiteBalance.kelvin) > 0 ? of(url) : nil
+    }
+}
+
 /// How one RAW photo's colours answer to the sliders. ``ColorMatch`` solves with
 /// the arithmetic used on a JPEG; a development also bends the colour through the
 /// camera's profile and tone curve, so on RAW that answer is only a first guess.

@@ -90,4 +90,33 @@ struct ToneCurveTests {
             #expect(abs(joined.value(at: x) - curve.value(at: own.value(at: x))) < 1)
         }
     }
+
+    @Test("A preset's white balance starts from the photo's own, and what comes after is on top")
+    func presetWhiteBalanceAnchor() {
+        let color = EditState.SectionKey.color
+        func preset(_ name: String, kelvin: Double) -> Preset {
+            Preset(
+                name: name,
+                sections: [color: EditSection(values: ["presetKelvin": .number(kelvin), "contrast": 20])])
+        }
+        let film = preset("Phim", kelvin: 4700)
+        var state = EditState()
+        state.setSlider("wbTemperature", in: color, to: 12)
+        state.setLook(film)
+        #expect(state.lookAnchor.temperature == 12 && state.correctionAfterLook.temperature == 0)
+        state.setSlider("wbTemperature", in: color, to: 20)
+        #expect(state.correctionAfterLook.temperature == 8)
+        // Dragging the preset's strength is no new start; another preset is.
+        state.setLook(film, amount: 40)
+        #expect(state.correctionAfterLook.temperature == 8)
+        #expect(state.scaledLook.slider("presetKelvin") == 4700, "a place is not an amount")
+        state.setLook(preset("Khác", kelvin: 6000))
+        #expect(state.correctionAfterLook.temperature == 0)
+        state.anchorLook(moved: (5, 0))
+        #expect(state.correctionAfterLook.temperature == 5)
+        state.setLook(preset("Không có", kelvin: 0))
+        #expect(state.lookAnchor.temperature == 0)
+        state.removeLook()
+        #expect(state.correctionAfterLook.temperature == 0)
+    }
 }

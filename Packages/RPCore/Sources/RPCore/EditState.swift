@@ -81,12 +81,18 @@ public enum Slider {
     /// saturation, which is what makes it neutral (docs/ADR-0032).
     public static let hueRange: ClosedRange<Double> = 0...360
     private static let hueParameters = Set(GradeZone.allCases.map(\.hueKey))
+    /// What a preset carries that no slider shows (docs/ADR-0062). 0 is "says nothing".
+    private static let presetOnly: [String: ClosedRange<Double>] = [
+        EditState.PresetWhiteBalance.kelvin: 0...50000, EditState.PresetWhiteBalance.tint: -150...150,
+        GradeZone.blendingKey: -50...50,
+    ]
 
     /// The range one parameter of one section accepts.
     public static func range(for parameter: String, in section: String) -> ClosedRange<Double> {
         if bidirectionalParameters[section]?.contains(parameter) == true { return signedRange }
         guard bidirectionalSections.contains(section) else { return range }
         guard !hueParameters.contains(parameter) else { return hueRange }
+        if let range = presetOnly[parameter] { return range }
         guard oneDirectionalParameters[section]?.contains(parameter) != true else { return range }
         return signedRange
     }

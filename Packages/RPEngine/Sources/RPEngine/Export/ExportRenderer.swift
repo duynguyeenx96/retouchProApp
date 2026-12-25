@@ -330,6 +330,7 @@ public final class ExportRenderer: @unchecked Sendable {
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint
         request.lensProfile = LensProfileReader.profile(of: job.sourceURL)
+        request.asShotWhiteBalance = AsShotWhiteBalance.of(job.sourceURL, for: job.editState)
         if let brushMs = resolvedMasks.brushRasterMilliseconds {
             notes.append(
                 "brush: \(job.masks.brushStrokes.count) stroke(s) rasterised at "

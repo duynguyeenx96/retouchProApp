@@ -104,8 +104,12 @@ struct EffectRenderNodeTests {
     @Test("The vignette sits on what the crop leaves")
     func vignette() throws {
         let whole = try render([Key.vignette: -80]) { _, _ in 0.6 }
-        #expect(abs(whole(1000, 600) - 0.6) < 0.001)
+        #expect(abs(whole(1000, 600) - 0.6) < 0.003)
         #expect(whole(5, 5) < 0.4)
+        let bright = try render([Key.vignette: -30]) { _, _ in 0.95 }
+        let grey = try render([Key.vignette: -30]) { _, _ in 0.6 }
+        #expect(bright(5, 5) / 0.95 > grey(5, 5) / 0.6 + 0.1, "bright tones give way last")
+        #expect(try render([Key.vignette: 50]) { _, _ in 0.4 }(5, 5) > 0.7)
         #expect(abs(whole(5, 5) - whole(1994, 1194)) < 0.002)
         let wide = try render([Key.vignette: -80, Key.vignetteReach: -80]) { _, _ in 0.6 }
         #expect(wide(500, 300) < whole(500, 300) - 0.02)
@@ -114,7 +118,7 @@ struct EffectRenderNodeTests {
         crop.centre = CGPoint(x: 0.25, y: 0.5)
         crop.size = CGSize(width: 0.5, height: 1)
         let half = try render([Key.vignette: -80], crop: crop) { _, _ in 0.6 }
-        #expect(abs(half(500, 600) - 0.6) < 0.001, "the crop's centre")
+        #expect(abs(half(500, 600) - 0.6) < 0.003, "the crop's centre")
         #expect(abs(half(995, 5) - whole(1994, 5)) < 0.01, "the crop's corner")
     }
 

@@ -154,6 +154,10 @@ public struct RenderRequest: Sendable {
     /// arrive through.
     public var referenceColorTemperatureKelvin: Double?
 
+    /// The white balance the open RAW file was shot with, from which a preset's own is
+    /// reached (docs/ADR-0062). `nil`: not RAW, or not read; the preset's is left out.
+    public var asShotWhiteBalance: AsShotWhiteBalance?
+
     /// What the photo is cropped to, for the vignette. The document's own crop
     /// unless the caller strips that from the document (the canvas does).
     public var crop: PhotoCrop

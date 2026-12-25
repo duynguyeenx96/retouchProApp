@@ -131,7 +131,8 @@ kernel void rp_color_box_v(
 // ---------------------------------------------------------------------------
 // 2. The "Color" composite
 //
-// One pass, 18 slider values, three bound inputs besides the picture:
+// One pass; three bound textures besides the picture, and the tables of
+// `ColorResponse`:
 //
 //   curveLUT — 256 x 1 RGBA32Float, the fixed film curve (ColorToneCurve);
 //   dnbBig   — analysis-grid luminance, blurred at rBig, twice;
@@ -150,70 +151,62 @@ kernel void rp_color_box_v(
 struct ColorParams {
     // float4 first so Metal's 16-byte alignment and Swift's agree with no
     // padding surprises in between (ColorRenderNodeTests pins the stride).
-    //
-    // Sixteen of the eighteen amounts are SIGNED, -1…1 (docs/ADR-0016); the two
-    // marked 0…1 below are the ones that stayed one-directional. Every `> 0`
-    // test on a signed amount had to become `!= 0`, and every sum used as an
-    // "is anything on" test had to become a sum of absolute values — a signed
-    // sum cancels (+50 exposure, -50 contrast) and would take the passthrough
-    // branch on a picture the user has graded.
-    float4 hslA;   // red, orange, yellow, green      — -1…1
-    float4 hslB;   // aqua, blue, purple, magenta     — -1…1
-    float4 hueA;         // the same bands' hue rotation  — -1…1
+    // Amounts are signed, -1…1 (docs/ADR-0016), unless marked 0…1.
+    float4 hslA;   // red, orange, yellow, green
+    float4 hslB;   // aqua, blue, purple, magenta
+    float4 hueA;         // the same bands' hue rotation
     float4 hueB;
-    float4 luminanceA;   // and luminance                 — -1…1
+    float4 luminanceA;   // and luminance
     float4 luminanceB;
-    // RGB to add per zone, zero-luma, already scaled by the zone's saturation.
+    // Per unit of zone weight, already scaled by the zone's saturation
+    // (ColorResponse.grade).
     float4 tintShadows;
     float4 tintMidtones;
     float4 tintHighlights;
     float4 tintGlobal;
     /// Linear-sRGB white-balance gain for `wbTemperature`, computed on the CPU
-    /// by `WhiteBalance.linearRGBGain` (docs/ADR-0023): the slider is mapped
-    /// linearly in **mired** to a declared colour temperature between 2000 K and
-    /// 50000 K, and that becomes a **Bradford chromatic adaptation** from the
-    /// declared illuminant to the photograph's own neutral.
-    ///
-    /// It is a matrix and not the old `float3` von Kries diagonal because a
-    /// Bradford CAT is only diagonal in *cone* space; reduced to a diagonal in
-    /// sRGB primaries it explodes (a 2000 K adaptation wants a 48x blue gain
-    /// that way, against 6.5x through Bradford — measured, ADR-0023).
-    ///
-    /// **Exactly the identity when `wbTemperature == 0`**, short-circuited on the
-    /// CPU rather than computed, so a render that only moves Exposure is
-    /// bit-exact what it was before this matrix existed.
-    ///
-    /// Uniform over the frame, so the whole of the colour science is paid once
-    /// per render on the CPU and the kernel pays one 3x3 multiply — which is
-    /// *cheaper* than the three per-pixel `pow()` calls it replaces
-    /// (docs/ADR-0016 filed that hoist as "a known move, not a discovery").
+    /// by `WhiteBalance.linearRGBGain` (docs/ADR-0023): a Bradford chromatic
+    /// adaptation from the declared illuminant to the photograph's own neutral.
+    /// **Exactly the identity when `wbTemperature == 0`**.
     float3x3 wbMatrix;
-    float3x3 calibration;  // moves the primaries, keeps white (docs/ADR-0035)
+    /// Linear ProPhoto before the tone curve (docs/ADR-0062): the calibration, read when
+    /// `mixesPrimaries` is 1, and the preset's white balance, read when `shiftsWhite` is.
+    float3x3 primaries;
+    float3x3 presetShift;
+    float3x3 toProPhoto;    // linear sRGB -> linear ProPhoto
+    float3x3 fromProPhoto;
     uint2 size;
     uint2 analysisSize;
-    float exposure;        // -1…1
-    float contrast;        // -1…1
-    float highlights;      // -1…1
-    float shadows;         // -1…1
-    float wbTemperature;   // -1…1
-    float wbTint;          // -1…1
-    float vibrance;        // -1…1
-    float saturation;      // -1…1
+    float exposure;        // the photo's own light, before anything else
+    float wbTemperature;
+    float wbTint;
+    float vibrance;
+    float saturation;
     float curves;          //  0…1  (one-directional)
     float autoDodgeBurn;   //  0…1  (one-directional)
     uint curveLUTSize;
-    // "Tạo khối" (Contour, docs/PLAN.md §6.2). 0 = the group is off, and every
-    // line of the contour branch below is skipped — the render is then bit-exact
-    // what it was before the group existed. The three sliders' amounts are not
-    // here: they are already baked into each lobe's `strength`, because a lobe
-    // belongs to exactly one of the three regions.
+    // "Tạo khối" (Contour, docs/PLAN.md §6.2). 0 = the group is off. The three
+    // sliders' amounts are baked into each lobe's `strength`.
     uint contourLobeCount;
-    float whites;          // -1…1
-    float blacks;          // -1…1
-    float gradeGamma;      // exp2(-balance)
-    uint drawnCurve;       // 1 = buffer 2 holds the user's curves
-    uint movesPrimaries;   // 1 = `calibration` is not the identity
+    // 1 = the step has something to do.
+    uint mixesPrimaries;
+    uint mixesBands;
+    uint develops;         // `kRPTableDevelop` is not just the tone curve
+    uint movesLight;       // highlights or shadows
+    uint movesTones;       // whites, blacks, contrast or the drawn curve
+    uint drawsChannels;    // a curve for one channel
+    uint tintsZones;
+    uint usesProPhoto;     // any of these
+    uint shiftsWhite;
 };
+
+// The tables of `ColorResponse.Table`, `kRPTableCount` entries each, in this order.
+constant uint kRPTableCount = 257;
+constant float kRPTableReach = 1.5;
+constant uint kRPTableUnbase = 0, kRPTableDevelop = 1, kRPTableHighlights = 2, kRPTableShadows = 4,
+    kRPTableWhites = 7, kRPTableBlacks = 9, kRPTableContrast = 11, kRPTableDrawn = 12,
+    kRPTableZones = 13, kRPTableChannels = 16, kRPTableBase = 19;
+constant float3 kRPProPhotoLuma = float3(0.28804, 0.71187, 0.00009);
 
 /// One soft ellipse of the contour mask, in image pixels. Must match
 /// `ContourLobe` in ContourMask.swift field for field (the Swift side pins the
@@ -244,56 +237,6 @@ constant float kRPExposureStops = 5.0;
 /// tint is the green/magenta axis *off* the Planckian locus, it has no Kelvin
 /// meaning, and Lightroom keeps it on its own small relative scale too.
 constant float kRPWBTintGain = 0.12;
-/// Gamma applied to the brightest pixels at "Highlights" = -100. > 1 darkens; the
-/// positive half uses its RECIPROCAL, so the two directions are symmetric in the
-/// exponent's log space the same way exposure is symmetric in stops. A mirrored
-/// mix (extrapolating past the gamma) was rejected: for shadows it sends a
-/// near-black pixel below 0 and crushes it.
-constant float kRPHighlightGamma = 1.45;
-/// Luma at which highlight recovery starts ramping in.
-constant float kRPHighlightPivot = 0.45;
-/// Gamma applied to the darkest pixels at "Shadows" = 100. < 1 lifts; the
-/// negative half uses its reciprocal (1/0.65 = 1.538) and deepens.
-constant float kRPShadowGamma = 0.65;
-/// Luma at which shadow lifting has ramped out.
-constant float kRPShadowPivot = 0.55;
-/// How much of the smoothstep S-curve is mixed in at "Contrast" = 100. At -100
-/// the same number is used to EXTRAPOLATE away from the S-curve, which flattens
-/// toward mid-grey. Still monotone (the mix's slope bottoms out at 1.5 - 0.5 *
-/// max S' = 0.75) and still endpoint-preserving, because S(0) = 0 and S(1) = 1
-/// hold for any mix weight.
-constant float kRPContrastMax = 0.50;
-/// Saturation change at "Vibrance" = ±100 on a fully unsaturated colour.
-constant float kRPVibranceMax = 1.0;
-/// How much vibrance is held back on the skin-tone hue band. 0.6 = 40 % of the
-/// change survives there, in both directions, so a face neither clips nor goes
-/// grey before the rest of the frame.
-constant float kRPVibranceSkinProtect = 0.6;
-/// Centre and half-width of that band, degrees. 25° is between "orange" (30°)
-/// and the redder end of real skin.
-constant float kRPVibranceSkinHue = 25.0;
-constant float kRPVibranceSkinHalfWidth = 40.0;
-/// Saturation change at "Saturation" = ±100: 1.0 means 2x at +100 and 0x —
-/// grayscale — at -100. Linear in the multiplier, not exponential, precisely so
-/// that -100 lands exactly on grayscale (an exponential 2^amount would only
-/// reach 0.5x and never get there).
-constant float kRPSaturationMax = 1.0;
-/// Saturation change at one HSL band = ±100, once band weights are normalised.
-constant float kRPHSLSatMax = 1.0;
-/// Half-width of a hue band's triangular window, degrees.
-constant float kRPHSLBandHalfWidth = 60.0;
-/// How far white moves at "Whites" = ±100, falling off as x^3 below it; black at
-/// "Blacks" = ±100, as (1 - x)^3 above it. Both under 1/3, which is what keeps
-/// the step monotone (docs/ADR-0032).
-constant float kRPWhitesMax = 0.15;
-constant float kRPBlacksMax = 0.10;
-/// Degrees one HSL band's hue turns at ±100: half-way to the next band.
-constant float kRPHSLHueMax = 30.0;
-/// Stops of luma gamma one band's luminance slider spans at ±100.
-constant float kRPHSLLuminanceMax = 0.75;
-/// Chroma at which the band luminance slider acts in full. Below it the effect
-/// fades out, so neutral greys and shadow noise do not move.
-constant float kRPHSLLuminanceChroma = 0.30;
 /// Auto D&B: mask gain. autoskin.js used `k = strength / 50 * 9` on 0…255
 /// luminance, i.e. `|dev| * 18` on 0…1 values at strength 100 — "one stop of
 /// local error fills the mask".
@@ -344,32 +287,6 @@ static inline float rp_color_hue(float3 c)
     else                { h = (c.r - c.g) / d + 4.0; }
     h *= 60.0;
     return (h < 0.0) ? h + 360.0 : h;
-}
-
-/// Turns the hue and keeps the pixel's luma.
-static inline float3 rp_color_rotate_hue(float3 c, float degrees)
-{
-    float hi = max(c.r, max(c.g, c.b));
-    float lo = min(c.r, min(c.g, c.b));
-    float h = rp_color_hue(c) + degrees + 360.0;
-    float3 k = fmod(float3(5.0, 3.0, 1.0) + h / 60.0, 6.0);
-    float3 turned = hi - (hi - lo) * clamp(min(k, 4.0 - k), 0.0, 1.0);
-    return turned + (dot(c, kRPLuma) - dot(turned, kRPLuma));
-}
-
-/// Triangular window on the hue circle.
-static inline float rp_color_band_weight(float hue, float centre, float halfWidth)
-{
-    float d = fabs(hue - centre);
-    d = min(d, 360.0 - d);
-    return max(0.0, 1.0 - d / halfWidth);
-}
-
-/// Saturation scaling about the pixel's own luma. `k = 0` is the identity.
-static inline float3 rp_color_saturation(float3 c, float k)
-{
-    float g = dot(c, kRPLuma);
-    return float3(g) + (c - float3(g)) * (1.0 + k);
 }
 
 /// One channel of the curve LUT, linearly interpolated between entries.
@@ -439,6 +356,213 @@ static inline float rp_contour_mask(
     return clamp(m, -1.0, 1.0);
 }
 
+/// A table at `x`, 0…1.
+template <typename Pointer>
+static inline float rp_table(Pointer tables, uint table, float x)
+{
+    float u = saturate(x) * float(kRPTableCount - 1u);
+    uint i0 = min(uint(u), kRPTableCount - 2u);
+    uint at = table * kRPTableCount + i0;
+    return mix(tables[at], tables[at + 1u], u - float(i0));
+}
+
+static inline float rp_encode(float x) { return rp_color_to_srgb(float3(x)).x; }
+static inline float rp_decode(float x) { return rp_color_to_linear(float3(x)).x; }
+
+/// `c` with its largest channel at `hi`, its smallest at `lo` and the third where it was
+/// between them: a tone curve that keeps the hue.
+static inline float3 rp_between(float3 c, float oldHi, float oldLo, float hi, float lo)
+{
+    return lo + (hi - lo) * ((c - oldLo) / max(oldHi - oldLo, 1e-7));
+}
+
+static inline float rp_max3(float3 c) { return max(c.r, max(c.g, c.b)); }
+static inline float rp_min3(float3 c) { return min(c.r, min(c.g, c.b)); }
+
+/// The eight HSL sliders of a band, before the tone curve, in ProPhoto (docs/ADR-0062).
+/// The weights of the two bands a hue lies between add up to 1.
+static inline float3 rp_color_bands(
+    float3 u, constant ColorParams &prm, constant float *tables)
+{
+    const float centres[9] = { 0.0, 30.0, 55.0, 95.0, 160.0, 230.0, 275.0, 330.0, 360.0 };
+    const float turnUp[8] = { 30.0, 30.0, 36.0, 58.5, 63.0, 40.5, 49.5, 30.0 };
+    const float turnDown[8] = { 30.0, 30.0, 30.0, 36.0, 58.5, 63.0, 40.5, 49.5 };
+    float hi = rp_max3(u);
+    float lo = rp_min3(u);
+    if (hi - lo <= 1e-6) { return u; }
+    float hue = rp_color_hue(u);
+    uint a = 7;
+    while (a > 0u && hue < centres[a]) { --a; }
+    uint b = (a + 1u) % 8u;
+    float t = (hue - centres[a]) / (centres[a + 1u] - centres[a]);
+    float turn = 0.0, more = 0.0, light = 0.0;
+    for (uint i = 0; i < 2; ++i) {
+        uint band = (i == 0u) ? a : b;
+        float w = (i == 0u) ? 1.0 - t : t;
+        float h = (band < 4u) ? prm.hueA[band] : prm.hueB[band - 4u];
+        turn += w * h * ((h > 0.0) ? turnUp[band] : turnDown[band]);
+        more += w * ((band < 4u) ? prm.hslA[band] : prm.hslB[band - 4u]);
+        light += w * ((band < 4u) ? prm.luminanceA[band] : prm.luminanceB[band - 4u]);
+    }
+    more = clamp(more, -1.0, 1.0);
+
+    float saturation = saturate((hi - lo) / hi);
+    float held = pow(1.0 - saturation, 1.0 / 2.2);
+    float chroma = 1.0 - held;
+    if (more < 0.0) {
+        chroma *= 1.0 + more;
+    } else if (more > 0.0) {
+        // Less for a colour that is strong or bright already.
+        float room = max(2.0 * (1.0 - chroma / 0.62), 0.02);
+        float bright = pow(min(hi, 1.0), 1.0 / 2.2);
+        float cap = max(3.2 * pow(max(1.0 - bright, 0.0), 1.1), 0.05);
+        float gain = 1.0 / pow(1.0 / (room * room * room) + 1.0 / (cap * cap * cap), 1.0 / 3.0);
+        chroma *= 1.0 + more * 0.35 / (1.0 - 0.65 * more) * gain * 1.15;
+    }
+    float after = 1.0 - pow(max(1.0 - chroma, 0.0), 2.2);
+
+    float tone = rp_encode(min(hi, 1.0));
+    // How bright the tone curve will show it.
+    float shown = rp_table(tables, kRPTableBase, tone);
+    float stops = min(5.4 * pow(shown, 1.45), 3.9) * saturation * light;
+    if (stops > 0.0) { stops *= 1.0 - min(0.28 * stops, 0.45); }
+    hi *= exp2(stops + min(more, 0.0) * 0.83 * saturation);
+    float3 k = fmod(float3(5.0, 3.0, 1.0) + (hue + turn + 360.0) / 60.0, 6.0);
+    return hi * (1.0 - after * clamp(min(k, 4.0 - k), 0.0, 1.0));
+}
+
+/// "Độ rực", after the tone curve. Down takes the strongest colours along the least; up
+/// lifts pale colours and leaves skin mostly alone.
+static inline float3 rp_color_vibrance(float3 c, float amount)
+{
+    float hi = rp_max3(c);
+    float s = saturate(1.0 - rp_min3(c) / max(hi, 1e-9));
+    if (s <= 1e-6) { return c; }
+    float room = saturate(1.0 - (rp_encode(hi) - 0.55) / 0.45);
+    float t = fabs(amount);
+    float colour, light;
+    if (amount < 0.0) {
+        colour = 1.0 - (0.96 - 0.58 * pow(s, 1.35)) * pow(t, 0.86);
+        float off = (s - 0.6) / 0.65;
+        light = 1.0 - 0.48 * (1.0 - off * off) * min(1.0, s / 0.1) * room * pow(t, 1.32);
+    } else {
+        float h = rp_color_hue(c);
+        float skin = (h < 20.0) ? 0.25 : (h < 40.0) ? 0.25 + (h - 20.0) / 40.0
+            : (h < 55.0) ? 0.75 + (h - 40.0) / 60.0 : (h < 325.0) ? 1.0
+            : (h < 340.0) ? 1.0 - (h - 325.0) / 30.0 : 0.5 - (h - 340.0) / 80.0;
+        float pale = s / 0.5;
+        pale *= pale;
+        colour = 1.0 + 1.5 / (1.0 + pale * pale) * skin * pow(t, 1.8);
+        light = 1.0 + 0.13 * min(1.0, s / 0.5) * (1.0 - 0.6 * saturate((s - 0.8) / 0.2))
+            * room * t;
+    }
+    float after = min(s * colour, 1.0);
+    return min(hi * light, 1.0) * (1.0 - after / s * (1.0 - c / max(hi, 1e-9)));
+}
+
+// ---------------------------------------------------------------------------
+// Highlights, Shadows, Whites and Blacks follow how the picture is lit (docs/ADR-0062):
+// one pass counts its tones on the analysis grid, one thread turns the counts and the
+// sliders into the two curves every pixel then reads.
+// ---------------------------------------------------------------------------
+
+constant uint kRPToneBins = 256;
+
+struct ColorStatisticsParams {
+    float3x3 toProPhoto;
+    uint2 sourceSize;
+    uint2 analysisSize;
+};
+
+/// Counts luminance, largest and smallest channel, encoded.
+kernel void rp_color_statistics(
+    texture2d<float, access::read> source [[texture(0)]],
+    device atomic_uint *counts [[buffer(0)]],
+    constant ColorStatisticsParams &prm [[buffer(1)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= prm.analysisSize.x || gid.y >= prm.analysisSize.y) { return; }
+    uint2 from = gid * prm.sourceSize / prm.analysisSize;
+    uint2 to = min(max(from + 1u, (gid + 1u) * prm.sourceSize / prm.analysisSize), prm.sourceSize);
+    // At most eight samples each way: more change nothing.
+    uint2 stride = max((to - from + 7u) / 8u, uint2(1u));
+    float3 sum = 0.0;
+    float n = 0.0;
+    for (uint y = from.y; y < to.y; y += stride.y) {
+        for (uint x = from.x; x < to.x; x += stride.x) {
+            sum += saturate(source.read(uint2(x, y)).rgb);
+            n += 1.0;
+        }
+    }
+    float3 c = saturate(prm.toProPhoto * rp_color_to_linear(sum / max(n, 1.0)));
+    float3 tones = rp_color_to_srgb(float3(dot(c, kRPProPhotoLuma), rp_max3(c), rp_min3(c)));
+    for (uint i = 0; i < 3; ++i) {
+        uint bin = min(uint(tones[i] * float(kRPToneBins)), kRPToneBins - 1u);
+        atomic_fetch_add_explicit(&counts[i * kRPToneBins + bin], 1u, memory_order_relaxed);
+    }
+}
+
+static inline float rp_percentile(device const uint *counts, float share)
+{
+    uint total = 0;
+    for (uint i = 0; i < kRPToneBins; ++i) { total += counts[i]; }
+    float wanted = share * float(total);
+    float before = 0.0;
+    for (uint i = 0; i < kRPToneBins; ++i) {
+        float here = float(counts[i]);
+        if (here > 0.0 && before + here >= wanted) {
+            return (float(i) + (wanted - before) / here) / float(kRPToneBins);
+        }
+        before += here;
+    }
+    return 1.0;
+}
+
+/// Writes two curves of `kRPTableCount` entries: what light is multiplied by at an encoded
+/// luminance (Highlights, then Shadows), and an encoded value to an encoded value (Whites,
+/// Blacks, Contrast, the drawn curve). Neither ever turns down.
+kernel void rp_color_resolve(
+    device const uint *counts [[buffer(0)]],
+    constant float *tables [[buffer(1)]],
+    device float *curves [[buffer(2)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid > 0u) { return; }
+    float median = rp_percentile(counts, 0.5);
+    float dark = saturate((0.5 - median) / 0.15);
+    float spread = rp_percentile(counts, 0.9) - median;
+    float whiteShort = saturate((0.98 - rp_percentile(counts + kRPToneBins, 0.99)) / 0.115);
+    float blackShort = saturate((rp_percentile(counts + 2u * kRPToneBins, 0.01) - 0.07) / 0.12);
+
+    float light[2 * kRPTableCount];
+    float ends[2 * kRPTableCount];
+    float4 highest = 0.0;
+    for (uint i = 0; i < kRPTableCount; ++i) {
+        float x = float(i) / float(kRPTableCount - 1u);
+        constant float *h = tables + kRPTableHighlights * kRPTableCount + i;
+        constant float *s = tables + kRPTableShadows * kRPTableCount + i;
+        constant float *w = tables + kRPTableWhites * kRPTableCount + i;
+        constant float *b = tables + kRPTableBlacks * kRPTableCount + i;
+        uint n = kRPTableCount;
+        float4 y = x + float4(
+            h[0] + h[n] * dark, s[0] + s[n] * dark + s[2u * n] * spread,
+            mix(w[0], w[n], whiteShort), mix(b[0], b[n], blackShort));
+        highest = max(highest, saturate(y));
+        light[i] = highest.x;
+        light[n + i] = highest.y;
+        ends[i] = highest.z;
+        ends[n + i] = highest.w;
+    }
+    for (uint i = 0; i < kRPTableCount; ++i) {
+        float x = float(max(i, 1u)) / float(kRPTableCount - 1u);
+        float y = rp_table((thread float *)light, 1u, light[max(i, 1u)]);
+        curves[i] = rp_decode(y) / rp_decode(x);
+        float t = rp_table((thread float *)ends, 1u, ends[i]);
+        t = rp_table(tables, kRPTableContrast, t);
+        curves[kRPTableCount + i] = rp_table(tables, kRPTableDrawn, t);
+    }
+}
+
 kernel void rp_color_composite(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::read> curveLUT [[texture(1)]],
@@ -447,26 +571,16 @@ kernel void rp_color_composite(
     texture2d<float, access::write> destination [[texture(4)]],
     constant ColorParams &prm [[buffer(0)]],
     constant ContourLobe *contourLobes [[buffer(1)]],
-    constant float *drawnLUT [[buffer(2)]],
+    constant float *tables [[buffer(2)]],
+    constant float *toneCurves [[buffer(3)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.size.x || gid.y >= prm.size.y) { return; }
     float4 src = source.read(gid);
 
-    // ABSOLUTE totals: the amounts are signed now, and a signed sum would read
-    // "exposure +50, contrast -50" as "nothing is on" and return the source.
-    float hslTotal = dot(fabs(prm.hslA), float4(1.0)) + dot(fabs(prm.hslB), float4(1.0));
-    float hueTotal = dot(fabs(prm.hueA) + fabs(prm.hueB), float4(1.0));
-    float luminanceTotal = dot(fabs(prm.luminanceA) + fabs(prm.luminanceB), float4(1.0));
-    float tintTotal = dot(
-        fabs(prm.tintShadows) + fabs(prm.tintMidtones) + fabs(prm.tintHighlights)
-            + fabs(prm.tintGlobal), float4(1.0));
-    float active = fabs(prm.exposure) + fabs(prm.contrast) + fabs(prm.highlights)
-                 + fabs(prm.shadows) + fabs(prm.wbTemperature) + fabs(prm.wbTint)
-                 + fabs(prm.vibrance) + fabs(prm.saturation)
-                 + prm.curves + prm.autoDodgeBurn + hslTotal
-                 + fabs(prm.whites) + fabs(prm.blacks) + hueTotal + luminanceTotal
-                 + tintTotal + float(prm.drawnCurve) + float(prm.movesPrimaries);
+    // Absolute: a signed sum would read "exposure +50, temperature -50" as nothing on.
+    float active = fabs(prm.exposure) + fabs(prm.wbTemperature) + fabs(prm.wbTint)
+                 + prm.curves + prm.autoDodgeBurn + float(prm.usesProPhoto);
     // Bit-exact passthrough with every slider at 0. Each step below is already
     // the identity at 0, but the final clamp is not, and "slider at 0 changes
     // nothing" has to hold for out-of-range inputs too.
@@ -530,8 +644,7 @@ kernel void rp_color_composite(
     //    light that reached the sensor, so both belong here and not in the
     //    display-referred space the rest of this file works in; doing them
     //    together pays for the transfer function once.
-    if (prm.exposure != 0.0 || prm.wbTemperature != 0.0 || prm.wbTint != 0.0
-        || prm.movesPrimaries != 0u) {
+    if (prm.exposure != 0.0 || prm.wbTemperature != 0.0 || prm.wbTint != 0.0) {
         float3 lin = rp_color_to_linear(c);
         lin *= exp2(prm.exposure * kRPExposureStops);
         // Temperature: the CPU-built Bradford adaptation matrix (see wbMatrix
@@ -548,46 +661,80 @@ kernel void rp_color_composite(
         // linear values, which is what they are for.
         float3 white = (prm.wbMatrix * float3(1.0)) * tint;
         adapted /= max(dot(white, kRPLuma), 1e-4);
-        // Calibration: a colour of the photograph, so after its light is right.
-        if (prm.movesPrimaries != 0u) { adapted = prm.calibration * adapted; }
         c = rp_color_to_srgb(adapted);
     }
 
-    // 3. Highlights (recovery / push) and 4. Shadows (lift / deepen). Both are
-    //    endpoint-preserving gammas weighted by luma, so neither can crush black
-    //    or clip white, and a neutral stays neutral. The sign picks the gamma —
-    //    g or 1/g — and the magnitude is the mix weight, so both directions stay
-    //    inside [0,1] by construction.
-    float luma = dot(c, kRPLuma);
-    if (prm.highlights != 0.0) {
-        float w = smoothstep(kRPHighlightPivot, 1.0, luma);
-        float g = (prm.highlights < 0.0) ? kRPHighlightGamma : 1.0 / kRPHighlightGamma;
-        c = mix(c, pow(max(c, 0.0), float3(g)), fabs(prm.highlights) * w);
-    }
-    if (prm.shadows != 0.0) {
-        float w = 1.0 - smoothstep(0.0, kRPShadowPivot, luma);
-        float g = (prm.shadows > 0.0) ? kRPShadowGamma : 1.0 / kRPShadowGamma;
-        c = mix(c, pow(max(c, 0.0), float3(g)), fabs(prm.shadows) * w);
+    // 3. The grade, as Camera Raw was measured to do it (docs/ADR-0062): colours are mixed
+    //    in linear ProPhoto *before* the camera profile's tone curve, tones are moved after it.
+    if (prm.usesProPhoto != 0u) {
+        c = saturate(prm.toProPhoto * rp_color_to_linear(c));
+
+        if (prm.mixesPrimaries != 0u || prm.mixesBands != 0u || prm.saturation != 0.0
+            || prm.develops != 0u || prm.shiftsWhite != 0u) {
+            float hi = rp_max3(c);
+            float lo = rp_min3(c);
+            float3 u = rp_between(
+                c, hi, lo, rp_decode(rp_table(tables, kRPTableUnbase, rp_encode(hi))),
+                rp_decode(rp_table(tables, kRPTableUnbase, rp_encode(lo))));
+            if (prm.shiftsWhite != 0u) {
+                // Less and less near white: where the sensor was full there is no colour of
+                // light to correct, and a tinted sky would show an outline.
+                float whiteness = saturate((rp_encode(lo) - 0.75) / 0.25);
+                u = max(mix(prm.presetShift * u, u, pow(whiteness, 3.5)), 0.0);
+            }
+            if (prm.mixesPrimaries != 0u) { u = max(prm.primaries * u, 0.0); }
+            if (prm.mixesBands != 0u) { u = rp_color_bands(u, prm, tables); }
+            if (prm.saturation != 0.0) {
+                float y = dot(u, kRPProPhotoLuma);
+                u = max(y + (u - y) * (1.0 + prm.saturation), 0.0);
+            }
+            hi = rp_max3(u);
+            lo = rp_min3(u);
+            c = rp_between(
+                u, hi, lo,
+                rp_decode(rp_table(tables, kRPTableDevelop, rp_encode(hi) / kRPTableReach)),
+                rp_decode(rp_table(tables, kRPTableDevelop, rp_encode(lo) / kRPTableReach)));
+        }
+
+        if (prm.vibrance != 0.0) { c = rp_color_vibrance(c, prm.vibrance); }
+
+        // Highlights and Shadows scale the light, so colours keep their strength.
+        if (prm.movesLight != 0u) {
+            c = saturate(c * rp_table(toneCurves, 0u, rp_encode(dot(c, kRPProPhotoLuma))));
+        }
+        // The rest is a curve, and curves raise the colour with the contrast.
+        if (prm.movesTones != 0u) {
+            float hi = rp_max3(c);
+            float lo = rp_min3(c);
+            c = rp_between(
+                c, hi, lo, rp_decode(rp_table(toneCurves, 1u, rp_encode(hi))),
+                rp_decode(rp_table(toneCurves, 1u, rp_encode(lo))));
+        }
+        if (prm.drawsChannels != 0u) {
+            float3 x = rp_color_to_srgb(c);
+            c = rp_color_to_linear(float3(
+                rp_table(tables, kRPTableChannels, x.r),
+                rp_table(tables, kRPTableChannels + 1u, x.g),
+                rp_table(tables, kRPTableChannels + 2u, x.b)));
+        }
+
+        // A tint works on the odds x / (1 - x), so black and white stay.
+        if (prm.tintsZones != 0u) {
+            c = clamp(c, 1e-6, 1.0 - 1e-6);
+            float y = rp_encode(dot(c, kRPProPhotoLuma));
+            float3 odds = c / (1.0 - c);
+            odds *= max(1.0 + rp_table(tables, kRPTableZones, y) * prm.tintShadows.rgb, 0.15);
+            odds /= max(
+                1.0 - rp_table(tables, kRPTableZones + 2u, y) * prm.tintHighlights.rgb, 0.27);
+            odds *= exp(
+                rp_table(tables, kRPTableZones + 1u, y) * prm.tintMidtones.rgb
+                + prm.tintGlobal.rgb);
+            c = odds / (1.0 + odds);
+        }
+        c = rp_color_to_srgb(saturate(prm.fromProPhoto * c));
     }
 
-    // 4b. Whites and Blacks: the ends themselves, which 3 and 4 hold in place.
-    if (prm.whites != 0.0 || prm.blacks != 0.0) {
-        float3 x = saturate(c);
-        float3 y = 1.0 - x;
-        c = saturate(c + prm.whites * kRPWhitesMax * x * x * x
-                       + prm.blacks * kRPBlacksMax * y * y * y);
-    }
-
-    // 5. Contrast: a smoothstep S about mid-grey, mixed toward at a positive
-    //    amount and extrapolated away from at a negative one (which flattens the
-    //    picture toward mid-grey). Endpoint-preserving and monotone in BOTH
-    //    directions, unlike the usual `pivot + (c - pivot) * gain`, which clips.
-    if (prm.contrast != 0.0) {
-        float3 x = saturate(c);
-        c = mix(c, x * x * (3.0 - 2.0 * x), prm.contrast * kRPContrastMax);
-    }
-
-    // 6. Curves: the fixed per-channel film LUT (ColorToneCurve). ONE-DIRECTIONAL
+    // 4. Curves: the fixed per-channel film LUT (ColorToneCurve). ONE-DIRECTIONAL
     //    (0…1): extrapolating past 0 would send the curve's lifted toe (0.030)
     //    negative and crush the bottom 3 % of the range to black. docs/ADR-0016.
     if (prm.curves > 0.0) {
@@ -596,102 +743,6 @@ kernel void rp_color_composite(
             rp_color_curve(curveLUT, prm.curveLUTSize, c.g, 1u),
             rp_color_curve(curveLUT, prm.curveLUTSize, c.b, 2u));
         c = mix(c, f, prm.curves);
-    }
-
-    // 6b. The user's own curves: 256 RGB entries, lerped.
-    if (prm.drawnCurve != 0u) {
-        float3 u = saturate(c) * 255.0;
-        for (uint i = 0; i < 3; ++i) {
-            uint i0 = uint(floor(u[i]));
-            uint i1 = min(i0 + 1u, 255u);
-            c[i] = mix(drawnLUT[i0 * 3u + i], drawnLUT[i1 * 3u + i], u[i] - float(i0));
-        }
-    }
-
-    // 7. Vibrance: saturation weighted by how unsaturated the pixel already is,
-    //    held back on the skin-tone hue band. Signed: the weight is unchanged and
-    //    only `k` flips, so a negative vibrance desaturates the flattest colours
-    //    first and leaves the already-vivid ones alone — the same asymmetry, run
-    //    backwards, which is also what Adobe documents for negative Vibrance.
-    if (prm.vibrance != 0.0) {
-        float hi = max(c.r, max(c.g, c.b));
-        float lo = min(c.r, min(c.g, c.b));
-        float sat = (hi - lo) / max(hi, 1e-4);
-        float skin = rp_color_band_weight(
-            rp_color_hue(c), kRPVibranceSkinHue, kRPVibranceSkinHalfWidth);
-        float k = prm.vibrance * kRPVibranceMax * saturate(1.0 - sat)
-                * (1.0 - kRPVibranceSkinProtect * skin);
-        c = rp_color_saturation(c, k);
-    }
-
-    // 8. Saturation: uniform. -1 takes the (1 + k) factor to exactly 0, i.e.
-    //    grayscale, which is what a saturation slider at -100 has to be.
-    if (prm.saturation != 0.0) {
-        c = rp_color_saturation(c, prm.saturation * kRPSaturationMax);
-    }
-
-    // 9. HSL: per-hue-band saturation. The eight triangular windows are
-    //    normalised by their sum, so they are a partition of unity: every band
-    //    at ±100 is exactly step 8 at ±100, and no hue is moved twice for
-    //    sitting between two centres. `amountSum` stays SIGNED — only the
-    //    branch test above uses absolute values.
-    //
-    //    Hue turns first and luminance goes last; all three read the windows of
-    //    the hue the pixel came in with.
-    if (hslTotal + hueTotal + luminanceTotal > 0.0) {
-        float hue = rp_color_hue(c);
-        float centres[8] = { 0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 280.0, 320.0 };
-        float amounts[8] = {
-            prm.hslA.x, prm.hslA.y, prm.hslA.z, prm.hslA.w,
-            prm.hslB.x, prm.hslB.y, prm.hslB.z, prm.hslB.w
-        };
-        float hues[8] = {
-            prm.hueA.x, prm.hueA.y, prm.hueA.z, prm.hueA.w,
-            prm.hueB.x, prm.hueB.y, prm.hueB.z, prm.hueB.w
-        };
-        float luminances[8] = {
-            prm.luminanceA.x, prm.luminanceA.y, prm.luminanceA.z, prm.luminanceA.w,
-            prm.luminanceB.x, prm.luminanceB.y, prm.luminanceB.z, prm.luminanceB.w
-        };
-        float weightSum = 0.0;
-        float amountSum = 0.0;
-        float hueSum = 0.0;
-        float luminanceSum = 0.0;
-        for (uint i = 0; i < 8; ++i) {
-            float w = rp_color_band_weight(hue, centres[i], kRPHSLBandHalfWidth);
-            weightSum += w;
-            amountSum += w * amounts[i];
-            hueSum += w * hues[i];
-            luminanceSum += w * luminances[i];
-        }
-        if (weightSum > 0.0) {
-            if (hueTotal > 0.0) {
-                c = rp_color_rotate_hue(c, hueSum / weightSum * kRPHSLHueMax);
-            }
-            if (hslTotal > 0.0) {
-                c = rp_color_saturation(c, (amountSum / weightSum) * kRPHSLSatMax);
-            }
-            if (luminanceTotal > 0.0) {
-                // A gain and not an offset: hue and saturation stay.
-                float chroma = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-                float amount = luminanceSum / weightSum * kRPHSLLuminanceMax
-                             * smoothstep(0.0, kRPHSLLuminanceChroma, chroma);
-                float y = clamp(dot(c, kRPLuma), 1e-4, 1.0);
-                c *= pow(y, exp2(-amount) - 1.0);
-            }
-        }
-    }
-
-    // 10. A tint per zone. The three luma weights sum to 1, and the envelope
-    //     leaves pure black and pure white alone.
-    if (tintTotal > 0.0) {
-        float y = saturate(dot(c, kRPLuma));
-        float t = pow(y, prm.gradeGamma);
-        float edge = 2.0 * y - 1.0;
-        float envelope = 1.0 - edge * edge * edge * edge;
-        c += envelope * (prm.tintShadows.rgb * (1.0 - t) * (1.0 - t)
-                         + prm.tintMidtones.rgb * 2.0 * t * (1.0 - t)
-                         + prm.tintHighlights.rgb * t * t + prm.tintGlobal.rgb);
     }
 
     destination.write(float4(clamp(c, 0.0, 1.0), src.a), gid);

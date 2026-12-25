@@ -18,12 +18,22 @@ extension EditState {
         "exposure", "wbTemperature", "wbTint",
     ]
 
+    /// The white balance a preset names in its colour section: Kelvin and Lightroom's tint.
+    /// Means something on a RAW photo only.
+    public enum PresetWhiteBalance {
+        public static let kelvin = "presetKelvin"
+        public static let tint = "presetTint"
+    }
+
     private enum LookKey {
         static let amount = "amount"
         static let name = "presetName"
         static let id = "presetID"
+        /// The photo's own `wbTemperature` and `wbTint` when the preset went on.
+        static let fromTemperature = "fromTemperature"
+        static let fromTint = "fromTint"
         static let all: Set<String> = [
-            amount, name, id, EditSection.TableKey.id, EditSection.TableKey.amount,
+            amount, name, id, fromTemperature, fromTint, EditSection.TableKey.id, EditSection.TableKey.amount,
         ]
     }
 
@@ -52,11 +62,55 @@ extension EditState {
             sections[SectionKey.look] = nil
             return
         }
+        // The same preset again (its strength is being dragged): what was changed on top stays.
+        let anchor =
+            lookPresetID == preset.id
+            ? lookAnchor : (number(SectionKey.color, "wbTemperature"), number(SectionKey.color, "wbTint"))
         look[LookKey.name] = .string(preset.name)
         look[LookKey.id] = .string(preset.id.rawValue)
         sections[SectionKey.look] = look
         lookAmount = amount
+        setLookAnchor(anchor)
     }
+
+    /// The photo's own temperature and tint sliders from which a preset's white balance is
+    /// reached: a preset that says 4700 K gives 4700 K, and what the user moves after that
+    /// is on top of it.
+    public var lookAnchor: (temperature: Double, tint: Double) {
+        (number(SectionKey.look, LookKey.fromTemperature), number(SectionKey.look, LookKey.fromTint))
+    }
+
+    /// What the user moved temperature and tint by since the preset went on.
+    public var correctionAfterLook: (temperature: Double, tint: Double) {
+        guard hasLook else { return (0, 0) }
+        return (
+            number(SectionKey.color, "wbTemperature") - lookAnchor.temperature,
+            number(SectionKey.color, "wbTint") - lookAnchor.tint
+        )
+    }
+
+    /// Makes the preset start from the photo's white balance as it is now, `moved` further
+    /// on. For white balance given to make photos alike: under a preset that names its own
+    /// they must stay alike.
+    public mutating func anchorLook(moved: (temperature: Double, tint: Double) = (0, 0)) {
+        setLookAnchor((
+            number(SectionKey.color, "wbTemperature") - moved.temperature,
+            number(SectionKey.color, "wbTint") - moved.tint
+        ))
+    }
+
+    private mutating func setLookAnchor(_ anchor: (temperature: Double, tint: Double)) {
+        // Only a preset that names a white balance starts from one.
+        let names = number(SectionKey.look, PresetWhiteBalance.kelvin) > 0
+        guard hasLook else { return }
+        for (key, value) in [
+            (LookKey.fromTemperature, anchor.temperature), (LookKey.fromTint, anchor.tint),
+        ] {
+            sections[SectionKey.look]?[key] = names && value != 0 ? .number(value) : nil
+        }
+    }
+
+    private func number(_ name: String, _ key: String) -> Double { self[section: name].slider(key) }
 
     public mutating func removeLook() { sections[SectionKey.look] = nil }
 
@@ -143,6 +197,7 @@ extension EditState {
         for key in Self.correctionParameters { values[key] = theirs[key] }
         var result = self
         result[section: SectionKey.color] = EditSection(values: values)
+        result.anchorLook()
         return result
     }
 }

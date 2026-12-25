@@ -1,5 +1,6 @@
 // Texture, Clarity, Dehaze (rp_fx_detail) and vignette, grain (rp_fx_finish).
-// docs/ADR-0036. Gamma-encoded sRGB like the rest; reuses SkinShaders' kRPLuma.
+// docs/ADR-0036. Gamma-encoded sRGB like the rest; reuses SkinShaders' kRPLuma and
+// ColorShaders' tables.
 
 struct FXGridParams {
     uint2 size;      // source of rp_fx_stats, otherwise the grid
@@ -156,7 +157,7 @@ struct FXFinishParams {
     float2 stepY;
     uint2 size;
     float vignette;  // -1…1
-    float start;     // radius where the vignette begins, corner = 1
+    float middle;    // radius where half of the vignette is reached, corner = 1
     float grain;     // strength at mid grey
     float cell;      // grain size, pixels
 };
@@ -173,6 +174,7 @@ kernel void rp_fx_finish(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::write> destination [[texture(1)]],
     constant FXFinishParams &prm [[buffer(0)]],
+    constant float *tables [[buffer(1)]],  // unbase, base
     uint2 gid [[thread_position_in_grid]])
 {
     if (any(gid >= prm.size)) { return; }
@@ -182,8 +184,23 @@ kernel void rp_fx_finish(
 
     if (prm.vignette != 0.0) {
         float2 u = prm.origin + p.x * prm.stepX + p.y * prm.stepY;
-        float w = smoothstep(prm.start, 1.05, length(u) * M_SQRT1_2_F) * fabs(prm.vignette);
-        c = prm.vignette < 0.0 ? c * exp2(-1.2 * w) : mix(c, float3(1.0), 0.6 * w);
+        float w = fabs(prm.vignette)
+            / (1.0 + exp((prm.middle - length(u) * M_SQRT1_2_F) / 0.085));
+        if (prm.vignette < 0.0) {
+            // Less light, so before the tone curve: bright tones give way last.
+            float3 lin = rp_color_to_linear(saturate(c));
+            float hi = rp_max3(lin);
+            float lo = rp_min3(lin);
+            float keep = 1.0 - w;
+            c = rp_color_to_srgb(rp_between(
+                lin, hi, lo,
+                rp_decode(rp_table(tables, 1u, rp_encode(
+                    keep * rp_decode(rp_table(tables, 0u, rp_encode(hi)))))),
+                rp_decode(rp_table(tables, 1u, rp_encode(
+                    keep * rp_decode(rp_table(tables, 0u, rp_encode(lo))))))));
+        } else {
+            c = mix(c, float3(1.0), w);
+        }
     }
     if (prm.grain > 0.0) {
         float2 q = p / prm.cell;

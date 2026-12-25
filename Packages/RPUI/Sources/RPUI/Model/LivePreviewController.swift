@@ -310,6 +310,7 @@ public final class LivePreviewController {
         }
         manualMaskDocument = manualMaskStrokes
         lensProfile = rawURL.flatMap(LensProfileReader.profile(of:))
+        asShotWhiteBalance = nil
         beginOpening()
         failureMessage = nil
         faces = []
@@ -321,6 +322,13 @@ public final class LivePreviewController {
         detectionNotices = [:]
         clearShotMasks()
         defer { endOpening() }
+
+        // Read before the first frame when a preset needs it: without it the photo would
+        // flash other colours.
+        let readsAsShot = Task.detached { rawURL.flatMap { AsShotWhiteBalance.of($0) } }
+        if editState.scaledLook.slider(EditState.PresetWhiteBalance.kelvin) > 0 {
+            asShotWhiteBalance = await readsAsShot.value
+        }
 
         do {
             try renderer.setSource(image.cgImage)
@@ -340,6 +348,14 @@ public final class LivePreviewController {
         // than after a 36 ms Core ML pass the brush does not depend on.
         prepareManualMask(for: image)
         invalidate()
+        if asShotWhiteBalance == nil, rawURL != nil {
+            Task {
+                let value = await readsAsShot.value
+                guard openContentHash == contentHash else { return }
+                asShotWhiteBalance = value
+                invalidate()
+            }
+        }
         if raw == nil, let rawURL {
             Task { await prepareRAW(rawURL, size: image.pixelSize, contentHash: contentHash) }
         }
@@ -665,6 +681,8 @@ public final class LivePreviewController {
 
     /// What the open photo's file says about its lens, or `nil` (docs/ADR-0043).
     public private(set) var lensProfile: LensProfile?
+    /// The open RAW photo's, for a preset that names its own.
+    private var asShotWhiteBalance: AsShotWhiteBalance?
 
     /// The one thing in the graph that depends on the crop. Whole when there is no
     /// vignette, so that dragging the crop does not run the graph for nothing.
@@ -718,6 +736,7 @@ public final class LivePreviewController {
             editState: editState, allFaces: faces, quality: renderer.quality)
         request.crop = vignetteCrop
         request.lensProfile = lensProfile
+        request.asShotWhiteBalance = asShotWhiteBalance
         request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
         request.hairMask = hairMask
         request.gateMasks += BackgroundLock.gateMasks(

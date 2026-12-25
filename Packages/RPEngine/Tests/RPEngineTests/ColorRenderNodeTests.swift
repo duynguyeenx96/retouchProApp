@@ -149,11 +149,10 @@ struct ColorRenderNodeTests {
 
     @Test("The shader parameter structs have the layout ColorShaders.metal declares")
     func parameterStructsMatchShaderLayout() {
-        // 2 x float4 (32) + float3x3 (48, three 16-byte columns) + 2 x uint2 (16)
-        // + 10 floats (40) + 2 uint (8) = 144, already a multiple of the float4
-        // alignment of 16. docs/ADR-0032 added 8 x float4 (128) and four scalars,
-        // docs/ADR-0035 a float3x3 (48) and a uint, which rounds up to 16.
-        #expect(MemoryLayout<ColorParams>.stride == 352)
+        // 10 x float4 (160) + 5 x float3x3 (240) + 2 x uint2 (16) + 7 floats and 11 uints
+        // (72), rounded up to the float4 alignment of 16.
+        #expect(MemoryLayout<ColorParams>.stride == 496)
+        #expect(MemoryLayout<ColorStatisticsParams>.stride == 64)
         #expect(MemoryLayout<simd_float3x3>.size == 48)
         #expect(MemoryLayout<ColorAnalysisParams>.stride == 16)
         #expect(MemoryLayout<ColorBoxParams>.stride == 16)
@@ -203,12 +202,12 @@ struct ColorRenderNodeTests {
         let preset = Preset(name: "p", from: lookState)
 
         let table = ColorToneCurve.table()
-        func reference(_ source: [Float], _ sliders: ColorSliders) -> [Float] {
+        func reference(_ source: [Float], _ sliders: ColorSliders, isLook: Bool = true) -> [Float] {
             ColorReference.renderNode(
                 source: source, width: Self.width, height: Self.height, sliders: sliders,
-                curveTable: table)
+                curveTable: table, developsExposure: isLook)
         }
-        let corrected = reference(Self.source, own)
+        let corrected = reference(Self.source, own, isLook: false)
         let half = ColorSliders(
             exposure: 5, contrast: 20, wbTemperature: -10, saturation: -15, curves: 30)
         let graph = try RenderGraph.standard(context: context)
@@ -379,7 +378,7 @@ struct ColorRenderNodeTests {
         #expect(output[mid + 1] >= 0.999, "mid-grey did not reach white at +5 EV")
     }
 
-    @Test("Highlights at −100 pulls the bright end down and leaves the dark end alone")
+    @Test("Highlights at −100 pulls the bright end down and spares the dark end")
     func highlightsActOnlyOnTheBrightEnd() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
@@ -392,7 +391,7 @@ struct ColorRenderNodeTests {
         let dark = Self.rampLumaChange(output, xFraction: 0.05...0.25)
         print("P2 color highlights -100: bright \(bright), dark \(dark)")
         #expect(bright < -0.02, "the bright end did not come down (\(bright))")
-        #expect(abs(dark) < 0.002, "the dark end moved by \(dark)")
+        #expect(abs(dark) < abs(bright) / 8, "the dark end moved by \(dark)")
     }
 
     /// Checked on what comes out: the numbers alone once had the wrong sign
@@ -418,7 +417,7 @@ struct ColorRenderNodeTests {
         }
     }
 
-    @Test("Shadows lifts the dark end and leaves the bright end alone")
+    @Test("Shadows lifts the dark end and spares the bright end")
     func shadowsActOnlyOnTheDarkEnd() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
@@ -431,7 +430,7 @@ struct ColorRenderNodeTests {
         let dark = Self.rampLumaChange(output, xFraction: 0.05...0.25)
         print("P2 color shadows: bright \(bright), dark \(dark)")
         #expect(dark > 0.02, "the dark end was not lifted (\(dark))")
-        #expect(abs(bright) < 0.002, "the bright end moved by \(bright)")
+        #expect(abs(bright) < abs(dark) / 4, "the bright end moved by \(bright)")
     }
 
     @Test("White balance warms without changing the overall brightness")
@@ -456,28 +455,6 @@ struct ColorRenderNodeTests {
         #expect(abs(change) < 0.01, "luminance moved by \(change)")
     }
 
-    /// The eight bands are normalised by their weight sum, so all eight at 100
-    /// must be exactly the plain Saturation slider at 100. That is the property
-    /// that says no hue is boosted twice for sitting between two centres.
-    @Test("All eight HSL bands at 100 equal plain Saturation at 100")
-    func hslBandsSumToPlainSaturation() throws {
-        guard let context = SpikeS3Support.context else { return }
-        let flags = RPEngineTestFlags.enterColorRenderGraph()
-        defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
-
-        let node = try ColorRenderNode(context: context)
-        let bands = try Self.runNode(
-            node, context: context,
-            request: Self.request(ColorSliders(hsl: Array(repeating: 100, count: 8))))
-        let plain = try Self.runNode(
-            node, context: context, request: Self.request(ColorSliders(saturation: 100)))
-        let worst = SpikeTextureIO.maxAbsoluteDifference(bands, plain)
-        print("P2 color HSL partition of unity: max abs diff vs saturation = \(worst)")
-        #expect(worst < 1e-5, "bands and saturation differ by \(worst)")
-        // …and both must have done something.
-        #expect(SpikeTextureIO.maxAbsoluteDifference(Self.source, plain) > 0.05)
-    }
-
     @Test("An HSL band saturates its own hue and not the opposite one")
     func hslBandsAreHueSelective() throws {
         guard let context = SpikeS3Support.context else { return }
@@ -496,9 +473,9 @@ struct ColorRenderNodeTests {
             Self.source, output, regions: Self.chart.regions, .green)
         print("P2 color hslRed: red \(onRed), green \(onGreen), aqua \(onAqua)")
         #expect(onRed > 0.01, "the red patch barely moved (\(onRed))")
-        // Aqua is 180° away: outside the ±60° window, so exactly zero.
-        #expect(onAqua == 0, "the aqua patch moved by \(onAqua)")
-        #expect(onGreen == 0, "the green patch moved by \(onGreen)")
+        // Neither is a neighbour of red: nothing but the rounding of the way there and back.
+        #expect(onAqua < 1e-4, "the aqua patch moved by \(onAqua)")
+        #expect(onGreen < 1e-4, "the green patch moved by \(onGreen)")
     }
 
     /// Vibrance is the one slider with a portrait-specific rule in it.
@@ -619,7 +596,7 @@ struct ColorRenderNodeTests {
         }
     }
 
-    @Test("Highlights pushes the bright end up and still leaves the dark end alone")
+    @Test("Highlights pushes the bright end up and still spares the dark end")
     func highlightsPushTheBrightEndUp() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
@@ -632,13 +609,9 @@ struct ColorRenderNodeTests {
         let dark = Self.rampLumaChange(output, xFraction: 0.05...0.25)
         print("P2 color highlights: bright \(bright), dark \(dark)")
         #expect(bright > 0.02, "the bright end did not come up (\(bright))")
-        #expect(abs(dark) < 0.002, "the dark end moved by \(dark)")
+        #expect(abs(dark) < abs(bright) / 8, "the dark end moved by \(dark)")
     }
 
-    /// The reason the negative half is a **reciprocal gamma** and not the
-    /// mirrored mix: `2c − c^0.65` goes negative below c ≈ 0.06, so a mirrored
-    /// Shadows slider would crush the bottom of the range to solid black. The
-    /// reciprocal gamma cannot, and this measures that it does not.
     @Test("Shadows at −100 deepens the dark end without crushing it to black")
     func negativeShadowsDeepenWithoutCrushing() throws {
         guard let context = SpikeS3Support.context else { return }
@@ -662,7 +635,7 @@ struct ColorRenderNodeTests {
         }
         print("P2 color shadows -100: bright \(bright), dark \(dark), darkest \(darkest), crushed \(crushed)")
         #expect(dark < -0.02, "the dark end was not deepened (\(dark))")
-        #expect(abs(bright) < 0.002, "the bright end moved by \(bright)")
+        #expect(abs(bright) < abs(dark) / 4, "the bright end moved by \(bright)")
         #expect(crushed == 0, "\(crushed) pixels were crushed to black")
     }
 
@@ -840,42 +813,25 @@ struct ColorRenderNodeTests {
                     abs(Double(grey[i + 1]) - Double(grey[i + 2]))))
         }
         print("P2 color saturation -100: worst residual chroma = \(worstChroma)")
-        #expect(worstChroma < 1e-6, "not grayscale, worst channel spread \(worstChroma)")
+        #expect(worstChroma < 1e-4, "not grayscale, worst channel spread \(worstChroma)")
 
-        // The partition of unity has to hold on the negative side too.
+        // …and so is taking all eight bands out one by one.
         let bands = try Self.runNode(
             node, context: context,
             request: Self.request(ColorSliders(hsl: Array(repeating: -100, count: 8))))
-        let worst = SpikeTextureIO.maxAbsoluteDifference(bands, grey)
-        print("P2 color HSL partition of unity at -100: max abs diff vs saturation = \(worst)")
-        #expect(worst < 1e-5, "bands and saturation differ by \(worst)")
+        for i in stride(from: 0, to: bands.count, by: 4) {
+            guard abs(bands[i] - bands[i + 1]) < 1e-4, abs(bands[i + 1] - bands[i + 2]) < 1e-4 else {
+                Issue.record("all bands at -100 leave colour in pixel \(i / 4)")
+                break
+            }
+        }
     }
 
-    /// Positive contrast mixes toward the S-curve, negative extrapolates away
-    /// from it. Both have to stay monotone — a non-monotone tone curve inverts
-    /// local detail — and the flattening has to actually flatten.
-    @Test("Contrast at −100 flattens the ramp and stays monotone")
+    @Test("Contrast at −100 flattens the ramp, at 100 steepens it")
     func negativeContrastFlattensMonotonically() throws {
         guard let context = SpikeS3Support.context else { return }
         let flags = RPEngineTestFlags.enterColorRenderGraph()
         defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
-
-        // Monotonicity, in `Double`, over the whole range: the mix's slope with
-        // t = −0.5 is 1.5 − 0.5·S′(c), and S′ tops out at 1.5, so the floor is
-        // 0.75. Measured rather than argued.
-        var previous = -1.0
-        var slowest = Double.greatestFiniteMagnitude
-        let steps = 100_000
-        for i in 0...steps {
-            let c = Double(i) / Double(steps)
-            let s = c * c * (3 - 2 * c)
-            let v = c + (s - c) * (-1.0 * ColorReference.contrastMax)
-            if i > 0 { slowest = min(slowest, (v - previous) * Double(steps)) }
-            #expect(v > previous, "contrast at -100 is not monotone at \(c)")
-            previous = v
-        }
-        print("P2 color contrast -100: minimum slope = \(slowest)")
-        #expect(slowest > 0.7, "slope floor \(slowest)")
 
         let node = try ColorRenderNode(context: context)
         func rampSpread(_ pixels: [Float]) -> Double {
@@ -1121,20 +1077,20 @@ struct ColorRenderNodeTests {
         #expect(ColorSliders(autoDodgeBurn: 1).needsDodgeBurnAnalysis)
         #expect(!ColorSliders(exposure: 100, curves: 100).needsDodgeBurnAnalysis)
         #expect(!ColorSliders(exposure: -100).needsDodgeBurnAnalysis)
-        // Only exposure and the two WB axes pay for the linear-light round trip,
-        // and −40 is as much work as +40.
-        #expect(ColorSliders(exposure: 1).needsLinearLight)
-        #expect(ColorSliders(exposure: -1).needsLinearLight)
-        #expect(ColorSliders(wbTemperature: 1).needsLinearLight)
-        #expect(ColorSliders(wbTemperature: -1).needsLinearLight)
-        #expect(ColorSliders(wbTint: -1).needsLinearLight)
-        #expect(!ColorSliders(contrast: 100, saturation: 100).needsLinearLight)
-        #expect(!ColorSliders(contrast: -100, saturation: -100).needsLinearLight)
+        // Only the tones that follow the picture pay for counting its tones.
+        for value in [-1.0, 1] {
+            #expect(ColorSliders(highlights: value).needsStatistics)
+            #expect(ColorSliders(shadows: value).needsStatistics)
+            #expect(ColorSliders(whites: value).needsStatistics == (value > 0))
+            #expect(ColorSliders(blacks: value).needsStatistics == (value < 0))
+        }
+        #expect(!ColorSliders(exposure: 100, contrast: 100, saturation: 50).needsStatistics)
+        #expect(ColorSliders(contrast: 1).movesTones && !ColorSliders(saturation: 1).movesTones)
         // The HSL branch test is absolute: +50 red and −50 aqua is not "no HSL".
         var cancelling = ColorSliders()
         cancelling[.red] = 50
         cancelling[.aqua] = -50
-        #expect(cancelling.hslAbsoluteTotal == 100)
+        #expect(cancelling.mixesBands)
     }
 
     // MARK: - Helpers

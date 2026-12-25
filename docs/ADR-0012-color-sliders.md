@@ -1,6 +1,7 @@
 # ADR-0012 — The "Color" slider group and `ColorRenderNode`
 
 Status: accepted — 2026-09-06.
+**Amended 2026-12-26 by docs/ADR-0062**: the formulas of every slider Lightroom has too.
 **Amended 2026-09-08 by docs/ADR-0016** (the "one direction each" decision:
 16 of the 18 sliders are now −100…100).
 **Amended 2026-09-21 by docs/ADR-0023** — step 2 of the composite below was
