@@ -301,6 +301,10 @@ struct DesignShellTests {
         shot.capture.aperture = 1.8
         shot.capture.shutterSpeedSeconds = 1.0 / 200
         #expect(ShotDisplay.pixelSize(shot) == "6048×4024")
+        for (orientation, size) in [(1, "6048×4024"), (3, "6048×4024"), (6, "4024×6048"), (8, "4024×6048")] {
+            shot.capture.orientation = orientation
+            #expect(ShotDisplay.pixelSize(shot) == size)
+        }
         #expect(ShotDisplay.iso(shot) == "400")
         #expect(ShotDisplay.aperture(shot) == "f/1.8")
         #expect(ShotDisplay.shutter(shot) == "1/200")

@@ -44,11 +44,14 @@ public enum ShotDisplay {
         return ext.isEmpty ? "—" : ext
     }
 
+    /// As the photo is seen: a camera held upright still records 6000×4000, and says in
+    /// the EXIF orientation (5–8) that it lies on its side.
     public static func pixelSize(_ shot: Shot) -> String {
         guard let width = shot.capture.pixelWidth, let height = shot.capture.pixelHeight,
             width > 0, height > 0
         else { return "—" }
-        return "\(width)×\(height)"
+        let isOnItsSide = (5...8).contains(shot.capture.orientation ?? 1)
+        return isOnItsSide ? "\(height)×\(width)" : "\(width)×\(height)"
     }
 
     public static func iso(_ shot: Shot) -> String {

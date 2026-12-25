@@ -1500,6 +1500,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 
 - iPhone xuất ảnh RAW chưa chỉnh gì mất 6 tới 11 giây một ảnh, giờ còn 0,5 tới 0,8 giây, ảnh ra gần như giống hệt (ADR-0055).
 - iPhone: thanh trượt một dòng ("Làm thẳng", cọ của "Tẩy vết") trước đó không kéo được; bảng mở ra bị cuộn sẵn nửa chừng; hộp xuất ảnh bị cắt trên và bên phải; dấu chọn đè lên nhãn RAW. Đã sửa hết (ADR-0054).
+- Bấm một preset gần đáy bảng thì thanh "Cường độ" hiện lên che mất dòng vừa bấm, giờ danh sách tự cuộn cho dòng đó nằm trên thanh. Kích thước ảnh dọc trong hộp xuất và bảng thông tin ghi ngược 6000×4000, giờ ghi 4000×6000.
 - Mac: hàng nút con trong nhóm Mặt xuống dòng, trước đó "Tạo khối" nằm khuất ngoài mép.
 - Đã bấm trên iPhone: Ống kính, Đầu, Tạo khối, cọ da, vùng da, cọ mask, Tẩy vết và "Bỏ một vết", cắt, preset, chọn nhiều, xuất, dừng giữa chừng, dòng "Còn … giây".
 - Đã bấm trên Mac: Ống kính, Đầu. Chưa bấm trên Mac: Tạo khối, "Khử đỏ", "Sáng lên", "Tối đi", "Về vùng tự nhận", dòng thời gian còn lại khi xuất, và các chỗ vừa sửa.

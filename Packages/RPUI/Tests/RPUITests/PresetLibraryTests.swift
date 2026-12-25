@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 import RPCore
@@ -489,6 +490,73 @@ struct PresetLibraryTests {
         #expect(model.activeEditState == before)
         #expect(!model.canUndo)
     }
+
+    #if os(macOS)
+        @Test("The row just picked stays above the strength slider it brings up")
+        func pickedRowStaysInView() async throws {
+            let root = try TemporaryLibraryRoot()
+            let library = makeLibrary(root)
+            await library.reload()
+            for i in 0..<20 {
+                var state = EditState()
+                state.setSlider("exposure", in: EditState.SectionKey.color, to: Double(i + 1))
+                _ = library.savePreset(named: "P\(i)", from: state)
+            }
+            let temp = try TempProject()
+            defer { temp.cleanUp() }
+            let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+
+            let size = CGSize(width: 390, height: 340)
+            let host = NSHostingView(
+                rootView: PresetLibraryView(model: model, library: library, dismiss: {})
+                    .frame(width: size.width, height: size.height))
+            host.frame = CGRect(origin: .zero, size: size)
+            let window = NSWindow(
+                contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            // Clicks reach only a window that is on; this one is far off the screen.
+            window.alphaValue = 0
+            window.setFrameOrigin(CGPoint(x: -20_000, y: -20_000))
+            window.orderBack(nil)
+            defer { window.orderOut(nil) }
+            func settle() async throws {
+                for _ in 0..<30 {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+            }
+            func scroller(in view: NSView) -> NSScrollView? {
+                view as? NSScrollView ?? view.subviews.lazy.compactMap(scroller).first
+            }
+            try await settle()
+            let list = try #require(scroller(in: host))
+            let before = list.convert(list.bounds, to: host)
+            let offset = list.contentView.bounds.minY
+
+            // The lowest row that shows, close above the footer.
+            let point = CGPoint(x: size.width / 2, y: before.maxY - 20)
+            let location = host.convert(point, to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try #require(
+                    NSEvent.mouseEvent(
+                        with: type, location: location, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                        clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+                NSApplication.shared.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            try await settle()
+
+            #expect(model.presetApply != nil, "no row was hit")
+            let after = list.convert(list.bounds, to: host)
+            #expect(after.height < before.height)
+            let shownAt = point.y - (list.contentView.bounds.minY - offset)
+            #expect(shownAt < after.maxY, "the row is under the footer")
+            #expect(shownAt > after.minY)
+        }
+    #endif
 
     // MARK: - Device self-test
 

@@ -56,6 +56,9 @@ struct PresetLibraryView: View {
         let presets: [Preset]
     }
     @State private var hoveredID: PresetID?
+    /// The first row picked brings the "Cường độ" slider, which takes its height from the
+    /// list: the row the finger is on would end up under it.
+    @State private var rowToKeepInView: PresetID?
     private var isDocked: Bool { dismiss == nil }
     private var inset: CGFloat { isDocked ? 12 : 18 }
 
@@ -209,6 +212,19 @@ struct PresetLibraryView: View {
     /// and was not; that action lives only as the clearly-labelled "Lưu
     /// preset" button in the footer now, and this list is a pure browser.
     private var presetList: some View {
+        ScrollViewReader { proxy in
+            presetRows
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { _ in
+                    guard let id = rowToKeepInView else { return }
+                    rowToKeepInView = nil
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id) }
+                }
+        }
+    }
+
+    private var presetRows: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: isDocked ? 1 : 6) {
                 group(title: "Hệ thống", presets: library.shownFeatured, isBuiltIn: true)
@@ -272,6 +288,7 @@ struct PresetLibraryView: View {
                         }
                     }
                     .onTapGesture {
+                        if selected == nil { rowToKeepInView = preset.id }
                         selectedID = preset.id
                         // Picking applies it (canvas + disk, one undo step).
                         Task { await model.selectPresetForApply(preset) }
