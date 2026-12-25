@@ -303,6 +303,13 @@ constant float kRPDnBGain = 18.0;
 constant float kRPDodgeGamma = 0.8091;
 /// Auto D&B burn curve, fitted to [[0,0],[128,110],[255,255]].
 constant float kRPBurnGamma = 1.2199;
+/// "Tạo khối": the same step with stronger curves. With Auto D&B's two, all three
+/// sliders at 100 changed a photo by 16/255 at most (docs/ADR-0058).
+constant float kRPContourDodgeGamma = 0.60;
+constant float kRPContourBurnGamma = 1.60;
+/// How much of the step scales the colour instead of bending each channel.
+constant float kRPContourDodgeScaled = 0.50;
+constant float kRPContourBurnScaled = 0.25;
 
 /// sRGB transfer function, gamma-encoded -> linear light.
 static inline float3 rp_color_to_linear(float3 c)
@@ -487,8 +494,8 @@ kernel void rp_color_composite(
         c = mix(c, pow(max(c, 0.0), float3(g)), w);
     }
 
-    // 1b. Contour ("Tạo khối", docs/PLAN.md §6.2). The SAME dodge/burn LUT step
-    //     as Auto D&B above — same two gammas, same endpoint-preserving mix — with
+    // 1b. Contour ("Tạo khối", docs/PLAN.md §6.2). The same dodge/burn step
+    //     as Auto D&B above, with stronger gammas (docs/ADR-0058) and
     //     the landmark-anchored mask supplying the weight and the direction where
     //     Auto D&B has the frame's own local luminance error supply both. That is
     //     the whole difference between the two, and it is why this needed no new
@@ -505,8 +512,17 @@ kernel void rp_color_composite(
         float m = rp_contour_mask(contourLobes, prm.contourLobeCount, gid);
         float w = fabs(m);
         if (w > 0.0) {
-            float g = (m > 0.0) ? kRPDodgeGamma : kRPBurnGamma;
-            c = mix(c, pow(max(c, 0.0), float3(g)), w);
+            float3 base = max(c, 0.0);
+            // A gamma alone turns a shadow red and a highlight pale; scaling alone turns a
+            // shadow grey. Some of each keeps the colour of the skin.
+            float g = (m > 0.0) ? kRPContourDodgeGamma : kRPContourBurnGamma;
+            float k = pow(clamp(dot(base, kRPLuma), 1e-4, 1.0), g - 1.0);
+            // No channel past white.
+            k = min(k, max(1.0, 1.0 / max(max(base.r, max(base.g, base.b)), 1e-4)));
+            float3 shaped = mix(
+                pow(base, float3(g)), base * k,
+                (m > 0.0) ? kRPContourDodgeScaled : kRPContourBurnScaled);
+            c = mix(c, shaped, w);
         }
     }
 

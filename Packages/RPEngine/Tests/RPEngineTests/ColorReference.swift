@@ -364,6 +364,8 @@ enum ColorReference {
     static let dnbGain = 18.0
     static let dodgeGamma = 0.8091
     static let burnGamma = 1.2199
+    static let contourDodgeGamma = 0.60
+    static let contourBurnGamma = 1.60
 
     static let whitesMax = 0.15
     static let blacksMax = 0.10
@@ -550,7 +552,14 @@ enum ColorReference {
                         at: CGPoint(x: Double(x) + 0.5, y: Double(y) + 0.5), lobes: contourLobes)
                     let w = abs(m)
                     if w > 0 {
-                        c = mix(c, powEach(c, m > 0 ? dodgeGamma : burnGamma), w)
+                        let base = (max(c.0, 0), max(c.1, 0), max(c.2, 0))
+                        let light = 0.2126 * base.0 + 0.7152 * base.1 + 0.0722 * base.2
+                        let g = m > 0 ? contourDodgeGamma : contourBurnGamma
+                        let k = min(
+                            pow(min(max(light, 1e-4), 1), g - 1),
+                            max(1, 1 / max(base.0, base.1, base.2, 1e-4)))
+                        let scaled = (base.0 * k, base.1 * k, base.2 * k)
+                        c = mix(c, mix(powEach(c, g), scaled, m > 0 ? 0.5 : 0.25), w)
                     }
                 }
 

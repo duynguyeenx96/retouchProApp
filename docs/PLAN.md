@@ -1503,7 +1503,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Mac: hàng nút con trong nhóm Mặt xuống dòng, trước đó "Tạo khối" nằm khuất ngoài mép.
 - Đã bấm trên iPhone: Ống kính, Đầu, Tạo khối, cọ da, vùng da, cọ mask, Tẩy vết và "Bỏ một vết", cắt, preset, chọn nhiều, xuất, dừng giữa chừng, dòng "Còn … giây".
 - Đã bấm trên Mac: Ống kính, Đầu. Chưa bấm trên Mac: Tạo khối, "Khử đỏ", "Sáng lên", "Tối đi", "Về vùng tự nhận", dòng thời gian còn lại khi xuất, và các chỗ vừa sửa.
-- Tạo khối còn rất nhạt: kéo cả ba thanh lên 100 chỉ đổi nhiều nhất 16/255. Chờ user quyết có tăng không.
+- Tạo khối mạnh hơn và viền mềm hơn, theo ý user (ADR-0058): phần sáng mạnh hơn gấp đôi, phần bóng nhẹ và rộng hơn, cả khuôn mặt không tối đi. Bản đầu tăng cả bóng thì user chê đen mặt. Ảnh nào đã kéo mấy thanh này thì giờ sẽ khác trước.
 
 **Cập nhật (2026-12-24, chiều) — Thanh mặt chỉ đổi đúng vùng (ADR-0056), cọ mask**
 

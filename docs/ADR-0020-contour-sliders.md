@@ -2,6 +2,7 @@
 
 Status: accepted — 2026-09-15
 Amended by: ADR-0045 (2026-12-23): on by default on the Mac
+Amended by: ADR-0058 (2026-12-25): stronger curves, wider lobes, other positions
 Scope: Phase 6 §6.2, "Tạo khối". **Engine only this round**: three sliders, the
 lobe builder, one extra branch inside the colour composite, and the numbers.
 There is no UI — nothing in RPUI exposes the three keys, `RailLayout.swift` is

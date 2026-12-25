@@ -120,7 +120,7 @@ struct ContourLobe: Sendable, Equatable {
 ///   missing.
 /// * **No new kernel family.** The lobes are evaluated inside the existing
 ///   `rp_color_composite`, and what they gate is the existing dodge/burn LUT
-///   step — the same `kRPDodgeGamma` / `kRPBurnGamma` mix "Auto D&B" uses. A
+///   step — the mix "Auto D&B" uses, with stronger curves (docs/ADR-0058). A
 ///   contour render is that step with the mask supplying the weight and the
 ///   direction, where Auto D&B has the frame's own local luminance error supply
 ///   both. That is the "mask multiply" of ADR-0009's `MaskRasteriser` pattern,
@@ -128,13 +128,9 @@ struct ContourLobe: Sendable, Equatable {
 ///   because the mask is an ellipse, and uploading 24 MB of `r8Unorm` to store
 ///   eleven ellipses would be the expensive way to say the same thing.
 ///
-/// ## Every constant here is untuned
-/// The positions, the half-extents, the tilts and the four peak strengths are
-/// argued from where the anatomy is (a cheekbone highlight sits under the eye and
-/// outboard of the nose; a jaw shadow sits just inside the oval) and are **not
-/// tuned against a retoucher's eye** — the same disclosure the "Mặt"
-/// (docs/ADR-0010), "Mắt / Răng" (docs/ADR-0011) and "Color" (docs/ADR-0012)
-/// groups make. What is measured is that the GPU computes the documented mask,
+/// ## Where the constants come from
+/// Looked at on eleven portraits (docs/ADR-0058); a retoucher has not tuned them.
+/// What is measured is that the GPU computes the documented mask,
 /// that the mask covers the region its slider is named after, and that it changes
 /// an unrelated region by **exactly** zero.
 enum ContourMask {
@@ -151,43 +147,49 @@ enum ContourMask {
     // MARK: - Geometry constants (fractions of faceWidth, or of a `t` span)
 
     /// Cheekbone highlight, as a fraction of the eye-line → cheek-line span.
-    static let cheekHighlightT = 0.62
+    static let cheekHighlightT = 1.0
     /// …and how far out toward that side's cheek extreme it sits.
-    static let cheekHighlightU = 0.58
+    static let cheekHighlightU = 0.62
     /// Cheek hollow shadow, as a fraction of the cheek-line → mouth-line span.
-    static let cheekShadowT = 0.34
-    static let cheekShadowU = 0.76
+    static let cheekShadowT = 0.45
+    static let cheekShadowU = 0.70
     /// Half-extents, × faceWidth: (along the lobe's own axis, across it).
-    static let cheekHighlightHalf = (along: 0.26, across: 0.11)
-    static let cheekShadowHalf = (along: 0.24, across: 0.085)
+    static let cheekHighlightHalf = (along: 0.31, across: 0.16)
+    static let cheekShadowHalf = (along: 0.36, across: 0.16)
     /// Tilt of the cheek lobes away from the face's lateral axis, degrees —
     /// outboard **and up**, which is the direction a cheekbone runs.
     static let cheekHighlightTilt = 18.0
-    static let cheekShadowTilt = 26.0
+    static let cheekShadowTilt = 32.0
     /// Nose bridge highlight: half its length is this fraction of the
     /// nasion → nose-tip span, and its half-width is this fraction of faceWidth.
-    /// 0.055 is inside the 0.068 × faceWidth that `FaceMesh.noseBridge`'s own
-    /// doc comment reports as the measured spread of the bridge points about the
-    /// midline, so the highlight cannot spill onto an eye.
+    /// Wide and soft; at two thirds of the way out a quarter of the peak is left.
     static let noseHalfLength = 0.62
-    static let noseHalfWidth = 0.055
+    static let noseHalfWidth = 0.075
     /// Jaw: this many segments a side, evenly along the oval. A segment reaches as
     /// far as the centre of the next one: the falloff of two such neighbours adds
-    /// up to 1 all the way between them, so they are one band and not beads. Five
-    /// keep the weakest point at 0.9 of the peak on 22 real faces (docs/ADR-0045).
+    /// up to 1 all the way between them, so they are one band and not beads
+    /// (docs/ADR-0045).
     static let jawSegments = 5
-    static let jawHalfWidth = 0.07
-    /// How far inside the oval the jaw shadow sits, × faceWidth. A contour on the
-    /// oval line itself would darken the background half of its own falloff.
-    static let jawInset = 0.03
+    static let jawHalfWidth = 0.13
+    /// How far inside the oval the jaw shadow sits, × faceWidth. Further in, the
+    /// skin between it and the edge stays light and the band looks like a stain;
+    /// further out it darkens the background.
+    static let jawInset = 0.04
+    /// The band fades in at the ear, where the hollow of the cheek is dark already,
+    /// and out before the chin.
+    static let jawFade = [0.1, 0.55, 1.0, 1.0, 0.6]
+    /// A side of the face this far from the midline, × faceWidth, is seen in full.
+    /// One turned away gets narrower lobes, or they would lie over the nose.
+    static let fullSide = 0.42
 
-    /// Peak mask amplitude at slider 100, per region. Below 1 on purpose: 1 is
-    /// the full `pow(c, 0.8091)` / `pow(c, 1.2199)` LUT step, which on mid-grey
-    /// is +0.07 / −0.06 — plenty for a whole cheek.
+    /// Peak mask amplitude at slider 100, per region: how much of the step made by
+    /// `kRPContourDodgeGamma` / `kRPContourBurnGamma` is mixed in.
+    /// The shadows are the weaker half on purpose: at 0.5 and 0.6 the whole face went
+    /// darker, and the user said so (docs/ADR-0058).
     static let cheekHighlightStrength = 0.55
-    static let cheekShadowStrength = 0.65
-    static let noseStrength = 0.50
-    static let jawStrength = 0.60
+    static let cheekShadowStrength = 0.22
+    static let noseStrength = 0.45
+    static let jawStrength = 0.26
 
     // MARK: - Index lists (from FaceMesh.faceOval, cheek → chin on both sides)
 
@@ -268,6 +270,7 @@ enum ContourMask {
                 // Floored so a near-profile face cannot collapse both lobes onto
                 // the midline.
                 let span = max(abs(frame.u(extreme)), 0.15 * w)
+                let turned = min(1, span / (CGFloat(fullSide) * w))
 
                 let tHighlight =
                     frame.tEyeLine
@@ -276,7 +279,7 @@ enum ContourMask {
                     lobe(
                         centre: point(t: tHighlight, u: side * CGFloat(cheekHighlightU) * span),
                         axis: axis(tilt: cheekHighlightTilt, side: side),
-                        halfAlong: CGFloat(cheekHighlightHalf.along) * w,
+                        halfAlong: CGFloat(cheekHighlightHalf.along) * w * turned,
                         halfAcross: CGFloat(cheekHighlightHalf.across) * w,
                         strength: amount * cheekHighlightStrength))
 
@@ -287,7 +290,7 @@ enum ContourMask {
                     lobe(
                         centre: point(t: tShadow, u: side * CGFloat(cheekShadowU) * span),
                         axis: axis(tilt: cheekShadowTilt, side: side),
-                        halfAlong: CGFloat(cheekShadowHalf.along) * w,
+                        halfAlong: CGFloat(cheekShadowHalf.along) * w * turned,
                         halfAcross: CGFloat(cheekShadowHalf.across) * w,
                         strength: -amount * cheekShadowStrength))
             }
@@ -298,12 +301,14 @@ enum ContourMask {
         //     bridge has no length (a head tipped back far enough that the
         //     nasion and the tip land on the same point).
         if sliders.nose > 0 {
-            let span = (frame.tNoseTip - frame.tNasion) * frame.length
-            if span > 0 {
+            let top = landmarks[FaceMesh.nasion]
+            let tip = landmarks[FaceMesh.noseTip]
+            let span = hypot(tip.x - top.x, tip.y - top.y)
+            if frame.tNoseTip > frame.tNasion, span > 0 {
                 out.append(
                     lobe(
-                        centre: point(t: (frame.tNasion + frame.tNoseTip) / 2, u: 0),
-                        axis: frame.down,
+                        centre: CGPoint(x: (top.x + tip.x) / 2, y: (top.y + tip.y) / 2),
+                        axis: CGVector(dx: (tip.x - top.x) / span, dy: (tip.y - top.y) / span),
                         halfAlong: CGFloat(noseHalfLength) * span,
                         halfAcross: CGFloat(noseHalfWidth) * w,
                         strength: (sliders.nose / 100) * noseStrength))
@@ -315,13 +320,17 @@ enum ContourMask {
         if sliders.jaw > 0 {
             let amount = sliders.jaw / 100
             let inward = point(t: 0.45, u: 0)
-            for indices in [jawRight, jawLeft] {
+            for (indices, extreme) in [
+                (jawRight, FaceMesh.cheekRight), (jawLeft, FaceMesh.cheekLeft),
+            ] {
+                let side = max(abs(frame.u(landmarks[extreme])), 0.15 * w)
+                let turned = min(1, side / (CGFloat(fullSide) * w))
                 let line = indices.map { index -> CGPoint in
                     let p = landmarks[index]
                     let d = CGVector(dx: inward.x - p.x, dy: inward.y - p.y)
                     let length = hypot(d.dx, d.dy)
                     guard length > 0 else { return p }
-                    let step = CGFloat(jawInset) * w / length
+                    let step = CGFloat(jawInset) * w * turned / length
                     return CGPoint(x: p.x + d.dx * step, y: p.y + d.dy * step)
                 }
                 let centres = spread(jawSegments, along: line)
@@ -342,9 +351,9 @@ enum ContourMask {
                             centre: centre,
                             axis: CGVector(
                                 dx: (after.x - before.x) / span, dy: (after.y - before.y) / span),
-                            halfAlong: max(reach, CGFloat(jawHalfWidth) * w),
-                            halfAcross: CGFloat(jawHalfWidth) * w,
-                            strength: -amount * jawStrength))
+                            halfAlong: max(reach, CGFloat(jawHalfWidth) * w * turned),
+                            halfAcross: CGFloat(jawHalfWidth) * w * turned,
+                            strength: -amount * jawStrength * jawFade[i]))
                 }
             }
         }

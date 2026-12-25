@@ -35,7 +35,7 @@ enum ContourFixture {
         case cheekShadow
         /// Inside the nose bridge highlight lobe.
         case noseBridge
-        /// Inside the first jaw segment, subject's right.
+        /// Inside the middle jaw segment, subject's right.
         case jaw
         /// **Control 1** — the centre of the forehead. Inside the face, in the
         /// middle of the frame, and no contour zone claims it.
@@ -105,7 +105,7 @@ enum ContourFixture {
         disc(centre(2), .cheekHighlight)
         disc(centre(3), .cheekShadow)
         disc(centre(4), .noseBridge, radius: 0.02 * Double(faceWidth))
-        disc(centre(5), .jaw, radius: 0.02 * Double(faceWidth))
+        disc(centre(7), .jaw, radius: 0.02 * Double(faceWidth))
 
         let frame = FaceMeshFrame(landmarks: face.landmarks, faceWidth: face.faceWidth)!
         disc(point(frame, t: 0.10, u: 0), .foreheadCentre, radius: 0.04 * Double(faceWidth))

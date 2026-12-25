@@ -385,7 +385,7 @@ struct ContourRenderTests {
         #expect(forehead == 0, "the forehead centre moved by \(forehead)")
     }
 
-    @Test("The jaw shadow is one band from ear to chin, not three beads")
+    @Test("The jaw shadow is one band that fades at both ends, not a row of beads")
     func jawIsContinuous() {
         var faces = [SyntheticFaceMesh.renderInput(width: 200, centre: CGPoint(x: 192, y: 150))]
         faces += FaceLandmarkFixtures.a6300.map { FaceLandmarkFixtures.renderInput($0) }
@@ -395,11 +395,20 @@ struct ContourRenderTests {
                 let centres = side.map {
                     CGPoint(x: CGFloat($0.centre.x), y: CGFloat($0.centre.y))
                 }
-                for (a, b) in zip(centres, centres.dropFirst()) {
+                // Of the peak a jaw segment has.
+                func share(_ p: CGPoint) -> Double {
+                    -ContourMask.value(at: p, lobes: lobes) / ContourMask.jawStrength
+                }
+                let depth = centres.map(share)
+                #expect(depth[0] < 0.67 && depth[4] < 0.92, "no fade: \(depth)")
+                for (i, (a, b)) in zip(centres, centres.dropFirst()).enumerated() {
                     for f in stride(from: 0.0, through: 1, by: 0.1) {
                         let point = CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f)
-                        let value = ContourMask.value(at: point, lobes: lobes)
-                        #expect(value < -0.48 && value > -0.7, "\(f): \(value)")
+                        let value = share(point)
+                        // No gap between two neighbours, and no pile-up on them.
+                        #expect(value > min(depth[i], depth[i + 1]) - 0.1, "\(i) \(f): \(value)")
+                        #expect(value < 1.17, "\(i) \(f): \(value)")
+                        if i == 2 { #expect(value > 0.8, "\(f): \(value)") }
                     }
                 }
             }
@@ -426,6 +435,27 @@ struct ContourRenderTests {
         #expect(forehead == 0, "the forehead centre moved by \(forehead)")
         #expect(outside == 0, "outside the face moved by \(outside)")
         #expect(nose == 0, "the nose bridge moved by \(nose)")
+    }
+
+    @Test("All three together do not darken the face")
+    func doesNotDarkenTheFace() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enterContourRenderGraph()
+        defer { flags.leave { RPEngineTestFlags.disableContourAndColor() } }
+
+        let node = try ColorRenderNode(context: context)
+        let output = try ContourFixture.run(
+            node, context: context, request: ContourFixture.request(Self.allContour))
+        var before = 0.0
+        var after = 0.0
+        for i in stride(from: 0, to: output.count, by: 4) {
+            func light(_ p: [Float]) -> Double {
+                0.2126 * Double(p[i]) + 0.7152 * Double(p[i + 1]) + 0.0722 * Double(p[i + 2])
+            }
+            before += light(Self.source)
+            after += light(output)
+        }
+        #expect(after >= before, "darker by \((before - after) / before)")
     }
 
     // MARK: - Locality
