@@ -66,6 +66,12 @@ public enum ImageDecoder {
         #endif
     }
 
+    /// Whether ``decode(contentsOf:maxPixelSize:)`` develops `url` as ``RAWDeveloper`` does
+    /// with every slider at 0.
+    static func develops(_ url: URL) -> Bool {
+        mayReturnPreview(url) && !UnreadableDNG.contains(url)
+    }
+
     private static let developing = CIContext(options: [
         .workingColorSpace: SpikeTextureIO.PixelSpace.linearSRGB.cgColorSpace,
         .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false,

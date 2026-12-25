@@ -165,7 +165,6 @@ public struct EditorView: View {
                 ) {
                     chrome.isShowingExport = false
                 }
-                .presentationDetents([.height(480)])
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(RPTheme.sheet)
                 .preferredColorScheme(.dark)

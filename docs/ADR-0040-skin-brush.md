@@ -1,8 +1,8 @@
 # ADR-0040 — "Cọ da": retouch where the brush passes
 
 2026-12-23. Status: built and tested on macOS; the new buttons have not been
-clicked through in the app yet. (2026-12-24: "Mịn da" and "Đều màu" have; "Khử đỏ",
-"Sáng lên" and "Tối đi" have not.)
+clicked through in the app yet. (2026-12-24: "Mịn da" and "Đều màu" have. 2026-12-25:
+"Khử đỏ", "Sáng lên" and "Tối đi" on the iPhone; nothing changed outside the strokes.)
 
 ## Why
 

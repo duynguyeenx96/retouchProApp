@@ -6,7 +6,7 @@ import SwiftUI
 #endif
 
 /// The option rows shared by screen 2b (iPhone sheet) and 2d (macOS
-/// dialog): Định dạng / Chất lượng / Kích thước / Làm nét / Không gian màu, and
+/// dialog): Định dạng / Chất lượng / Cạnh dài / Làm nét / Không gian màu, and
 /// what to do with an earlier export of a photo that changed since.
 ///
 /// The pills are `ExportOptions`, and `ExportOptions.engineSettings` turns them
@@ -29,7 +29,7 @@ struct ExportOptionRows: View {
                     pill(value.title, options.quality == value) { options.quality = value }
                 }
             }
-            row("Kích thước") {
+            row("Cạnh dài") {
                 ForEach(ExportOptions.Size.allCases, id: \.self) { value in
                     pill(value.title, options.size == value) { options.size = value }
                 }
@@ -57,8 +57,11 @@ struct ExportOptionRows: View {
             Text(label)
                 .font(RPTheme.text(fontSize))
                 .foregroundStyle(RPTheme.textLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             Spacer(minLength: 8)
-            HStack(spacing: 6) { content() }
+            // Whole on the phone, too, where "Dài 4000px" ended in "Dài 400…".
+            HStack(spacing: 6) { content() }.fixedSize()
         }
         .padding(.vertical, 12)
         .overlay(alignment: .bottom) { Rectangle().fill(RPTheme.hairline).frame(height: 1) }
@@ -129,6 +132,8 @@ struct PhoneExportSheet: View {
     var exporter: ExportController
     let export: () -> Void
     let dismiss: () -> Void
+    /// As tall as its rows, so that a new one does not push the title out of the top.
+    @State private var height: CGFloat = 520
 
     private var count: Int {
         exportCount(
@@ -195,7 +200,10 @@ struct PhoneExportSheet: View {
             .padding(.bottom, 16)
         }
         .padding(.horizontal, 18)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .background(RPTheme.sheet)
+        .presentationDetents([.height(height)])
     }
 
     /// While running, the left button stops the batch after the current photo

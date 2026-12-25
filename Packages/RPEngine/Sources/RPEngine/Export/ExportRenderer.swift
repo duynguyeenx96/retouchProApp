@@ -244,7 +244,11 @@ public final class ExportRenderer: @unchecked Sendable {
         let headerSize = ImageDecoder.pixelSize(ofImageAt: job.sourceURL)
         let requestedLongEdge = Self.renderLongEdge(
             headerSize: headerSize, settings: job.settings, notes: &notes)
-        let development = RAWDevelopment(job.editState, url: job.sourceURL)
+        // Into a texture even with nothing to correct, where a decoded picture would be the
+        // same development: copying that one to the GPU took an iPhone 6 to 11 s a photo.
+        let correction = RAWDevelopment(job.editState, url: job.sourceURL)
+        let development =
+            correction ?? (ImageDecoder.develops(job.sourceURL) ? RAWDevelopment() : nil)
         var decoded: CGImage?
         let decodedSize: CGSize
         if development != nil,
@@ -292,7 +296,9 @@ public final class ExportRenderer: @unchecked Sendable {
                 url: job.sourceURL, size: decodedSize, context: context
             ).developed(settings)
             editState = RAWDevelopment.remainder(of: editState)
-            notes.append("exposure and white balance developed from the RAW (docs/ADR-0033)")
+            if correction != nil {
+                notes.append("exposure and white balance developed from the RAW (docs/ADR-0033)")
+            }
         } else {
             source = try ExportImageBuilder.makeTexture(
                 from: decoded!, space: RenderQuality.export.pixelSpace,

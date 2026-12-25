@@ -305,6 +305,7 @@ struct PhoneEditorView: View {
                             .padding(.bottom, 10)
                     }
                 }
+                .id(chrome.panelScrollID)
                 .frame(height: RPTheme.Metrics.phoneSheetSliderHeight)
                 .scrollIndicators(.hidden)
             }
@@ -314,6 +315,8 @@ struct PhoneEditorView: View {
                 GroupTabRow(chrome: chrome, model: model) { section in
                     section.activeParameterCount(in: model.activeEditState)
                 }
+                // Its labels shrank whenever the sheet had a second level.
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
         .background(

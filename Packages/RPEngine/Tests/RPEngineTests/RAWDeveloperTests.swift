@@ -188,6 +188,34 @@ struct RAWDeveloperTests {
         }
     }
 
+    /// Where the app develops the file itself, an export with nothing to correct does so
+    /// straight into a texture (docs/ADR-0055).
+    @Test("An untouched photo is exported as it is decoded")
+    func untouchedExport() throws {
+        let context = try #require(MetalContext.shared)
+        for url in Self.lightroomDNGs.filter({ !UnreadableDNG.contains($0) }).prefix(1) {
+            try withFlags {
+                #expect(ImageDecoder.develops(url))
+                let folder = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("raw-\(UUID().uuidString)")
+                defer { try? FileManager.default.removeItem(at: folder) }
+                var settings = ExportSettings()
+                settings.format = .tiff
+                let result = try ExportRenderer(context: context).export(
+                    ExportJob(
+                        sourceURL: url, editState: EditState(), settings: settings,
+                        destinationDirectory: folder))
+                let written = try ImageDecoder.decode(contentsOf: result.url, maxPixelSize: 20_000)
+                let decoded = try ImageDecoder.decode(contentsOf: url, maxPixelSize: 20_000)
+                #expect(written.pixelSize == decoded.pixelSize)
+                let a = try SpikeTextureIO.floatPixels(of: written.cgImage, space: .sRGBEncoded)
+                let b = try SpikeTextureIO.floatPixels(of: decoded.cgImage, space: .sRGBEncoded)
+                let change = difference(a.pixels, b.pixels)
+                #expect(change < 0.5, "\(url.lastPathComponent): \(change)")
+            }
+        }
+    }
+
     @Test("A match solved for a JPEG is corrected on the development", .enabled(if: hasPhoto))
     func refined() throws {
         let context = try #require(MetalContext.shared)

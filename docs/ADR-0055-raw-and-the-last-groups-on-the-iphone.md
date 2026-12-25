@@ -54,3 +54,23 @@ its size as the file's. The canvas showed that JPEG, and a 24 MP photo was **exp
 * Files over 33 MP were not tried; memory grows with the size.
 * One portrait was looked at with everything at 60. How strong the sliders should be is still
   for a retoucher to say.
+
+## Addendum 2026-12-25 — exports of untouched photos
+
+The numbers above are for photos with a colour correction or a lens profile, which were
+developed straight into a texture. One with neither was decoded to a picture, and copying that
+to the GPU took most of the export: 5.6 s at 24 MP, 7.7 and 11.1 s at 33 MP, unedited photos on
+an iPhone 16 Pro. Where the app develops the file itself, the export now always develops into a
+texture.
+
+| photo | before | after |
+|---|---|---|
+| 24 MP, untouched | 6.0 s | 0.5 s |
+| 33 MP, untouched | 8.1 s and 11.5 s | 0.6 s and 0.8 s |
+| 24 MP with edits and a profile | 0.75 s | 0.8 s |
+
+The old and new JPEG of two of these are 0.02 / 255 apart on average, 8 at most. The wait of 5 s
+for a camera's profile, once a launch and only without Wi-Fi, is still there.
+
+A phone that is hot (`thermalState` serious) pauses the batch between photos and says so. It
+happened during these tests, and went on by itself after a minute.

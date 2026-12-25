@@ -372,6 +372,50 @@ enum RailDot {
     }
 }
 
+/// Puts its views side by side and starts a new line where the next one does not fit.
+struct WrappingRow: Layout {
+    var spacing: CGFloat = 4
+
+    func sizeThatFits(
+        proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) -> CGSize {
+        let frames = Self.frames(
+            of: subviews.map { $0.sizeThatFits(.unspecified) }, spacing: spacing,
+            width: proposal.width ?? .infinity)
+        return CGSize(
+            width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(
+        in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
+    ) {
+        let frames = Self.frames(
+            of: subviews.map { $0.sizeThatFits(.unspecified) }, spacing: spacing,
+            width: bounds.width)
+        for (subview, frame) in zip(subviews, frames) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    static func frames(of sizes: [CGSize], spacing: CGFloat, width: CGFloat) -> [CGRect] {
+        var origin = CGPoint.zero
+        var lineHeight: CGFloat = 0
+        return sizes.map { size in
+            if origin.x > 0, origin.x + size.width > width {
+                origin = CGPoint(x: 0, y: origin.y + lineHeight + spacing)
+                lineHeight = 0
+            }
+            defer {
+                origin.x += size.width + spacing
+                lineHeight = max(lineHeight, size.height)
+            }
+            return CGRect(origin: origin, size: size)
+        }
+    }
+}
+
 /// The **second level**: the sub-features of whichever body part the open panel
 /// belongs to, drawn as a pill strip inside the panel itself (2026-09-18).
 ///
@@ -388,19 +432,32 @@ struct RailChildStrip: View {
     var activeCount: (SliderSectionDescriptor) -> Int = { _ in 0 }
     /// The phone has no room for what cannot be used.
     var hidesLocked = false
+    /// On the Mac a second line instead of scrolling sideways: a mouse has no sideways
+    /// wheel, and "Tạo khối" stood past the edge with nothing to say so.
+    var wraps = false
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                ForEach((parent.children ?? []).filter { !hidesLocked || !$0.isLocked }) { child in
-                    pill(child)
+        Group {
+            if wraps {
+                WrappingRow(spacing: 4) { pills }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 4) { pills }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
                 }
+                .scrollIndicators(.hidden)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
         }
-        .scrollIndicators(.hidden)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Nhóm \(parent.label)")
+    }
+
+    private var pills: some View {
+        ForEach((parent.children ?? []).filter { !hidesLocked || !$0.isLocked }) { pill($0) }
     }
 
     @ViewBuilder

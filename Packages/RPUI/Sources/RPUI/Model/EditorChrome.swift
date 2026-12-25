@@ -311,6 +311,11 @@ public final class EditorChrome {
             ?? SliderPanelLayout.sections[0]
     }
 
+    /// What the panel's scroll view shows. A new one starts at the top: the brush opened
+    /// half-way down, its "Vẽ" and "Xoá" out of sight, when the panel before it had been
+    /// scrolled.
+    var panelScrollID: String { isBrushing ? "brush" : activeGroupKey }
+
     /// Selecting a locked group does nothing — the tab stays where it was
     /// (docs/design/SPEC.md: *"tap does nothing … must not crash/switch"*).
     public func selectGroup(_ key: String) {
@@ -439,9 +444,9 @@ public struct ExportOptions: Hashable, Sendable {
         public var title: String {
             switch self {
             case .original: "Gốc"
-            case .long4000: "Dài 4000px"
-            case .long2048: "Dài 2048px"
-            case .long1080: "Dài 1080px"
+            case .long4000: "4000px"
+            case .long2048: "2048px"
+            case .long1080: "1080px"
             }
         }
     }

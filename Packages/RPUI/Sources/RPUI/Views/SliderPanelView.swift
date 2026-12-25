@@ -75,9 +75,10 @@ struct SliderPanelView: View {
             // sliders. Absent for a top-level leaf's panel (Trang điểm, Tóc,
             // Màu), so those panels look exactly as they did.
             if let parent = chrome.activeRailParent {
-                RailChildStrip(chrome: chrome, parent: parent) { section in
-                    section.activeParameterCount(in: model.activeEditState)
-                }
+                RailChildStrip(
+                    chrome: chrome, parent: parent,
+                    activeCount: { $0.activeParameterCount(in: model.activeEditState) },
+                    wraps: true)
                 Divider().overlay(RPTheme.hairline)
             }
             ScrollView {
@@ -113,6 +114,7 @@ struct SliderPanelView: View {
                     if section.showsSkinArea, !section.worksOnSkin { skinRegion }
                 }
             }
+            .id(chrome.panelScrollID)
             .scrollIndicators(.visible)
             Divider().overlay(RPTheme.hairline)
             footer

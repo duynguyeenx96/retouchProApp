@@ -72,3 +72,16 @@ nguồn" by itself, since nothing can be copied before that.
 ## Not on the phone
 
 Histogram and two panes.
+
+## Addendum 2026-12-25 — tapped through on the phone
+
+With XCUITest on a throw-away project: tools, sheets, brushes, sliders, presets, marks, crop,
+multi-select, export, stop. What it turned up, all fixed:
+
+* Sliders written on one line ("Làm thẳng", the brush of "Tẩy vết") could not be dragged: only
+  the two-line rows had `TouchPan`.
+* A sheet opened where the last one had been scrolled to.
+* The labels of the bottom row shrank under a sheet with two rows of tabs.
+* The export sheet was cut off at the top and its sizes at the side. It takes the height of what
+  it shows; the sizes read "4000px" under "Cạnh dài".
+* The tick of a chosen photo lay over its RAW tag.

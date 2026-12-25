@@ -1496,6 +1496,15 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-25) — Bấm thử trên Mac và iPhone**
+
+- iPhone xuất ảnh RAW chưa chỉnh gì mất 6 tới 11 giây một ảnh, giờ còn 0,5 tới 0,8 giây, ảnh ra gần như giống hệt (ADR-0055).
+- iPhone: thanh trượt một dòng ("Làm thẳng", cọ của "Tẩy vết") trước đó không kéo được; bảng mở ra bị cuộn sẵn nửa chừng; hộp xuất ảnh bị cắt trên và bên phải; dấu chọn đè lên nhãn RAW. Đã sửa hết (ADR-0054).
+- Mac: hàng nút con trong nhóm Mặt xuống dòng, trước đó "Tạo khối" nằm khuất ngoài mép.
+- Đã bấm trên iPhone: Ống kính, Đầu, Tạo khối, cọ da, vùng da, cọ mask, Tẩy vết và "Bỏ một vết", cắt, preset, chọn nhiều, xuất, dừng giữa chừng, dòng "Còn … giây".
+- Đã bấm trên Mac: Ống kính, Đầu. Chưa bấm trên Mac: Tạo khối, "Khử đỏ", "Sáng lên", "Tối đi", "Về vùng tự nhận", dòng thời gian còn lại khi xuất, và các chỗ vừa sửa.
+- Tạo khối còn rất nhạt: kéo cả ba thanh lên 100 chỉ đổi nhiều nhất 16/255. Chờ user quyết có tăng không.
+
 **Cập nhật (2026-12-24, chiều) — Thanh mặt chỉ đổi đúng vùng (ADR-0056), cọ mask**
 
 - Kéo thanh nào trong "Hình dáng mặt" thì chỉ vùng đó đổi, kể cả khi mặt nhỏ trong khung.
@@ -1511,9 +1520,8 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Đã bấm thử trên Mac với 11 ảnh RAW: "Tự động" cả lượt (khoảng 1 giây mỗi ảnh, chạy lại ra y hệt), "Dừng", hoàn tác và làm lại cả lượt, ⌘U; "Tẩy vết" với ⌥, ⌘, ⌫; "Đặt lại" rồi ⌘Z; nhớ thư mục xuất khi rút và cắm lại ổ rời.
 - Sửa: tô bằng "Sao chép", hoặc "Vá" có lấy mẫu, xong thì phím ⌫ và nút "Bỏ vết này" không ăn vào vết vừa tô.
 - Xuất hàng loạt trên Mac nhanh gấp 2,4 lần (ADR-0033): 13 ảnh RAW từ 19,8 giây còn 8,3 giây trên M1 Pro, file ra giống hệt từng byte. Trước đó mỗi ảnh được giải mã thừa một lần chỉ để biết kích thước; giờ còn chuẩn bị ảnh kế trong lúc xuất ảnh trước. iPhone gần như không đổi.
-- Xuất ảnh báo "Còn khoảng 7 phút", tính từ 12 ảnh vừa xuất gần nhất, hiện sau ba ảnh đầu. Cả Mac lẫn iPhone; chưa bấm thử.
+- Xuất ảnh báo "Còn khoảng 7 phút", tính từ 12 ảnh vừa xuất gần nhất, hiện sau ba ảnh đầu. Cả Mac lẫn iPhone; đã bấm thử trên iPhone.
 - Ảnh có bật "Sửa da" giờ chỉ đọc ảnh xem trước một lần cho cả tìm mặt lẫn tìm da: khoảng 0,68 giây xuống 0,58 giây mỗi ảnh RAW trên M1 Pro (chưa tính thời gian của model).
-- Chưa làm: bấm thử các phần trên trực tiếp trên iPhone.
 
 **Cập nhật (2026-12-24) — iPhone: ảnh toàn màn, ít bước hơn (ADR-0054); RAW và ba nhóm còn lại đã bật (ADR-0055)**
 
@@ -1633,7 +1641,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Ống kính: công tắc theo hồ sơ (méo, tối góc, viền màu) đọc từ chính file ARW của Sony, mặc định tắt, bật được
   cho cả loạt ảnh đang chọn; thanh kéo tay cho méo hình, tối góc, viền tím, viền xanh lá. Sao chép và dán mang
   theo, preset thì không.
-- Chưa có: hồ sơ cho hãng khác. Đã bấm thử thanh "Dọc" của Phối cảnh; công tắc hồ sơ và các thanh kéo tay khác thì chưa.
+- Chưa có: hồ sơ cho hãng khác. Đã bấm thử hết, ngày 2026-12-25 trên cả Mac lẫn iPhone.
 
 **Cập nhật (2026-12-23) — Màn hình Mac kiểu Lightroom (ADR-0041), cọ Lông tơ (ADR-0042)**
 
@@ -1649,7 +1657,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Panel Mịn da, Bóng dầu và Mụn có "Cọ da": Mịn da, Khử đỏ, Đều màu, Sáng lên, Tối đi. Tô tới đâu xử lý tới đó, tô lại thì mạnh thêm, có "Tẩy bớt" và "Hiện chỗ đã tô".
 - Cọ mịn da giữ lỗ chân lông. "Khử đỏ" và "Đều màu da" không còn làm mất lỗ chân lông.
 - Thanh "Mịn da" vẫn làm nhạt lỗ chân lông như trước.
-- Đã click thử "Mịn da" và "Đều màu" ngày 2026-12-24. Chưa click: "Khử đỏ", "Sáng lên", "Tối đi".
+- Đã click thử "Mịn da" và "Đều màu" ngày 2026-12-24; "Khử đỏ", "Sáng lên", "Tối đi" ngày 2026-12-25 trên iPhone.
 
 **Cập nhật (2026-12-23) — Vùng da và màu da (ADR-0039)**
 
@@ -1657,7 +1665,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Panel Mịn da, Bóng dầu và Mụn có "Hiện vùng da", "Thêm vùng da", "Bớt vùng da", "Về vùng tự nhận"; thanh kéo, tìm mụn và file xuất cùng theo vùng này.
 - "Khử đỏ" và "Đều màu da" kéo về màu da lành xung quanh, giữ lỗ chân lông, giữ sắc ấm của bóng, không nhuộm vải trắng.
 - Tìm mụn: thêm mụn đầu mủ và nốt sưng đỏ.
-- Đã click thử "Hiện vùng da" và "Bớt vùng da" ngày 2026-12-24; user đã dùng "Thêm vùng da". Chưa click: "Về vùng tự nhận".
+- Đã click thử "Hiện vùng da" và "Bớt vùng da" ngày 2026-12-24; user đã dùng "Thêm vùng da". "Về vùng tự nhận" đã click trên iPhone ngày 2026-12-25.
 
 **Cập nhật (2026-12-23) — Khử noise, DNG hiện đen (ADR-0037)**
 

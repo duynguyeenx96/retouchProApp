@@ -139,7 +139,7 @@ struct RPSliderRow: View {
     @State private var isHoveringValue = false
     /// The value when a sideways drag on the number (the whole row on iOS) began.
     @State private var scrubStart: Double?
-    @State private var rowWidth: CGFloat = 1
+    @State private var trackWidth: CGFloat = 1
 
     private var isBidirectional: Bool { range.lowerBound < 0 }
 
@@ -178,14 +178,15 @@ struct RPSliderRow: View {
                     track
                 }
                 .padding(.vertical, 6)
-                #if os(iOS)
-                    .contentShape(Rectangle())
-                    .onTapGesture(count: 2) { reset() }
-                    .gesture(rowPan)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
-                #endif
             }
         }
+        #if os(iOS)
+            // The one-line row is 20 pt tall, less than a fingertip: it takes what is above
+            // and below it, too.
+            .contentShape(Rectangle().inset(by: isOneLine ? -8 : 0))
+            .onTapGesture(count: 2) { reset() }
+            .gesture(rowPan)
+        #endif
         .opacity(isEnabled ? 1 : 0.4)
         // `.ignore` is what makes the row *one* VoiceOver element with one
         // label, value and adjustable action — the shape every group has shipped
@@ -223,6 +224,9 @@ struct RPSliderRow: View {
         RPSliderTrack(
             value: value, range: range, thumbSize: thumbSize, isEnabled: isEnabled,
             colours: trackColours, onChange: onChange, onCommit: onCommit)
+            #if os(iOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { trackWidth = $0 }
+            #endif
     }
 
     private func reset() {
@@ -242,7 +246,7 @@ struct RPSliderRow: View {
                     scrubStart = start
                     onChange(
                         RPSliderTrack.value(
-                            from: start, movedBy: travelled.width / max(rowWidth, 1), in: range))
+                            from: start, movedBy: travelled.width / max(trackWidth, 1), in: range))
                 },
                 onEnded: {
                     guard scrubStart != nil else { return }

@@ -1,7 +1,7 @@
 # ADR-0043 — "Ống kính": lens corrections, and "Khớp màu" as a panel of its own
 
 2026-12-23. Status: built and tested on macOS; the profile switch and the manual
-sliders have not been clicked in the app yet.
+sliders were clicked on the Mac and on the iPhone on 2026-12-25.
 
 ## Why
 

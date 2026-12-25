@@ -249,9 +249,9 @@ struct PhoneLibraryView: View {
                             cache: cache,
                             cornerRadius: 8,
                             isSelected: shot.id == model.selection.activeShotID,
-                            formatTag: (
-                                ShotDisplay.formatTag(shot), ShotDisplay.isRaw(shot)
-                            )
+                            // The tick has that corner while several are picked.
+                            formatTag: isSelectingMany
+                                ? nil : (ShotDisplay.formatTag(shot), ShotDisplay.isRaw(shot))
                         ) {
                             RPThumbnailCaption(
                                 name: shot.originalFileName, rating: shot.rating, flag: shot.flag,

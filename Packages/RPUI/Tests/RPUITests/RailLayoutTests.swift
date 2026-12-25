@@ -924,3 +924,40 @@ struct RailLayoutTests {
         }
     }
 }
+
+/// The Mac's second level (docs/PLAN.md): every panel of a body part is in sight.
+@Suite("Second-level strip")
+struct WrappingRowTests {
+    @Test("What does not fit starts a new line, and nothing passes the edge")
+    func wraps() {
+        let sizes = [115, 62, 65, 58, 80, 92].map { CGSize(width: $0, height: 24) }
+        let frames = WrappingRow.frames(of: sizes, spacing: 4, width: 312)
+        #expect(frames.allSatisfy { $0.maxX <= 312 })
+        #expect(frames.map(\.minY) == [0, 0, 0, 0, 28, 28])
+        #expect(frames[4].minX == 0)
+    }
+
+    @Test("One that is wider than the line is not preceded by an empty line")
+    func tooWide() {
+        let frames = WrappingRow.frames(
+            of: [CGSize(width: 400, height: 24)], spacing: 4, width: 312)
+        #expect(frames == [CGRect(x: 0, y: 0, width: 400, height: 24)])
+    }
+}
+
+@Suite("Panel scroll position")
+@MainActor
+struct PanelScrollTests {
+    @Test("The brush and every panel start at their own top")
+    func ownTop() {
+        let chrome = EditorChrome()
+        chrome.selectGroup(EditState.SectionKey.lens)
+        let lens = chrome.panelScrollID
+        chrome.isBrushing = true
+        #expect(chrome.panelScrollID != lens)
+        chrome.isBrushing = false
+        #expect(chrome.panelScrollID == lens)
+        chrome.selectGroup(EditState.SectionKey.color)
+        #expect(chrome.panelScrollID != lens)
+    }
+}
