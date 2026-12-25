@@ -197,6 +197,9 @@ struct CanvasView: View {
         .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
             model.live?.showsSkinArea = tints
         }
+        .onChange(of: chrome?.tintsMakeup ?? false, initial: true) { _, tints in
+            model.live?.showsMakeupArea = tints
+        }
         .onChange(of: chrome?.tintedSkinPaint, initial: true) { _, target in
             model.live?.showsSkinPaint = target
         }
@@ -526,7 +529,7 @@ struct CanvasView: View {
 
     /// The radius (long-side fraction) the next click will use.
     private var healRadius: Double {
-        chrome?.healRadius ?? model.defaultBlemishRadius
+        chrome.map(model.retouchRadius) ?? model.defaultBlemishRadius
     }
 
     /// One mouse event of "Tẩy vết" (docs/ADR-0053). A plain press always paints,
@@ -557,7 +560,7 @@ struct CanvasView: View {
             switch key {
             case .option:
                 retouching.press = .done
-                if chrome.retouchMode == .remove {
+                if !chrome.retouchMode.picksSource {
                     chrome.pickedRetouch = nil
                     Task {
                         if await !model.removeRetouching(at: point), tap != .none {
@@ -691,7 +694,7 @@ struct CanvasView: View {
             let result = await model.addRetouchStroke(
                 points, mode: chrome.retouchMode, radius: healRadius,
                 feather: chrome.retouchFeather, opacity: chrome.retouchOpacity,
-                picture: original?.cgImage)
+                takesAll: chrome.hairTakesAll, picture: original?.cgImage)
             retouching.waiting[id] = nil
             switch result {
             case .added(let index): chrome.pickedRetouch = index

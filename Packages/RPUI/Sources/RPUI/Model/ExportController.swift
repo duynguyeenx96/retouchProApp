@@ -328,7 +328,8 @@ public struct PreviewMaskSource: ExportMaskSource {
         let wantsLock =
             RPEngineFeatureFlags.backgroundLock
             && BackgroundLock(editState).isOn
-        guard wantsBody || wantsLock else {
+        let wantsHair = RPEngineFeatureFlags.hairSliders && !HairSliders(editState).isIdentity
+        guard wantsBody || wantsHair || wantsLock else {
             // Only the brush: strokes are normalised and need no reference.
             return ExportMaskResult(
                 masks: ExportMasks(referenceSize: .zero, brushStrokes: strokes), notes: notes)
@@ -344,18 +345,22 @@ public struct PreviewMaskSource: ExportMaskSource {
             notes.append("subject mask failed, exported without it: \(error)")
         }
         var body: RenderMask?
-        if wantsBody {
+        var hair: RenderMask?
+        if wantsBody || wantsHair {
             do {
                 let faces = try await faceProvider.faceInputs(
                     for: image, contentHash: shot.contentHash ?? shot.id.rawValue,
                     kinds: RenderMaskRequirements.forEnabledGroups())
                 let parts = try await BodySkinFinder.parts(
                     from: subjectProvider, image: image, faces: faces, subject: subject)
-                body = try BodySkinFinder.mask(
-                    image: image.cgImage, faces: faces, subject: subject, parts: parts
-                ).mask
+                hair = HairRenderNode.usable(parts?.hair)
+                if wantsBody {
+                    body = try BodySkinFinder.mask(
+                        image: image.cgImage, faces: faces, subject: subject, parts: parts
+                    ).mask
+                }
             } catch {
-                notes.append("body skin mask failed, exported without it: \(error)")
+                notes.append("body skin or hair mask failed, exported without it: \(error)")
             }
         }
         return ExportMaskResult(
@@ -363,7 +368,7 @@ public struct PreviewMaskSource: ExportMaskSource {
                 referenceSize: image.pixelSize,
                 brushStrokes: strokes,
                 subjectMask: subject,
-                bodySkinMask: body),
+                bodySkinMask: body, hairMask: hair),
             notes: notes)
     }
 }
@@ -696,11 +701,12 @@ public final class ExportController {
             let built = try await source.masks(
                 for: shot, preview: preview, editState: editState)
             notes = built.notes
-            let hasBuilt = built.masks.subjectMask != nil || built.masks.bodySkinMask != nil
+            let hasBuilt = built.masks.hasRasterMasks
             masks = ExportMasks(
                 referenceSize: hasBuilt ? built.masks.referenceSize : known.referenceSize,
                 subjectMask: built.masks.subjectMask,
-                bodySkinMask: built.masks.bodySkinMask)
+                bodySkinMask: built.masks.bodySkinMask,
+                hairMask: built.masks.hairMask)
             origin = "canvas brush + analysed"
         } else {
             let built = try await source.masks(
@@ -718,6 +724,7 @@ public final class ExportController {
         if !masks.brushStrokes.isEmpty { present.append("brush(\(masks.brushStrokes.count))") }
         if masks.subjectMask != nil { present.append("subject") }
         if masks.bodySkinMask != nil { present.append("bodySkin") }
+        if masks.hairMask != nil { present.append("hair") }
         log.log(
             """
             export [\(index, privacy: .public)] \(shot.originalFileName, privacy: .public): \

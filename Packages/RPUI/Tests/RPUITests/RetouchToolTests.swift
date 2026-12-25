@@ -61,6 +61,46 @@ struct RetouchToolTests {
         #expect(reopened.retouchStrokes == model.retouchStrokes)
     }
 
+    @Test("Tóc con needs no source, not even a picture to look for one in")
+    func hair() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let result = await model.addRetouchStroke(
+            Self.line, mode: .hair, radius: 0.04, feather: 0.4, opacity: 1, takesAll: true)
+        #expect(result == .added(0))
+        let stroke = try #require(model.retouchStrokes.first)
+        #expect(stroke.mode == .hair && stroke.takesAll && stroke.offset == .zero)
+        // Nothing to drag, so ⌘ on it does not start a drag.
+        #expect(stroke.contains(Self.line[3]) && !stroke.sourceContains(Self.line[3]))
+        await model.undo()
+        #expect(model.retouchStrokes.isEmpty)
+    }
+
+    @Test("Tóc con has a brush of its own size, and Tóc opens it")
+    func hairBrush() async throws {
+        let temp = try TempProject()
+        defer { temp.cleanUp() }
+        let model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
+        let chrome = EditorChrome()
+        chrome.selectGroup(EditState.SectionKey.hair)
+        chrome.openHairBrush()
+        #expect(chrome.macTool == .heal && chrome.retouchMode == .hair)
+        #expect(model.retouchRadius(chrome) > 3 * model.defaultBlemishRadius)
+        chrome.setRetouchRadius(0.05)
+        #expect(model.retouchRadius(chrome) == 0.05)
+        chrome.retouchMode = .remove
+        #expect(model.retouchRadius(chrome) == model.defaultBlemishRadius)
+        chrome.setRetouchRadius(0.01)
+        chrome.retouchMode = .hair
+        #expect(model.retouchRadius(chrome) == 0.05 && chrome.healRadius == 0.01)
+        // It has no source to keep.
+        chrome.retouchMode = .clone
+        chrome.retouchAnchor = .zero
+        chrome.retouchMode = .hair
+        #expect(chrome.retouchAnchor == nil)
+    }
+
     @Test("No room for a source leaves the photo alone")
     func noSource() async throws {
         let temp = try TempProject()

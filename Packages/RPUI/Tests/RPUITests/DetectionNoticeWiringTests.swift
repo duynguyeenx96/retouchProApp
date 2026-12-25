@@ -157,19 +157,25 @@ struct DetectionNoticeWiringTests {
     ///
     /// A notice disables the group it is attached to, so "which panel names the
     /// node" is a product decision, not a detail of the table.
-    @Test("Exactly Sửa da and Đầu name a render node, and no panel that shares one")
-    func theShippedTableNamesTwoNodes() {
+    @Test("Exactly Sửa da, Đầu and Tóc name a render node, and no panel that shares one")
+    func theShippedTableNamesThreeNodes() {
         #expect(
             SliderPanelLayout.sections.filter { $0.notifiesFromNodeNamed != nil }
                 .map { ($0.key, $0.notifiesFromNodeNamed) }.map(\.0)
-                == [SliderPanelLayout.PanelKey.skinFix, SliderPanelLayout.PanelKey.head])
+                == [
+                    SliderPanelLayout.PanelKey.skinFix, SliderPanelLayout.PanelKey.head,
+                    EditState.SectionKey.hair,
+                ])
+        #expect(
+            SliderPanelLayout.section(forKey: EditState.SectionKey.hair)?
+                .notifiesFromNodeNamed == "hair")
         #expect(
             SliderPanelLayout.section(forKey: SliderPanelLayout.PanelKey.skinFix)?
                 .notifiesFromNodeNamed == "skin")
         #expect(
             SliderPanelLayout.section(forKey: SliderPanelLayout.PanelKey.head)?
                 .notifiesFromNodeNamed == "warp")
-        // The three panels that share one of those two nodes and stay silent.
+        // The three panels that share one of the first two nodes and stay silent.
         for key in [
             SliderPanelLayout.PanelKey.smooth, SliderPanelLayout.PanelKey.shine,
             EditState.SectionKey.face,

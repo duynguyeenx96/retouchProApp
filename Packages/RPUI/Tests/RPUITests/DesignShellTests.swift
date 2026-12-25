@@ -48,14 +48,9 @@ struct DesignShellTests {
         #expect(!SliderPanelLayout.sections.map(\.title).contains("Da"))
     }
 
-    @Test("Only the two Phase 5 groups are locked, and they still list their names")
+    @Test("No group is locked any more")
     func lockedGroups() {
-        let locked = SliderPanelLayout.sections.filter(\.isLocked).map(\.key)
-        #expect(locked == [EditState.SectionKey.makeup, EditState.SectionKey.hair])
-        for section in SliderPanelLayout.sections where section.isLocked {
-            #expect(section.sectionCaption == "Phase 5 · chưa khả dụng")
-            #expect(!section.plannedParameters.isEmpty)
-        }
+        #expect(SliderPanelLayout.sections.filter(\.isLocked).isEmpty)
     }
 
     @Test("Every group has a panel title and a section caption for the Mac panel header")
@@ -91,7 +86,7 @@ struct DesignShellTests {
 
     // MARK: - Chrome
 
-    @Test("Tapping a locked group does nothing; tapping a working one switches")
+    @Test("Tapping a group switches; one that does not exist does nothing")
     func selectingGroups() {
         let chrome = EditorChrome()
         // Colour is the first step.
@@ -99,8 +94,6 @@ struct DesignShellTests {
         chrome.selectGroup(SliderPanelLayout.PanelKey.smooth)
         #expect(chrome.activeGroupKey == SliderPanelLayout.PanelKey.smooth)
         chrome.selectGroup(EditState.SectionKey.color)
-        #expect(chrome.activeGroupKey == EditState.SectionKey.color)
-        chrome.selectGroup(EditState.SectionKey.makeup)
         #expect(chrome.activeGroupKey == EditState.SectionKey.color)
         chrome.selectGroup("nope")
         #expect(chrome.activeGroupKey == EditState.SectionKey.color)

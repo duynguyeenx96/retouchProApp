@@ -72,6 +72,19 @@ public enum RPEngineFeatureFlags {
         set { setValue("eyesTeethSliders", newValue) }
     }
 
+    /// "Trang điểm" (``MakeupRenderNode``, docs/ADR-0059).
+    public static var makeupSliders: Bool {
+        get { value("makeupSliders") }
+        set { setValue("makeupSliders", newValue) }
+    }
+
+    /// "Tóc" (``HairRenderNode``, docs/ADR-0061). It finds the hair with what "Sửa da"
+    /// uses for the skin.
+    public static var hairSliders: Bool {
+        get { value("hairSliders") }
+        set { setValue("hairSliders", newValue) }
+    }
+
     /// Phase 2: the "Color" slider group (``ColorRenderNode``).
     ///
     /// Owned entirely by that group, and **the only flag that group needs**: the
@@ -341,6 +354,12 @@ public enum RPEngineFeatureFlags {
     public static func disableWarpRenderGraph() {
         warpSliders = false
         mlsMeshWarp = false
+    }
+
+    /// "Tóc" and the blur it needs.
+    public static func enableHairRenderGraph() {
+        guidedFilter = true
+        hairSliders = true
     }
 
     /// The "Mắt / Răng" equivalent of ``enableSkinRenderGraph()``:

@@ -337,11 +337,13 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
 /// feature whose engine, kernel and numbers all shipped (docs/ADR-0020,
 /// docs/ADR-0021, docs/ADR-0022).
 public enum PanelFeatureGate: Hashable, Sendable {
-    // All three are on in the app (docs/ADR-0045, 0049, 0055); `RPDisableGroups` turns
+    // All are on in the app (docs/ADR-0045, 0049, 0055, 0059, 0061); `RPDisableGroups` turns
     // them off.
     case contourSliders
     case bodySkinSync
     case headSliders
+    case makeupSliders
+    case hairSliders
 
     /// Whether this build has the effect switched on.
     public var isOn: Bool {
@@ -349,6 +351,8 @@ public enum PanelFeatureGate: Hashable, Sendable {
         case .contourSliders: RPEngineFeatureFlags.contourSliders
         case .bodySkinSync: RPEngineFeatureFlags.bodySkinSync
         case .headSliders: RPEngineFeatureFlags.headSliders
+        case .makeupSliders: RPEngineFeatureFlags.makeupSliders
+        case .hairSliders: RPEngineFeatureFlags.hairSliders
         }
     }
 
@@ -363,6 +367,10 @@ public enum PanelFeatureGate: Hashable, Sendable {
             "Sửa da đang tắt trong bản dựng này."
         case .headSliders:
             "Đầu đang tắt trong bản dựng này."
+        case .makeupSliders:
+            "Trang điểm đang tắt trong bản dựng này."
+        case .hairSliders:
+            "Tóc đang tắt trong bản dựng này."
         }
     }
 }
@@ -883,23 +891,41 @@ public enum SliderPanelLayout {
             key: EditState.SectionKey.makeup,
             title: "Trang điểm",
             panelTitle: "Trang điểm",
-            sectionCaption: "Phase 5 · chưa khả dụng",
+            sectionCaption: "Làm nổi lớp trang điểm có sẵn",
             systemImage: "paintbrush.pointed",
             phase: "Phase 5",
-            plannedParameters: [
-                "Nền", "Má hồng", "Son môi", "Phấn mắt", "Kẻ mắt", "Lông mày",
-            ],
-            needsFace: true
+            // docs/ADR-0059: nothing is painted on.
+            parameters: Self.parameters(
+                in: EditState.SectionKey.makeup,
+                keys: MakeupSliders.Key.all,
+                labels: [
+                    MakeupSliders.Key.lips: ("Son", "màu môi đang có đậm và rõ hơn"),
+                    MakeupSliders.Key.blush: ("Má hồng", "má hồng đang có rõ hơn"),
+                    MakeupSliders.Key.eyes: (
+                        "Mắt", "phấn mắt, viền mắt, mi và chân mày đang có rõ hơn"
+                    ),
+                ]),
+            needsFace: true,
+            gatedBy: .makeupSliders
         ),
         SliderSectionDescriptor(
             key: EditState.SectionKey.hair,
             title: "Tóc",
             panelTitle: "Tóc",
-            sectionCaption: "Phase 5 · chưa khả dụng",
+            sectionCaption: "Cả mái tóc",
             systemImage: "comb",
             phase: "Phase 5",
-            plannedParameters: ["Bóng tóc", "Tối / sáng", "Màu tóc", "Tóc con bay"],
-            needsFace: true
+            parameters: Self.parameters(
+                in: EditState.SectionKey.hair,
+                keys: HairSliders.Key.all,
+                labels: [
+                    HairSliders.Key.gloss: ("Bóng tóc", "sợi tóc rõ và vệt sáng bóng hơn"),
+                    HairSliders.Key.lighten: ("Sáng tóc", "tóc sáng lên, giữ nguyên màu"),
+                    HairSliders.Key.darken: ("Tối tóc", "tóc sẫm lại, giữ nguyên màu"),
+                ]),
+            needsFace: true,
+            notifiesFromNodeNamed: "hair",
+            gatedBy: .hairSliders
         ),
         // Not one of `EditState.SectionKey.all`: no preset carries it.
         SliderSectionDescriptor(

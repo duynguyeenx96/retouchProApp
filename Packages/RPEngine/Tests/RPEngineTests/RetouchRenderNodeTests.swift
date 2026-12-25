@@ -261,7 +261,7 @@ struct RetouchRenderNodeTests {
 
     // MARK: - The picture
 
-    @Test("GPU against the Double reference", arguments: RetouchMode.allCases)
+    @Test("GPU against the Double reference", arguments: RetouchMode.allCases.filter(\.needsSource))
     func golden(mode: RetouchMode) throws {
         let source = Self.picture()
         var second = Self.stroke(mode, dy: -20, points: [CGPoint(x: 0.03, y: 0.2)])

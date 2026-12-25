@@ -92,6 +92,8 @@ public final class LivePreviewController {
     /// re-classification. With the feature flag off nothing here runs at all,
     /// which is what makes the shipping build pay nothing for either switch.
     public private(set) var bodySkinMask: RenderMask?
+    /// Where the open shot shows hair (docs/ADR-0061), or `nil`: none, or not known yet.
+    public private(set) var hairMask: RenderMask?
     /// Mean coverage of ``bodySkinMask`` over the frame, for the status line and
     /// the log. `nil` when no mask was computed.
     public private(set) var bodySkinCoverageFraction: Double?
@@ -183,6 +185,10 @@ public final class LivePreviewController {
     /// work on it.
     public var showsSkinArea = false {
         didSet { if showsSkinArea != oldValue { invalidate() } }
+    }
+    /// The makeup that was found, in blue (docs/ADR-0059).
+    public var showsMakeupArea = false {
+        didSet { if showsMakeupArea != oldValue { invalidate() } }
     }
 
     /// Whole faces among ``faces``, which may instead hold skin alone.
@@ -458,9 +464,10 @@ public final class LivePreviewController {
         // shot changed meanwhile, which the hash check keeps from marking the
         // *new* shot ready.
         defer { if openContentHash == contentHash { shotMasksReady = true } }
-        guard RPEngineFeatureFlags.bodySkinSync || RPEngineFeatureFlags.backgroundLock else {
-            return
-        }
+        let findsHair = RPEngineFeatureFlags.hairSliders
+        guard RPEngineFeatureFlags.bodySkinSync || findsHair
+            || RPEngineFeatureFlags.backgroundLock
+        else { return }
         var subject: RenderMask?
         do {
             subject = try await subjectProvider.subjectMask(
@@ -477,7 +484,7 @@ public final class LivePreviewController {
         subjectMask = subject
         prepareBackgroundLockGate(for: image)
 
-        guard RPEngineFeatureFlags.bodySkinSync else {
+        guard RPEngineFeatureFlags.bodySkinSync || findsHair else {
             invalidate()
             return
         }
@@ -488,6 +495,11 @@ public final class LivePreviewController {
         do {
             let parts = try await BodySkinFinder.parts(
                 from: subjectProvider, image: image, faces: faces, subject: prior)
+            if findsHair, openContentHash == contentHash {
+                hairMask = HairRenderNode.usable(parts?.hair)
+                invalidate()
+            }
+            guard RPEngineFeatureFlags.bodySkinSync else { return }
             result = try await Task.detached(priority: .userInitiated) {
                 try BodySkinFinder.mask(
                     image: source, faces: faces, subject: prior, parts: parts)
@@ -626,6 +638,7 @@ public final class LivePreviewController {
         skinRegion = nil
         skinPaint = nil
         bodySkinMask = nil
+        hairMask = nil
         bodySkinCoverageFraction = nil
         bodySkinUsedSubjectMask = false
         subjectMask = nil
@@ -706,6 +719,7 @@ public final class LivePreviewController {
         request.crop = vignetteCrop
         request.lensProfile = lensProfile
         request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
+        request.hairMask = hairMask
         request.gateMasks += BackgroundLock.gateMasks(
             for: editState, subjectGate: backgroundLockGate)
         if let manualMask, !manualMask.isEmpty {
@@ -713,6 +727,7 @@ public final class LivePreviewController {
         }
         request.skinRegion = skinRegion?.coverage
         request.showsSkinArea = showsSkinArea
+        request.showsMakeupArea = showsMakeupArea
         request.skinPaint = editState.hides(EditState.skinPaint) ? nil : skinPaint?.coverage
         request.showsSkinPaint = showsSkinPaint
         return request
@@ -769,7 +784,8 @@ public final class LivePreviewController {
         return ExportMasks(
             referenceSize: sourceSize,
             subjectMask: shotMasksReady ? subjectMask : nil,
-            bodySkinMask: shotMasksReady ? bodySkinMask : nil)
+            bodySkinMask: shotMasksReady ? bodySkinMask : nil,
+            hairMask: shotMasksReady ? hairMask : nil)
     }
 
     /// `true` when the GPU path can put pixels on screen.
@@ -811,6 +827,10 @@ public final class LivePreviewController {
         // the slider back to 0, or opened a shot whose hairline traces), which an
         // "only overwrite when non-empty" merge would prevent.
         detectionNotices = report.notices
+        // Only the search knows that it is over.
+        if RPEngineFeatureFlags.hairSliders, shotMasksReady, hairMask == nil {
+            detectionNotices["hair"] = HairRenderNode.noHairNotice
+        }
         recentMilliseconds.append(milliseconds)
         if recentMilliseconds.count > 30 { recentMilliseconds.removeFirst() }
     }

@@ -49,6 +49,27 @@ struct SkinRegionWiringTests {
         #expect(chrome.skinBrush == nil)
     }
 
+    @Test("The makeup found shows only beside its switch, and goes to the canvas's render")
+    func makeupArea() {
+        let chrome = EditorChrome()
+        chrome.showsMakeupArea = true
+        #expect(!chrome.tintsMakeup)
+        chrome.selectGroup(EditState.SectionKey.makeup)
+        #expect(chrome.tintsMakeup && !chrome.tintsSkin)
+        chrome.isBrushing = true
+        #expect(!chrome.tintsMakeup)
+        chrome.isBrushing = false
+        chrome.macTool = .crop
+        #expect(!chrome.tintsMakeup)
+        chrome.macTool = .pan
+        chrome.presetLibrary = .templates
+        #expect(!chrome.tintsMakeup)
+        chrome.presetLibrary = nil
+        #expect(chrome.tintsMakeup)
+        chrome.selectGroup(EditState.SectionKey.color)
+        #expect(!chrome.tintsMakeup)
+    }
+
     @Test("Without a face the skin panels work on skin, or say how to paint it in")
     func availability() throws {
         let ready = GroupAvailability.PreviewState.ready(faceAnalysisRan: true)
@@ -138,6 +159,10 @@ struct SkinRegionWiringTests {
 
             live.showsSkinArea = true
             #expect(live.renderRequest.showsSkinArea)
+            #expect(!live.renderRequest.showsMakeupArea)
+            live.showsMakeupArea = true
+            #expect(live.renderRequest.showsMakeupArea)
+            live.showsMakeupArea = false
 
             await live.open(image, contentHash: "b", editState: EditState())
             #expect(live.renderRequest.skinRegion == nil)

@@ -14,7 +14,7 @@ enum RetouchWords {
         mode: RetouchMode, hasSource: Bool, tap: RetouchPress.Key, touch: Bool = isTouch
     ) -> String {
         switch (tap, mode) {
-        case (.option, .remove): return "Bấm vào vết muốn bỏ"
+        case (.option, .remove), (.option, .hair): return "Bấm vào vết muốn bỏ"
         case (.option, _): return "Bấm vào chỗ muốn lấy mẫu"
         case (.command, _): return "Bấm vào vết muốn sửa"
         case (.none, _): break
@@ -22,6 +22,7 @@ enum RetouchWords {
         if touch {
             switch mode {
             case .remove: return "Chạm hoặc tô lên vết · hai ngón để phóng và kéo ảnh"
+            case .hair: return "Tô dọc theo tóc, trùm lên các sợi bay · hai ngón để phóng và kéo ảnh"
             case .heal:
                 return hasSource
                     ? "Tô lên vết, mẫu lấy từ chỗ có dấu cộng" : "Tô luôn, hoặc bấm Chọn nguồn trước"
@@ -32,6 +33,9 @@ enum RetouchWords {
         }
         if mode == .remove {
             return "Xoá · bấm hoặc tô trùm lên vết · giữ ⌥ và bấm để bỏ một vết · [ ] đổi cỡ"
+        }
+        if mode == .hair {
+            return "Tóc con · tô dọc theo tóc, trùm lên các sợi bay · giữ ⌥ và bấm để bỏ một vết · [ ] đổi cỡ"
         }
         if hasSource {
             return "\(mode.title) · tô lên vết, mẫu lấy từ chỗ có dấu cộng · giữ ⌥ và bấm để đổi mẫu"
@@ -50,7 +54,16 @@ enum RetouchWords {
             return "\(pick) vào chỗ da đẹp, rồi tô lên vết. Vân lấy từ mẫu, còn màu và sáng thì theo chỗ được vá."
         case .clone:
             return "\(pick) vào chỗ muốn chép, rồi tô sang chỗ cần che. Chép y nguyên, không hoà màu, nên hợp với viền áo, sợi tóc và các đường thẳng."
+        case .hair:
+            return "Tô dọc theo mép tóc, trùm lên những sợi bay ra ngoài. Máy tìm từng sợi rồi lấp bằng nền ở ngay sau nó, nên không cần chọn mẫu."
         }
+    }
+
+    /// What "Tóc con" takes.
+    static func reach(all: Bool) -> String {
+        all
+            ? "Lấy hết tóc dưới cọ, dùng cho chùm tóc rối. Chỉ tô vào phần muốn bỏ, đừng tô vào mái tóc."
+            : "Chỉ lấy những sợi tách riêng, còn mái tóc dày thì giữ nguyên. Nền càng trơn thì càng sạch."
     }
 
     static func keys(_ mode: RetouchMode, touch: Bool = isTouch) -> String {
@@ -64,8 +77,12 @@ enum RetouchWords {
                 "Phím [ và ] đổi cỡ cọ. Cuộn để di chuyển ảnh, giữ ⌥ và cuộn để phóng to.",
                 "Phím ⌫ bỏ vết vừa tô. Muốn sửa một vết cũ thì giữ ⌘ và bấm vào nó, rồi kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
             ]
+        if mode == .hair {
+            // It has nothing to drag.
+            lines = lines.map { $0.replacingOccurrences(of: "kéo vòng lấy mẫu, ", with: "") }
+        }
         switch mode {
-        case .remove:
+        case .remove, .hair:
             lines.append(
                 touch
                     ? "Bấm Bỏ một vết rồi chạm vào vết đã xoá để bỏ nó. Chạm thường thì luôn thêm vết mới."

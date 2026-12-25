@@ -35,8 +35,8 @@ import RPVision
 enum AppEngineSetup {
 
     /// User-defaults key holding a comma-separated list of groups to keep off:
-    /// `color`, `contour`, `skin`, `warp`, `head`, `eyesTeeth`, `manualMask`,
-    /// `blemish`, `face`
+    /// `color`, `contour`, `skin`, `warp`, `head`, `eyesTeeth`,
+    /// `makeup`, `hair`, `manualMask`, `blemish`, `face`
     /// (face analysis).
     static let disableKey = "RPDisableGroups"
 
@@ -89,6 +89,11 @@ enum AppEngineSetup {
             RPEngineFeatureFlags.bodySkinSync = true
             RPVisionFeatureFlags.personSegmentation = true
             enabled.append("bodySkin")
+            // Found by the same means.
+            if !disabled.contains("hair") {
+                RPEngineFeatureFlags.enableHairRenderGraph()
+                enabled.append("hair")
+            }
         }
         if !disabled.contains("warp") {
             RPEngineFeatureFlags.enableWarpRenderGraph()
@@ -101,6 +106,10 @@ enum AppEngineSetup {
         if !disabled.contains("eyesTeeth") {
             RPEngineFeatureFlags.enableEyesTeethRenderGraph()
             enabled.append("eyesTeeth")
+        }
+        if !disabled.contains("makeup") {
+            RPEngineFeatureFlags.makeupSliders = true
+            enabled.append("makeup")
         }
         // "Cọ mask thủ công" (docs/PLAN.md §6.1, docs/ADR-0019). Not a slider
         // group — it is the hand-painted gate that narrows the ones above — but

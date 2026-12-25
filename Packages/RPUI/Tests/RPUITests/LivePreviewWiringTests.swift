@@ -48,12 +48,14 @@ struct LivePreviewWiringTests {
             SliderPanelLayout.PanelKey.head: HeadSliders.Key.all,
             EditState.SectionKey.color: ColorSliders.Key.section,
             EditState.SectionKey.lens: LensSettings.Key.sliders,
+            EditState.SectionKey.makeup: MakeupSliders.Key.all,
+            EditState.SectionKey.hair: HairSliders.Key.all,
         ]
         for (key, keys) in expected {
             let section = try #require(SliderPanelLayout.section(forKey: key))
             #expect(section.parameters.map(\.key) == keys, "\(key)")
         }
-        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 61 + 1 + 8)
+        #expect(SliderPanelLayout.workingParameterCount == 8 + 15 + 3 + 3 + 4 + 61 + 1 + 8 + 3 + 3)
     }
 
     @Test("Every working slider has a label and a stated direction")
@@ -68,13 +70,17 @@ struct LivePreviewWiringTests {
         }
     }
 
-    @Test("Phase 5 groups still carry names only")
-    func phaseFiveGroupsHaveNoWorkingSliders() throws {
-        for key in [EditState.SectionKey.makeup, EditState.SectionKey.hair] {
+    @Test("Trang điểm and Tóc carry the engine's keys, and say so when the build has them off")
+    func makeupAndHair() throws {
+        for (key, keys, gate) in [
+            (EditState.SectionKey.makeup, MakeupSliders.Key.all, PanelFeatureGate.makeupSliders),
+            (EditState.SectionKey.hair, HairSliders.Key.all, .hairSliders),
+        ] {
             let section = try #require(SliderPanelLayout.section(forKey: key))
-            #expect(section.parameters.isEmpty)
-            #expect(!section.plannedParameters.isEmpty)
-            #expect(section.phase == "Phase 5")
+            #expect(section.parameters.map(\.key) == keys)
+            #expect(section.parameters.allSatisfy { $0.range == 0...100 })
+            #expect(section.needsFace && section.gatedBy == gate)
+            #expect(gate.offReason.contains(section.title))
         }
     }
 
@@ -240,9 +246,6 @@ struct LivePreviewWiringTests {
                 section: panel, detectedFaceCount: 1, preview: .ready(faceAnalysisRan: true),
                 notices: ["skin": "Không phát hiện được da."]) == "Không phát hiện được da.")
 
-        // A locked panel has nothing to switch either way.
-        let hair = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.hair))
-        #expect(!GroupAvailability.togglesEnabled(section: hair))
     }
 
     // MARK: - Face selection

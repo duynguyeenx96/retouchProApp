@@ -9,6 +9,7 @@ extension RetouchMode {
         case .remove: "Xoá"
         case .heal: "Vá"
         case .clone: "Sao chép"
+        case .hair: "Tóc con"
         }
     }
 
@@ -17,8 +18,13 @@ extension RetouchMode {
         case .remove: "eraser"
         case .heal: "bandage"
         case .clone: "square.on.square"
+        case .hair: "comb"
         }
     }
+
+    /// Whether ⌥ points at the place to take the picture from. With the others it takes
+    /// a stroke away.
+    var picksSource: Bool { self == .heal || self == .clone }
 }
 
 /// The strokes of the "Tẩy vết" tool (docs/ADR-0053). Points are fractions of the
@@ -41,26 +47,30 @@ extension EditorModel {
         case gone
     }
 
-    /// Covers `points` with a place the app looks for.
+    /// Covers `points` with a place the app looks for, or takes the hairs off them.
     func addRetouchStroke(
         _ points: [CGPoint], mode: RetouchMode, radius: Double, feather: Double, opacity: Double,
-        picture: CGImage? = nil
+        takesAll: Bool = false, picture: CGImage? = nil
     ) async -> RetouchResult {
         guard let shot = activeShot?.id, !points.isEmpty else { return .gone }
         guard retouchStrokes.count < RetouchStrokes.maximumCount else { return .full }
         let shape = RetouchStroke.simplified(points, radius: radius)
-        guard
-            let source = await retouchSource(
-                for: shape, radius: radius, mayGrow: mode == .remove, picture: picture)
-        else { return .noSource }
+        var source = RetouchSource.Choice(offset: .zero, keepsOutline: false)
+        if mode.needsSource {
+            guard
+                let found = await retouchSource(
+                    for: shape, radius: radius, mayGrow: mode == .remove, picture: picture)
+            else { return .noSource }
+            source = found
+        }
         guard activeShot?.id == shot else { return .gone }
         var strokes = retouchStrokes
         guard strokes.count < RetouchStrokes.maximumCount else { return .full }
         strokes.append(
             RetouchStroke(
                 mode: mode, points: shape, radius: source.radius ?? radius, offset: source.offset,
-                feather: feather,
-                opacity: opacity, keepsOutline: source.keepsOutline))
+                feather: feather, opacity: opacity, keepsOutline: source.keepsOutline,
+                takesAll: takesAll))
         writeRetouchStrokes(strokes)
         await commitEditState()
         return .added(strokes.count - 1)

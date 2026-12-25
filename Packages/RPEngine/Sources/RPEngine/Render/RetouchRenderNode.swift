@@ -4,7 +4,8 @@ import Metal
 import RPCore
 
 /// The strokes of the "Tẩy vết" tool (docs/ADR-0053): each is covered with the
-/// picture beside it, blended into its new place or copied as it is.
+/// picture beside it, blended into its new place or copied as it is; one of "Tóc con"
+/// takes hairs off what is behind them (``FlyawayPass``).
 ///
 /// Right after the dots of ``BlemishHealRenderNode``. A stroke works on what the
 /// ones before it left, so a repaired place can be a source.
@@ -19,6 +20,7 @@ public final class RetouchRenderNode: RenderNode, @unchecked Sendable {
     private let ringPipeline: any MTLComputePipelineState
     private let sidesPipeline: any MTLComputePipelineState
     private let fillPipeline: any MTLComputePipelineState
+    private let flyaway: FlyawayPass
 
     private let lock = NSLock()
     /// Outlines, in the stroke's own unit, so a drag of one slider or of the
@@ -38,6 +40,7 @@ public final class RetouchRenderNode: RenderNode, @unchecked Sendable {
         self.ringPipeline = try context.computePipeline("rp_retouch_ring")
         self.sidesPipeline = try context.computePipeline("rp_retouch_sides")
         self.fillPipeline = try context.computePipeline("rp_retouch_fill")
+        self.flyaway = FlyawayPass(context: context)
     }
 
     public func prewarm() throws {
@@ -45,6 +48,7 @@ public final class RetouchRenderNode: RenderNode, @unchecked Sendable {
         _ = try context.computePipeline("rp_retouch_ring")
         _ = try context.computePipeline("rp_retouch_sides")
         _ = try context.computePipeline("rp_retouch_fill")
+        try flyaway.prewarm()
     }
 
     public func isActive(for request: RenderRequest) -> Bool {
@@ -121,18 +125,41 @@ public final class RetouchRenderNode: RenderNode, @unchecked Sendable {
             into: commandBuffer, context: context, source: source, destination: destination)
         let (width, height) = (source.width, source.height)
         let longSide = Double(max(width, height))
-        let strokes = RetouchStrokes.read(request.editState).compactMap { stroke in
+        enum Step {
+            case covers(Prepared)
+            case frees(FlyawayPass.Plan)
+        }
+        let strokes = RetouchStrokes.read(request.editState).compactMap { stroke -> Step? in
             let drawn = Self.drawn(stroke, longSide: longSide)
-            return Self.prepare(drawn, outline: outline(of: drawn), width: width, height: height)
+            guard drawn.mode.needsSource else {
+                return FlyawayPass.plan(drawn, width: width, height: height).map(Step.frees)
+            }
+            return Self.prepare(
+                drawn, outline: outline(of: drawn), width: width, height: height
+            ).map(Step.covers)
+        }
+        let boxes = strokes.map { step in
+            switch step {
+            case .covers(let stroke): stroke.box
+            case .frees(let plan):
+                (width: Int(plan.params.boxSize.x), height: Int(plan.params.boxSize.y))
+            }
         }
         guard !strokes.isEmpty else { return }
         // What a stroke makes of its box, before it goes back into the picture.
         let patch = try SpikeTextureIO.makeTexture(
-            width: strokes.map(\.box.width).max() ?? 1,
-            height: strokes.map(\.box.height).max() ?? 1, device: context.device,
+            width: boxes.map(\.width).max() ?? 1, height: boxes.map(\.height).max() ?? 1, device: context.device,
             pixelFormat: destination.pixelFormat, usage: [.shaderRead, .shaderWrite])
         for stroke in strokes {
-            try encode(stroke, into: commandBuffer, picture: destination, patch: patch)
+            switch stroke {
+            case .covers(let stroke):
+                try encode(stroke, into: commandBuffer, picture: destination, patch: patch)
+            case .frees(let plan):
+                try flyaway.encode(plan, into: commandBuffer, picture: destination, patch: patch)
+                putBack(
+                    patch, into: commandBuffer, picture: destination, at: plan.params.box,
+                    width: Int(plan.params.boxSize.x), height: Int(plan.params.boxSize.y))
+            }
         }
     }
 
@@ -183,13 +210,21 @@ public final class RetouchRenderNode: RenderNode, @unchecked Sendable {
             dispatch.threadgroups, threadsPerThreadgroup: dispatch.threadsPerThreadgroup)
         compute.endEncoding()
 
+        putBack(
+            patch, into: commandBuffer, picture: picture, at: params.origin,
+            width: stroke.box.width, height: stroke.box.height)
+    }
+
+    private func putBack(
+        _ patch: any MTLTexture, into commandBuffer: any MTLCommandBuffer,
+        picture: any MTLTexture, at origin: SIMD2<UInt32>, width: Int, height: Int
+    ) {
         guard let blit = commandBuffer.makeBlitCommandEncoder() else { return }
         blit.copy(
             from: patch, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
-            sourceSize: MTLSize(width: stroke.box.width, height: stroke.box.height, depth: 1),
+            sourceSize: MTLSize(width: width, height: height, depth: 1),
             to: picture, destinationSlice: 0, destinationLevel: 0,
-            destinationOrigin: MTLOrigin(
-                x: Int(params.origin.x), y: Int(params.origin.y), z: 0))
+            destinationOrigin: MTLOrigin(x: Int(origin.x), y: Int(origin.y), z: 0))
         blit.endEncoding()
     }
 

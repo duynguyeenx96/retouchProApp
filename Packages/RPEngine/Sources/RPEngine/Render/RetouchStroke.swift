@@ -10,7 +10,11 @@ public enum RetouchMode: String, CaseIterable, Hashable, Sendable {
     case heal
     /// The source as it is.
     case clone
+    /// Hairs that stand off the head (docs/ADR-0060). Takes nothing from elsewhere.
+    case hair
 
+    /// Whether the user or the app has to find a source.
+    public var needsSource: Bool { self != .hair }
     /// Whether the light of the place it goes to is kept.
     public var blends: Bool { self != .clone }
 }
@@ -34,12 +38,16 @@ public struct RetouchStroke: Hashable, Sendable {
     /// source is all of the near side. Found with the source, used by
     /// ``RetouchMode/remove`` only.
     public var keepsOutline: Bool
+    /// ``RetouchMode/hair`` only: not just single hairs, everything under the brush
+    /// gives way to what is behind.
+    public var takesAll: Bool
 
     public static let defaultFeather = 0.4
 
     public init(
         mode: RetouchMode, points: [CGPoint], radius: Double, offset: CGVector,
-        feather: Double = defaultFeather, opacity: Double = 1, keepsOutline: Bool = false
+        feather: Double = defaultFeather, opacity: Double = 1, keepsOutline: Bool = false,
+        takesAll: Bool = false
     ) {
         self.mode = mode
         self.points = points
@@ -48,6 +56,7 @@ public struct RetouchStroke: Hashable, Sendable {
         self.feather = feather
         self.opacity = opacity
         self.keepsOutline = keepsOutline
+        self.takesAll = takesAll
     }
 
     /// Whether `point` lies under the brush.
@@ -57,7 +66,7 @@ public struct RetouchStroke: Hashable, Sendable {
 
     /// Whether `point` lies on what the stroke takes its picture from.
     public func sourceContains(_ point: CGPoint) -> Bool {
-        contains(CGPoint(x: point.x - offset.dx, y: point.y - offset.dy))
+        mode.needsSource && contains(CGPoint(x: point.x - offset.dx, y: point.y - offset.dy))
     }
 
     /// The box round the painted place.
@@ -127,7 +136,8 @@ public enum RetouchStrokes {
             offset: CGVector(dx: dx, dy: dy),
             feather: unit(object["feather"]?.numberValue ?? RetouchStroke.defaultFeather),
             opacity: unit(object["opacity"]?.numberValue ?? 1),
-            keepsOutline: object["outline"]?.boolValue ?? false)
+            keepsOutline: object["outline"]?.boolValue ?? false,
+            takesAll: object["all"]?.boolValue ?? false)
     }
 
     private static func unit(_ value: Double) -> Double { min(1, max(0, value)) }
@@ -148,6 +158,7 @@ public enum RetouchStrokes {
                     "feather": .double(stroke.feather), "opacity": .double(stroke.opacity),
                 ]
                 if stroke.keepsOutline { entry["outline"] = .bool(true) }
+                if stroke.takesAll { entry["all"] = .bool(true) }
                 return .object(entry)
             })
     }

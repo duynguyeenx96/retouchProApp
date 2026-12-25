@@ -25,7 +25,7 @@ struct RetouchPanel: View {
 
     private var mode: RetouchMode { changed?.stroke.mode ?? chrome.retouchMode }
     private var radius: Double {
-        changed?.stroke.radius ?? chrome.healRadius ?? model.defaultBlemishRadius
+        changed?.stroke.radius ?? model.retouchRadius(chrome)
     }
     private var longSide: Double {
         let size = model.live?.sourceSize ?? .zero
@@ -62,6 +62,7 @@ struct RetouchPanel: View {
                     HStack(spacing: 6) {
                         ForEach(RetouchMode.allCases, id: \.self) { modeButton($0) }
                     }
+                    if mode == .hair { reach }
                     if isCompact { taps } else { note(RetouchWords.help(mode)) }
                     RPSectionLabel(title: changed == nil ? "Cọ" : "Vết đang chọn")
                     sliders
@@ -88,11 +89,29 @@ struct RetouchPanel: View {
         }
     }
 
+    /// How much "Tóc con" takes.
+    private var reach: some View {
+        let isAll = changed?.stroke.takesAll ?? chrome.hairTakesAll
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                RPChoicePill(title: "Sợi lẻ", isSelected: !isAll) { setTakesAll(false) }
+                RPChoicePill(title: "Cả chùm", isSelected: isAll) { setTakesAll(true) }
+            }
+            note(RetouchWords.reach(all: isAll))
+        }
+    }
+
+    private func setTakesAll(_ all: Bool) {
+        chrome.hairTakesAll = all
+        change { $0.takesAll = all }
+        commit()
+    }
+
     private var taps: some View {
         HStack(spacing: 8) {
             tap(
-                .option, title: mode == .remove ? "Bỏ một vết" : "Chọn nguồn",
-                isEnabled: mode != .remove || model.hasRetouching || !model.blemishSpots.isEmpty)
+                .option, title: mode.picksSource ? "Chọn nguồn" : "Bỏ một vết",
+                isEnabled: mode.picksSource || model.hasRetouching || !model.blemishSpots.isEmpty)
             tap(.command, title: "Chọn vết", isEnabled: !model.retouchStrokes.isEmpty)
         }
     }
@@ -127,7 +146,13 @@ struct RetouchPanel: View {
                 return
             }
             model.changeRetouchStroke(at: changed.index) { $0.mode = mode }
-            Task { await model.commitEditState() }
+            Task {
+                // One of "Tóc con" never had a source.
+                if mode.needsSource, !changed.stroke.mode.needsSource {
+                    await chrome.findAnotherSource(for: changed.index, in: model)
+                }
+                await model.commitEditState()
+            }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: mode.systemImage).font(.system(size: 15))
@@ -153,7 +178,7 @@ struct RetouchPanel: View {
             value: BlemishBrush.size(of: radius),
             onChange: { value in
                 let radius = BlemishBrush.radius(ofSize: value)
-                chrome.healRadius = radius
+                chrome.setRetouchRadius(radius, for: mode)
                 change { $0.radius = radius }
             }, onCommit: commit)
         RPSliderRow(
@@ -184,10 +209,12 @@ struct RetouchPanel: View {
 
     private func actions(_ index: Int) -> some View {
         HStack(spacing: 8) {
-            RPSecondaryButton(title: "Tìm nguồn khác", fontSize: 12) {
-                Task { await chrome.findAnotherSource(for: index, in: model) }
+            if model.retouchStrokes[index].mode.needsSource {
+                RPSecondaryButton(title: "Tìm nguồn khác", fontSize: 12) {
+                    Task { await chrome.findAnotherSource(for: index, in: model) }
+                }
+                .help("Để máy tìm một chỗ lấy mẫu khác cho vết này")
             }
-            .help("Để máy tìm một chỗ lấy mẫu khác cho vết này")
             RPSecondaryButton(title: "Bỏ vết này", fontSize: 12) {
                 chrome.pickedRetouch = nil
                 Task { await model.removeRetouchStroke(at: index) }
@@ -197,6 +224,17 @@ struct RetouchPanel: View {
 }
 
 extension EditorChrome {
+    /// The way there from "Tóc".
+    func openHairBrush() {
+        retouchMode = .hair
+        macTool = .heal
+    }
+
+    /// `mode` is that of the stroke in hand, or of the next one.
+    func setRetouchRadius(_ radius: Double, for mode: RetouchMode? = nil) {
+        if (mode ?? retouchMode) == .hair { hairRadius = radius } else { healRadius = radius }
+    }
+
     func findAnotherSource(for index: Int, in model: EditorModel) async {
         let strokes = model.retouchStrokes
         guard strokes.indices.contains(index) else { return }
@@ -272,6 +310,7 @@ struct RetouchOverlay: View {
             CGPoint(x: $0.x + stroke.offset.dx, y: $0.y + stroke.offset.dy)
         }
         line(shape(stroke.points, radius: stroke.radius, map), in: context)
+        guard stroke.mode.needsSource else { return }
         line(shape(moved, radius: stroke.radius, map), in: context, dash: [5, 3])
         let middle = stroke.points.count / 2
         let (from, to) = (map(moved[middle]), map(stroke.points[middle]))

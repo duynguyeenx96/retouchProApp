@@ -4,7 +4,7 @@ import Metal
 import RPCore
 
 /// Where a node sits in the pipeline docs/PLAN.md §2 fixes:
-/// `Decode → Color → Skin → Warp(MLS) → Eyes/Teeth → Makeup → Output`,
+/// `Decode → Color → Skin → Hair → Makeup → Warp(MLS) → Eyes/Teeth → Output`,
 /// plus Phase 5's spot healing between Color and Skin (docs/ADR-0028).
 ///
 /// The raw values are the sort key, spaced so a stage can be inserted without
@@ -29,9 +29,13 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     /// The tool's strokes, over its dots (``RetouchRenderNode``, docs/ADR-0053).
     case retouch = 160
     case skin = 200
+    /// "Tóc" (``HairRenderNode``): before the warp, like the next.
+    case hair = 250
+    /// "Trang điểm" (``MakeupRenderNode``): on skin that is done, and before the warp, so
+    /// the face mesh still fits the picture.
+    case makeup = 270
     case warp = 300
     case eyesTeeth = 400
-    case makeup = 500
     /// Vignette and grain, over everything else.
     case finish = 600
 
@@ -108,12 +112,18 @@ public struct RenderRequest: Sendable {
     /// Read only by ``SkinRenderNode``, and only when
     /// `RPEngineFeatureFlags.bodySkinSync` is on; every other node ignores it.
     public var bodySkinMask: RenderMask?
+    /// Where the photo shows hair, in the same way (docs/ADR-0061). Read by
+    /// ``HairRenderNode``.
+    public var hairMask: RenderMask?
 
     /// What the user corrected of the skin area, or `nil` (docs/ADR-0039). Applied
     /// after ``bodySkinMask`` and before ``gateMasks``; read by ``SkinRenderNode``.
     public var skinRegion: SkinRegionCoverage?
     /// "Hiện vùng da": shows the area in red instead of retouching it.
     public var showsSkinArea = false
+    /// "Hiện vùng trang điểm": the makeup that was found, in blue, instead of bringing
+    /// it out. Read by ``MakeupRenderNode``.
+    public var showsMakeupArea = false
     /// What "Cọ da" painted, or `nil` (docs/ADR-0040). Read by ``SkinRenderNode``;
     /// neither the skin area nor ``gateMasks`` limit it.
     public var skinPaint: SkinPaintCoverage?
@@ -329,10 +339,8 @@ public final class RenderGraph: @unchecked Sendable {
         self.nodes = nodes.sorted { $0.stage < $1.stage }
     }
 
-    /// The graph Phase 2 ships so far: the "Color", "Da", "Mặt" and
-    /// "Mắt / Răng" groups. Makeup is Phase 5 and is deliberately absent rather
-    /// than stubbed — an inert node in the list would still show up in
-    /// `RenderReport` and in the bench JSON.
+    /// The graph Phase 2 ships so far: the "Color", "Da", "Tóc", "Trang điểm",
+    /// "Mặt" and "Mắt / Răng" groups.
     ///
     /// **Each node is registered only if its own flag is on.** The groups ship
     /// independently (`colorSliders`, `skinSliders`, `warpSliders`,
@@ -356,6 +364,12 @@ public final class RenderGraph: @unchecked Sendable {
         }
         if RPEngineFeatureFlags.skinSliders {
             nodes.append(try SkinRenderNode(context: context))
+        }
+        if RPEngineFeatureFlags.hairSliders {
+            nodes.append(try HairRenderNode(context: context))
+        }
+        if RPEngineFeatureFlags.makeupSliders {
+            nodes.append(try MakeupRenderNode(context: context))
         }
         if RPEngineFeatureFlags.warpSliders {
             nodes.append(try WarpRenderNode(context: context))

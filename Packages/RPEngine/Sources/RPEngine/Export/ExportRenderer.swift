@@ -325,6 +325,7 @@ public final class ExportRenderer: @unchecked Sendable {
         let resolvedMasks = try maskResolver.resolve(
             masks, editState: job.editState, width: source.width, height: source.height)
         request.bodySkinMask = resolvedMasks.bodySkinMask
+        request.hairMask = resolvedMasks.hairMask
         request.gateMasks += resolvedMasks.gateMasks
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint

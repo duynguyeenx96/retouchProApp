@@ -103,6 +103,16 @@ extension EditorModel {
             imageSize: live?.sourceSize ?? .zero)
     }
 
+    /// The brush of "Tóc con" covers a band of hairs, not a spot.
+    static let hairBrushScale = 5.0
+
+    /// The brush of "Tẩy vết" in long-side fractions.
+    func retouchRadius(_ chrome: EditorChrome) -> Double {
+        chrome.retouchMode == .hair
+            ? chrome.hairRadius ?? BlemishBrush.clamp(Self.hairBrushScale * defaultBlemishRadius)
+            : chrome.healRadius ?? defaultBlemishRadius
+    }
+
     /// On an existing spot it removes that spot, anywhere else it adds one of
     /// `radius` there. A spot "Mụn" found is left on the photo from then on. `point`
     /// is in long-side fractions. The tool only takes dots away with it now: a click

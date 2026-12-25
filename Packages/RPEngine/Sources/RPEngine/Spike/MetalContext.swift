@@ -121,6 +121,12 @@ public final class MetalContext: @unchecked Sendable {
         ("RenderShaderSources", "LensShaders"),
         // docs/ADR-0053. Reads BlemishShaders' `rp_blemish_bilinear`.
         ("RenderShaderSources", "RetouchShaders"),
+        // docs/ADR-0059. Reads it too.
+        ("RenderShaderSources", "MakeupShaders"),
+        // docs/ADR-0060. And it.
+        ("RenderShaderSources", "FlyawayShaders"),
+        // docs/ADR-0061. Reads SkinShaders' `kRPLuma`.
+        ("RenderShaderSources", "HairShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

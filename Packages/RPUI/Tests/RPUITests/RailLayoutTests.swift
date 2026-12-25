@@ -89,7 +89,7 @@ struct RailLayoutTests {
     /// `RPEngineFeatureFlags.headSliders` off.
     private static let activeLabels: Set<String> = [
         "Hình dáng mặt", "Mịn da", "Kiềm dầu", "Mắt", "Răng", "Đầu", "Tạo khối",
-        "Sửa da", "Mụn", "Khớp màu", "Ống kính",
+        "Sửa da", "Mụn", "Khớp màu", "Ống kính", "Trang điểm", "Tóc",
     ]
 
     /// The one item that opens a **screen** instead of a slider group: "Mẫu"
@@ -301,9 +301,8 @@ struct RailLayoutTests {
         }
     }
 
-    /// Eight locked leaves with the brush switched off, for four different
-    /// reasons: four with no section at all, Trang điểm and Tóc whose sections
-    /// exist but are themselves Phase 5, "Khoá nền", which has a finished
+    /// Five locked leaves with the brush switched off, for three different
+    /// reasons: three with no section at all, "Khoá nền", which has a finished
     /// engine and is held back on purpose, and "Cọ mask", which is locked only
     /// in a build that turned `manualMask` off. ("Xoá vật thể" is not among
     /// these — it was cut from scope entirely, not locked; "Mẫu" was unlocked
@@ -312,28 +311,19 @@ struct RailLayoutTests {
     /// being off disables the controls inside those panels instead of locking
     /// the items.)
     @MainActor
-    @Test("The other seven leaves are locked, for the four different reasons")
+    @Test("Five leaves are locked, for the three different reasons")
     func lockedItems() async throws {
         try await Self.withManualMask(false) {
         let locked = RailLayout.leafItems.filter(\.isLocked)
-        #expect(locked.count == 7)
         #expect(
             locked.map(\.label) == [
-                "Căng mọng",
-                "Trang điểm", "Thu gọn", "Săn chắc", "Tóc", "Khoá nền", "Cọ mask",
+                "Căng mọng", "Thu gọn", "Săn chắc", "Khoá nền", "Cọ mask",
             ])
 
-        // No section behind it at all and no specific reason: three of the seven.
+        // No section behind it at all and no specific reason: three of the five.
         let unbacked = locked.filter { $0.sectionKey == nil && $0.lockedReason == nil }
         #expect(unbacked.count == 3)
         for item in unbacked { #expect(item.lockedHint == "chưa khả dụng", "\(item.id)") }
-
-        // The two Phase 5 groups keep the panel's own wording.
-        let phaseFive = locked.filter { $0.sectionKey != nil && $0.lockedReason == nil }
-        #expect(phaseFive.map(\.sectionKey) == [
-            EditState.SectionKey.makeup, EditState.SectionKey.hair,
-        ])
-        for item in phaseFive { #expect(item.lockedHint == "Phase 5 · chưa khả dụng") }
         }
     }
 
@@ -383,7 +373,7 @@ struct RailLayoutTests {
             uniqueKeysWithValues: RailLayout.leafItems.map { ($0.label, $0) })
         chrome.activeGroupKey = SliderPanelLayout.PanelKey.smooth
 
-        for label in ["Thu gọn", "Trang điểm", "Tóc", "Khoá nền"] {
+        for label in ["Thu gọn", "Săn chắc", "Khoá nền"] {
             chrome.selectRailItem(try #require(byLabel[label]))
             #expect(
                 chrome.activeGroupKey == SliderPanelLayout.PanelKey.smooth,
@@ -743,13 +733,14 @@ struct RailLayoutTests {
 
     /// The gate is scoped to the panels that need it, so it did not become a
     /// second, quieter way of marking a group unavailable.
-    @Test("gatedBy is set on exactly the three panels whose engine flag is off")
+    @Test("gatedBy is set on exactly the five panels with a flag of their own")
     func panelGateIsScoped() {
         #expect(
             SliderPanelLayout.sections.filter { $0.gatedBy != nil }.map(\.key)
                 == [
                     SliderPanelLayout.PanelKey.skinFix, SliderPanelLayout.PanelKey.head,
                     SliderPanelLayout.PanelKey.contour,
+                    EditState.SectionKey.makeup, EditState.SectionKey.hair,
                 ])
         // Each panel names the flag that actually governs it — a copy/paste of
         // another group's gate would show as the wrong sentence on screen and
@@ -878,7 +869,7 @@ struct RailLayoutTests {
     @Test("Every unlocked slider panel is reachable from the rail")
     func noWorkingSectionIsOrphaned() {
         let working = Set(SliderPanelLayout.sections.filter { !$0.isLocked }.map(\.key))
-        #expect(working.count == 12)
+        #expect(working.count == 14)
         #expect(RailLayout.reachableSectionKeys == working)
     }
 

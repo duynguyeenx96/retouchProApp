@@ -112,6 +112,20 @@ struct SliderPanelView: View {
                     .padding(.bottom, 12)
                     // Its own switch first: that is what this panel is for.
                     if section.showsSkinArea, !section.worksOnSkin { skinRegion }
+                    if section.key == EditState.SectionKey.makeup {
+                        MakeupAreaRow(model: model, chrome: chrome)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 12)
+                    }
+                    if section.key == EditState.SectionKey.hair {
+                        RPSecondaryButton(title: "Xoá tóc con bằng cọ", fontSize: 12) {
+                            chrome.openHairBrush()
+                        }
+                        .help("Mở Tẩy vết ở kiểu Tóc con để tô lên những sợi bay")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 12)
+                    }
                 }
             }
             .id(chrome.panelScrollID)

@@ -1076,6 +1076,7 @@ User quyết định bỏ hẳn tethering (spike T1 `IOUSBHost` + Sony PTP, `PTP
 qua Files / Photos / MTP / thẻ nhớ như Phase 1. Nội dung khả thi cũ giữ ở §1.1 làm lịch sử, không còn là việc phải làm.
 
 ### Phase 5 — Xử lí mụn (viết lại 2026-09-30)
+- (2026-12-25: trang điểm và tóc có lại theo cách khác, ADR-0059 và ADR-0061.)
 - ~~Makeup sliders~~, ~~hair: bóng, tối/sáng, đổi màu~~ — **đã bỏ 2026-09-30** (user: "làm chán", không merge; code
   chỉ còn trên nhánh `feat/5-hair-sliders` / `feat/5-makeup-sliders` / `feat/5-hair-makeup-ui`).
 - Còn lại: **xoá mụn tự động + tẩy vết bằng tay**. User chọn tập trung vào đây.
@@ -1505,6 +1506,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Đã bấm trên iPhone: Ống kính, Đầu, Tạo khối, cọ da, vùng da, cọ mask, Tẩy vết và "Bỏ một vết", cắt, preset, chọn nhiều, xuất, dừng giữa chừng, dòng "Còn … giây".
 - Đã bấm trên Mac: Ống kính, Đầu. Chưa bấm trên Mac: Tạo khối, "Khử đỏ", "Sáng lên", "Tối đi", "Về vùng tự nhận", dòng thời gian còn lại khi xuất, và các chỗ vừa sửa.
 - Tạo khối mạnh hơn và viền mềm hơn, theo ý user (ADR-0058): phần sáng mạnh hơn gấp đôi, phần bóng nhẹ và rộng hơn, cả khuôn mặt không tối đi. Bản đầu tăng cả bóng thì user chê đen mặt. Ảnh nào đã kéo mấy thanh này thì giờ sẽ khác trước.
+
+**Cập nhật (2026-12-25, tối) — Trang điểm, Tóc, cọ tóc con**
+
+- "Trang điểm" (ADR-0059): ba thanh Son, Má hồng, Mắt làm nổi lớp trang điểm mẫu đang có, không vẽ thêm gì. Nút "Hiện vùng trang điểm" tô xanh vùng tìm được.
+- "Tẩy vết" có thêm kiểu "Tóc con" (ADR-0060): tô lên sợi tóc bay thì sợi mất, tóc trên đầu giữ nguyên. Nền rối và nét phía sau tóc thì chưa xử lí được.
+- "Tóc" (ADR-0061): Bóng tóc, Sáng tóc, Tối tóc. Đổi màu tóc đã bỏ.
+- Chưa bấm thử trên app thật.
 
 **Cập nhật (2026-12-24, chiều) — Thanh mặt chỉ đổi đúng vùng (ADR-0056), cọ mask**
 

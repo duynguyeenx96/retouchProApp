@@ -2,6 +2,21 @@ import RPCore
 import RPEngine
 import SwiftUI
 
+/// Under the sliders of "Trang điểm": see what the app took for makeup
+/// (docs/ADR-0059).
+struct MakeupAreaRow: View {
+    @Bindable var model: EditorModel
+    @Bindable var chrome: EditorChrome
+
+    var body: some View {
+        RPToggleRow(
+            label: "Hiện vùng trang điểm",
+            detail: "Phủ xanh lên chỗ máy nhận ra là son, má hồng và trang điểm mắt, không ảnh hưởng ảnh xuất ra.",
+            isOn: chrome.tintsMakeup, isEnabled: model.detectedFaceCount > 0,
+            onChange: { chrome.showsMakeupArea = $0 })
+    }
+}
+
 /// The top of every panel that works on skin (docs/ADR-0039): see the area the
 /// app took for skin, and paint in what it missed or out what it got wrong.
 struct SkinRegionControls: View {

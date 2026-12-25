@@ -241,7 +241,7 @@ struct RenderGraphTests {
         let color = InertNode(name: "color", stage: .color, context: context)
         let warp = InertNode(name: "warp", stage: .warp, context: context)
         let graph = RenderGraph(context: context, nodes: [makeup, warp, color])
-        #expect(graph.nodes.map(\.name) == ["color", "warp", "makeup"])
+        #expect(graph.nodes.map(\.name) == ["color", "makeup", "warp"])
     }
 
     /// The 0-default rule at the graph level: an untouched document runs no node
@@ -385,7 +385,7 @@ struct RenderGraphTests {
         // spot heal), still **one**
         // `makeLibrary(source:)` call and therefore one compile per process —
         // the property `RenderGraph.prewarm()` relies on.
-        #expect(MetalContext.shaderSources.count == 15)
+        #expect(MetalContext.shaderSources.count == 18)
         // A missing resource would surface as `shaderSourceMissing` at init, but
         // a source that compiled and produced no symbols would not.
         for name in [

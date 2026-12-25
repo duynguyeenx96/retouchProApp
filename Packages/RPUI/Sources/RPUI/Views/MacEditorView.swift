@@ -157,10 +157,9 @@ struct MacEditorView: View {
                 let picked = chrome.changesPickedRetouch
                     ? chrome.pickedRetouch.flatMap { strokes.indices.contains($0) ? $0 : nil } : nil
                 let current =
-                    picked.map { strokes[$0].radius } ?? chrome.healRadius
-                    ?? model.defaultBlemishRadius
+                    picked.map { strokes[$0].radius } ?? model.retouchRadius(chrome)
                 let radius = BlemishBrush.resized(current, larger: larger)
-                chrome.healRadius = radius
+                chrome.setRetouchRadius(radius)
                 if let picked {
                     model.changeRetouchStroke(at: picked) { $0.radius = radius }
                     Task { await model.commitEditState() }

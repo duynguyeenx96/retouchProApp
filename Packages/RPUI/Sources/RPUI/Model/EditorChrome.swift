@@ -131,11 +131,15 @@ public final class EditorChrome {
     /// document: it is how big the *next* spot will be, not part of any spot.
     /// `[` / `]` set it.
     public var healRadius: Double?
+    /// The same for "Tóc con", whose brush is many times wider.
+    var hairRadius: Double?
+    /// "Cả chùm" instead of "Sợi lẻ" (docs/ADR-0060).
+    var hairTakesAll = false
     /// What the next stroke of "Tẩy vết" does, and its edge and strength, 0...1
     /// (docs/ADR-0053).
     var retouchMode = RetouchMode.remove {
         didSet {
-            if retouchMode == .remove { retouchAnchor = nil }
+            if !retouchMode.picksSource { retouchAnchor = nil }
             if retouchMode != oldValue {
                 retouchMessage = nil
                 retouchTap = .none
@@ -285,6 +289,13 @@ public final class EditorChrome {
     public var tintsSkin: Bool {
         (showsSkinArea || skinBrush != nil) && activeSection.showsSkinArea && !isBrushing
             && presetLibrary == nil && macTool != .crop && skinPaint == nil
+    }
+    /// "Hiện vùng trang điểm" (docs/ADR-0059).
+    public var showsMakeupArea = false
+    /// `true` while the canvas shows it, like ``tintsSkin``.
+    public var tintsMakeup: Bool {
+        showsMakeupArea && activeSection.key == EditState.SectionKey.makeup && !isBrushing
+            && presetLibrary == nil && macTool != .crop
     }
     /// Size / hardness / flow / add-or-erase. Chrome, not document —
     /// ``ManualMaskBrushSettings`` says why at length.

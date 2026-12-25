@@ -34,9 +34,13 @@ struct AppEngineSetupTests {
         let head = RPEngineFeatureFlags.headSliders
         let bodySkin = RPEngineFeatureFlags.bodySkinSync
         let raw = RPEngineFeatureFlags.rawDevelopment
+        let makeup = RPEngineFeatureFlags.makeupSliders
+        let hair = RPEngineFeatureFlags.hairSliders
         let person = RPVisionFeatureFlags.personSegmentation
         defer {
             RPEngineFeatureFlags.rawDevelopment = raw
+            RPEngineFeatureFlags.makeupSliders = makeup
+            RPEngineFeatureFlags.hairSliders = hair
             RPEngineFeatureFlags.contourSliders = contour
             RPEngineFeatureFlags.headSliders = head
             RPEngineFeatureFlags.bodySkinSync = bodySkin
@@ -65,8 +69,8 @@ struct AppEngineSetupTests {
             // exists, so turning it on changes no untouched document.
             #expect(
                 enabled == [
-                    "color", "raw", "contour", "skin", "bodySkin", "warp", "head", "eyesTeeth",
-                    "manualMask", "blemish",
+                    "color", "raw", "contour", "skin", "bodySkin", "hair", "warp", "head",
+                    "eyesTeeth", "makeup", "manualMask", "blemish",
                 ])
             #expect(RPEngineFeatureFlags.rawDevelopment)
             #expect(RPEngineFeatureFlags.contourSliders)
@@ -82,6 +86,8 @@ struct AppEngineSetupTests {
             #expect(RPEngineFeatureFlags.skinSliders)
             #expect(RPEngineFeatureFlags.warpSliders)
             #expect(RPEngineFeatureFlags.eyesTeethSliders)
+            #expect(RPEngineFeatureFlags.makeupSliders)
+            #expect(RPEngineFeatureFlags.hairSliders)
             // …including the kernel flags the groups are built on, which is what
             // the `enable…RenderGraph()` helpers exist for.
             #expect(RPEngineFeatureFlags.guidedFilter)
@@ -103,7 +109,7 @@ struct AppEngineSetupTests {
             RPEngineFeatureFlags.blemishHeal = false
             RPEngineFeatureFlags.headSliders = false
             let enabled = AppEngineSetup.enableRenderGraph(
-                disabled: ["raw", "warp", "skin", "contour", "manualMask", "blemish"])
+                disabled: ["raw", "warp", "skin", "contour", "makeup", "manualMask", "blemish"])
             #expect(enabled == ["color", "eyesTeeth"])
             // "Đầu" is part of the warp, and goes with it.
             #expect(RPEngineFeatureFlags.headSliders == false)

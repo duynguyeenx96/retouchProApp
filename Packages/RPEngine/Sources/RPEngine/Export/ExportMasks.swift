@@ -29,6 +29,7 @@ import RPCore
 /// form to redraw from.
 /// | `subjectMask` → gate        | `gateMasks` ("Khoá nền")    | every gated node           |
 /// | `bodySkinMask`              | `bodySkinMask`              | ``SkinRenderNode``         |
+/// | `hairMask`                  | `hairMask`                  | ``HairRenderNode``         |
 ///
 /// ## Coordinates — the same discipline as `faces` + `faceReferenceSize`
 ///
@@ -75,17 +76,21 @@ public struct ExportMasks: Sendable, Equatable {
     public var subjectMask: RenderMask?
     /// Whole-frame skin coverage (docs/ADR-0021), or `nil`.
     public var bodySkinMask: RenderMask?
+    /// Where the photo shows hair (docs/ADR-0061), or `nil`.
+    public var hairMask: RenderMask?
 
     public init(
         referenceSize: CGSize,
         brushStrokes: [ManualMaskStroke] = [],
         subjectMask: RenderMask? = nil,
-        bodySkinMask: RenderMask? = nil
+        bodySkinMask: RenderMask? = nil,
+        hairMask: RenderMask? = nil
     ) {
         self.referenceSize = referenceSize
         self.brushStrokes = brushStrokes
         self.subjectMask = subjectMask
         self.bodySkinMask = bodySkinMask
+        self.hairMask = hairMask
     }
 
     /// No masks at all — the pre-2026-09-23 export.
@@ -94,7 +99,9 @@ public struct ExportMasks: Sendable, Equatable {
     public var isEmpty: Bool { brushStrokes.isEmpty && !hasRasterMasks }
 
     /// `true` when a mask needs ``referenceSize`` to be placed.
-    public var hasRasterMasks: Bool { subjectMask != nil || bodySkinMask != nil }
+    public var hasRasterMasks: Bool {
+        subjectMask != nil || bodySkinMask != nil || hairMask != nil
+    }
 
     /// Tolerance of the aspect check, in **reference** pixels: rounding a
     /// 6000×4000 frame to a 2048 px preview moves an edge by at most half a
@@ -138,7 +145,8 @@ public struct ExportMasks: Sendable, Equatable {
             referenceSize: renderSize,
             brushStrokes: brushStrokes,
             subjectMask: map(subjectMask),
-            bodySkinMask: map(bodySkinMask))
+            bodySkinMask: map(bodySkinMask),
+            hairMask: map(hairMask))
     }
 }
 
@@ -175,6 +183,7 @@ final class ExportMaskResolver: @unchecked Sendable {
     struct Resolved {
         var gateMasks: [any RenderGateMask] = []
         var bodySkinMask: RenderMask?
+        var hairMask: RenderMask?
         var skinRegion: SkinRegionCoverage?
         var skinPaint: SkinPaintCoverage?
         /// Which masks actually reached the request, for the export's notes.
@@ -192,6 +201,12 @@ final class ExportMaskResolver: @unchecked Sendable {
         // Body skin: the exact call `LivePreviewController.renderRequest` makes.
         resolved.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: masks.bodySkinMask)
         if resolved.bodySkinMask != nil { resolved.applied.append("bodySkin") }
+        if RPEngineFeatureFlags.hairSliders, !HairSliders(editState).isIdentity,
+            let hair = masks.hairMask
+        {
+            resolved.hairMask = hair
+            resolved.applied.append("hair")
+        }
 
         // "Khoá nền": rasterise only when `BackgroundLock.gateMasks` would pass
         // a subject through (flag on, document switch on) — the full-size
