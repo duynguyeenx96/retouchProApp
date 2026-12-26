@@ -146,7 +146,7 @@ public enum RPTheme {
         public static let macTrafficLightInset: CGFloat = 0
         public static let macFilmstripHeight: CGFloat = 104
         public static let macFilmstripThumbnail = CGSize(width: 68, height: 76)
-        public static let macPanelWidth: CGFloat = 340
+        public static let macPanelWidth: CGFloat = 300
         /// Navigator and presets (docs/ADR-0041).
         public static let macLeftPanelWidth: CGFloat = 240
         /// The strip at the window's left edge that shuts and opens that panel.
@@ -157,7 +157,7 @@ public enum RPTheme {
         public static let macRailWidth: CGFloat = 64
         public static let macSliderThumb: CGFloat = 12
         public static let macSliderLabel: CGFloat = 104
-        public static let macSliderValue: CGFloat = 46
+        public static let macSliderValue: CGFloat = 42
         /// The 2 px gap between the "Trước" and "Sau" panes.
         public static let macCanvasGap: CGFloat = 2
         public static let macCanvasPadding: CGFloat = 16

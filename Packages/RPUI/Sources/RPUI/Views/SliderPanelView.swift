@@ -2,7 +2,7 @@ import RPCore
 import RPEngine
 import SwiftUI
 
-/// **Screen 1b's right panel** — 340 pt, `#141518`: a header carrying the active
+/// **Screen 1b's right panel**: a header carrying the active
 /// group's icon, title and "Đặt lại"; the group's slider list; and a footer with
 /// "Đồng bộ" and, with several faces, "Mọi khuôn mặt".
 ///

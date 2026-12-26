@@ -1501,6 +1501,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 
 - Cả bản Mac và iPhone: nền đen trung tính, chữ trắng, nút và thanh kéo màu trắng thay cho xanh mint. Mục đang chọn là một ô nổi có viền mảnh.
 - Màu chỉ còn ở chỗ mang nghĩa: xong, cảnh báo, sao, vùng cọ tô trên ảnh, histogram và các thanh màu.
+- Bản Mac: cột thanh kéo bên phải hẹp lại, từ 340 còn 300, nhường chỗ cho ảnh.
 - Icon nền đen ở mọi chế độ của máy; app luôn ở chế độ tối nên màn hình chờ trên iPhone cũng đen.
 - Mới xem bằng ảnh chụp dựng ngầm, chưa bấm thử trong app.
 

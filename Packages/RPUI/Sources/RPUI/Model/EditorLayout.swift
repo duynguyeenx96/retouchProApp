@@ -7,7 +7,7 @@ import Foundation
 /// class does not exist on macOS, and a narrow Mac window has the same problem
 /// an iPhone does. One rule, one code path, testable without a view.
 public enum EditorLayout: String, Hashable, Sendable {
-    /// Screens 1b / 2c — canvas centre, 326 pt slider panel, 56 pt group rail.
+    /// Screens 1b / 2c — canvas centre, the slider panel and the group rail.
     case threePane
     /// Screens 1a / 2a — full-bleed canvas over an attached tool sheet.
     case compact

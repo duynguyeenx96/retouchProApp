@@ -63,6 +63,7 @@ struct ColorMatchControls: View {
                 ) {
                     if let id = model.activeShot?.id { model.useAsColorReference(id) }
                 }
+                .fixedSize()
             }
             HStack(spacing: 6) {
                 ForEach(ColorAnchor.allCases, id: \.self) { anchor in
