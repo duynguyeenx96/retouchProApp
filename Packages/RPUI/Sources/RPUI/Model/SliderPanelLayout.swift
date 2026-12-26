@@ -22,7 +22,7 @@ public struct SliderParameter: Identifiable, Hashable, Sendable {
     public let key: String
     /// What the user reads.
     public let label: String
-    /// One line saying which way the slider goes: "Vùng sáng" pushes highlights
+    /// One line saying which way the slider goes: "Highlights" pushes highlights
     /// up, "Cằm" shortens. Required of every slider (`LivePreviewWiringTests`)
     /// — a control whose direction is not stated is a guess, whether it is
     /// one-directional (Da / Mặt / Mắt / Răng, docs/ADR-0010) or signed (Màu,
@@ -819,29 +819,29 @@ public enum SliderPanelLayout {
                 in: EditState.SectionKey.color,
                 keys: ColorSliders.Key.section,
                 labels: [
-                    ColorSliders.Key.exposure: ("Phơi sáng", "+ sáng hơn (+5 EV) · − tối hơn (−5 EV)"),
-                    ColorSliders.Key.contrast: ("Tương phản", "+ tương phản mạnh · − phẳng lại"),
-                    ColorSliders.Key.highlights: ("Vùng sáng", "+ đẩy vùng sáng lên · − kéo xuống"),
-                    ColorSliders.Key.shadows: ("Vùng tối", "+ nâng vùng tối lên · − dìm xuống"),
+                    ColorSliders.Key.exposure: ("Exposure", "+ sáng hơn (+5 EV) · − tối hơn (−5 EV)"),
+                    ColorSliders.Key.contrast: ("Contrast", "+ tương phản mạnh · − phẳng lại"),
+                    ColorSliders.Key.highlights: ("Highlights", "+ đẩy vùng sáng lên · − kéo xuống"),
+                    ColorSliders.Key.shadows: ("Shadows", "+ nâng vùng tối lên · − dìm xuống"),
                     ColorSliders.Key.wbTemperature: (
-                        "Nhiệt độ", "+ ấm hơn (tới 50000K) · − lạnh hơn (tới 2000K)"
+                        "Temp", "+ ấm hơn (tới 50000K) · − lạnh hơn (tới 2000K)"
                     ),
-                    ColorSliders.Key.wbTint: ("Sắc độ", "+ ngả magenta · − ngả lục"),
-                    ColorSliders.Key.vibrance: ("Rực rỡ", "+ đậm · − nhạt, mạnh nhất ở màu nhạt"),
-                    ColorSliders.Key.saturation: ("Bão hoà", "+ đậm đều · − nhạt đều (−100 = trắng đen)"),
+                    ColorSliders.Key.wbTint: ("Tint", "+ ngả magenta · − ngả lục"),
+                    ColorSliders.Key.vibrance: ("Vibrance", "+ đậm · − nhạt, mạnh nhất ở màu nhạt"),
+                    ColorSliders.Key.saturation: ("Saturation", "+ đậm đều · − nhạt đều (−100 = trắng đen)"),
                     ColorSliders.Key.curves: (
                         "Đường cong film", "đường cong film rõ hơn (chỉ một chiều)"
                     ),
-                    ColorSliders.Key.whites: ("Điểm trắng", "+ trắng sáng hơn · − trắng dịu lại"),
-                    ColorSliders.Key.blacks: ("Điểm đen", "+ đen nhạt ra · − đen sâu hơn"),
+                    ColorSliders.Key.whites: ("Whites", "+ trắng sáng hơn · − trắng dịu lại"),
+                    ColorSliders.Key.blacks: ("Blacks", "+ đen nhạt ra · − đen sâu hơn"),
                     GradeZone.balanceKey: (
                         "Cân bằng hai vùng", "+ nghiêng về màu vùng sáng · − nghiêng về màu vùng tối"
                     ),
                     EffectSliders.Key.noise: ("Noise sáng tối", "bớt hạt noise, giữ nét viền (chỉ một chiều)"),
                     EffectSliders.Key.noiseColour: ("Noise màu", "bớt đốm xanh đỏ (chỉ một chiều)"),
-                    EffectSliders.Key.texture: ("Kết cấu", "+ rõ chi tiết nhỏ · − mịn lại"),
-                    EffectSliders.Key.clarity: ("Độ trong", "+ nổi khối · − mềm lại"),
-                    EffectSliders.Key.dehaze: ("Khử mù", "+ bớt mù · − thêm mù"),
+                    EffectSliders.Key.texture: ("Texture", "+ rõ chi tiết nhỏ · − mịn lại"),
+                    EffectSliders.Key.clarity: ("Clarity", "+ nổi khối · − mềm lại"),
+                    EffectSliders.Key.dehaze: ("Dehaze", "+ bớt mù · − thêm mù"),
                     EffectSliders.Key.vignette: ("Viền góc", "+ sáng bốn góc · − tối bốn góc"),
                     EffectSliders.Key.vignetteReach: (
                         "Viền góc · Khoảng cách", "+ dồn ra góc · − lan vào giữa"
@@ -874,7 +874,7 @@ public enum SliderPanelLayout {
                                 [
                                     (
                                         zone.hueKey,
-                                        ("\(zone.title) · màu", "màu phủ lên \(zone.title.lowercased())")
+                                        ("\(zone.title) · màu", "màu phủ lên \(zone == .global ? "toàn ảnh" : zone.title)")
                                     ),
                                     (
                                         zone.saturationKey,
@@ -1078,9 +1078,9 @@ extension HueBand {
 extension GradeZone {
     var title: String {
         switch self {
-        case .shadows: "Vùng tối"
-        case .midtones: "Vùng giữa"
-        case .highlights: "Vùng sáng"
+        case .shadows: "Shadows"
+        case .midtones: "Midtones"
+        case .highlights: "Highlights"
         case .global: "Toàn ảnh"
         }
     }
@@ -1095,7 +1095,7 @@ extension CalibrationAxis {
         case .greenSaturation: ("Lục · Độ đậm", "+ đậm · − nhạt")
         case .blueHue: ("Lam · Tông", "+ ngả tím · − ngả xanh ngọc")
         case .blueSaturation: ("Lam · Độ đậm", "+ đậm · − nhạt")
-        case .shadowTint: ("Sắc độ vùng tối", "+ ngả magenta · − ngả lục")
+        case .shadowTint: ("Shadows · Tint", "+ ngả magenta · − ngả lục")
         }
     }
 }

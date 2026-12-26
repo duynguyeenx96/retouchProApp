@@ -66,11 +66,11 @@
             /// Short enough for the narrowest one.
             var name: String {
                 switch self {
-                case .blacks: "Đen"
-                case .shadows: "Tối"
-                case .exposure: "Phơi sáng"
-                case .highlights: "Sáng"
-                case .whites: "Trắng"
+                case .blacks: "Blacks"
+                case .shadows: "Shadows"
+                case .exposure: "Midtones"
+                case .highlights: "Highlights"
+                case .whites: "Whites"
                 }
             }
 

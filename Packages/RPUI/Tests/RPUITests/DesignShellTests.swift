@@ -79,7 +79,7 @@ struct DesignShellTests {
         #expect(byKey[FaceSliders.Key.noseTip] == "Đầu mũi")
 
         let color = try #require(SliderPanelLayout.section(forKey: EditState.SectionKey.color))
-        #expect(color.parameters.first?.label == "Phơi sáng")
+        #expect(color.parameters.first?.label == "Exposure")
         #expect(color.parameters.contains { $0.label == "HSL · Đỏ" })
         #expect(color.parameters.contains { $0.label == "Dodge & Burn tự động" })
     }

@@ -183,7 +183,7 @@
             #expect(Zone.at(-0.1) == .blacks && Zone.at(1) == .whites)
             #expect(
                 Zone.allCases.map(\.sliderLabel)
-                    == ["Điểm đen", "Vùng tối", "Phơi sáng", "Vùng sáng", "Điểm trắng"])
+                    == ["Blacks", "Shadows", "Exposure", "Highlights", "Whites"])
         }
 
         // MARK: - The view builds
