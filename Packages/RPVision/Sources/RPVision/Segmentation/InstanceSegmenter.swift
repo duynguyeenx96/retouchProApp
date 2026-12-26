@@ -3,7 +3,7 @@ import CoreVideo
 import Foundation
 import Vision
 
-/// One person or object, 0…255 per pixel, over the whole image.
+/// One person, 0…255 per pixel, over the whole image.
 public struct InstanceMask: Sendable, Equatable {
     public var width: Int
     public var height: Int
@@ -21,16 +21,11 @@ public struct InstanceMask: Sendable, Equatable {
     }
 }
 
-/// Tells people, and things that stand out, from one another (docs/ADR-0065, 0066).
+/// Tells people from one another (docs/ADR-0065).
 public enum InstanceSegmenter {
     /// Vision tells at most four people apart; in a larger group several share a mask.
     public static func people(in image: CGImage) throws -> [InstanceMask] {
         let request = VNGeneratePersonInstanceMaskRequest()
-        return try masks(request, in: image) { request.results?.first }
-    }
-
-    public static func things(in image: CGImage) throws -> [InstanceMask] {
-        let request = VNGenerateForegroundInstanceMaskRequest()
         return try masks(request, in: image) { request.results?.first }
     }
 

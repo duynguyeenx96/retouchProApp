@@ -152,12 +152,6 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
         }
     }
 
-    func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
-        try await instances.masks(of: image, key: "things \(contentHash)") {
-            try InstanceSegmenter.things(in: $0)
-        }
-    }
-
     func bodyParts(
         for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
     ) async throws -> BodyParts? {
