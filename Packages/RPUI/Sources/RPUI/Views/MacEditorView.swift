@@ -53,7 +53,10 @@ struct MacEditorView: View {
                         #if os(macOS)
                             HistogramView(
                                 controller: mirror.histogram, shot: model.activeShot,
-                                isStale: model.beforeAfter.showsOriginalFullFrame)
+                                isStale: model.beforeAfter.showsOriginalFullFrame,
+                                sliderValue: {
+                                    model.slider($0, in: EditState.SectionKey.color)
+                                })
                             Rectangle().fill(RPTheme.hairline).frame(height: 1)
                         #endif
                         SliderPanelView(

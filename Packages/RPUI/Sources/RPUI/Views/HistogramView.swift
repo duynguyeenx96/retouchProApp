@@ -25,9 +25,14 @@
     /// everywhere else, which hides exactly the shadow and highlight detail the
     /// plot exists to show. Every photo application does the same thing.
     ///
+    /// ## The zones
+    ///
+    /// Marked off and named under the plot, one per light slider (``Zone``). Under the
+    /// pointer a zone lights up and the line below names its slider and the value it is at.
+    ///
     /// ## What it is not
     ///
-    /// Not interactive: no click-to-set-black-point, no channel toggles, no
+    /// Not a control: no click-to-set-black-point, no channel toggles, no
     /// clipping badges. It reports. `ImageHistogram.clippedHighlightFraction`
     /// exists for the day a clipping indicator is asked for.
     struct HistogramView: View {
@@ -35,15 +40,86 @@
         let shot: Shot?
         /// The canvas shows the untouched photo, which this is not a plot of.
         var isStale = false
+        /// Where a light slider stands, by its key.
+        var sliderValue: (String) -> Double = { _ in 0 }
+
+        @State private var hovered: Zone?
+        @State private var plotWidth: CGFloat = 1
+
+        /// The part of the plot each light slider moves most. A guide, not a border: the
+        /// sliders run into each other (docs/ADR-0024).
+        enum Zone: CaseIterable {
+            case blacks, shadows, exposure, highlights, whites
+
+            var range: ClosedRange<Double> {
+                switch self {
+                case .blacks: 0...0.1
+                case .shadows: 0.1...0.3
+                case .exposure: 0.3...0.7
+                case .highlights: 0.7...0.9
+                case .whites: 0.9...1
+                }
+            }
+
+            var width: Double { range.upperBound - range.lowerBound }
+
+            /// Short enough for the narrowest one.
+            var name: String {
+                switch self {
+                case .blacks: "Đen"
+                case .shadows: "Tối"
+                case .exposure: "Phơi sáng"
+                case .highlights: "Sáng"
+                case .whites: "Trắng"
+                }
+            }
+
+            var sliderKey: String {
+                switch self {
+                case .blacks: ColorSliders.Key.blacks
+                case .shadows: ColorSliders.Key.shadows
+                case .exposure: ColorSliders.Key.exposure
+                case .highlights: ColorSliders.Key.highlights
+                case .whites: ColorSliders.Key.whites
+                }
+            }
+
+            /// As the panel names it.
+            var sliderLabel: String {
+                SliderPanelLayout.section(forKey: EditState.SectionKey.color)?
+                    .parameters.first { $0.key == sliderKey }?.label ?? name
+            }
+
+            static func at(_ fraction: Double) -> Zone {
+                allCases.first { fraction < $0.range.upperBound } ?? .whites
+            }
+        }
 
         static let plotHeight: CGFloat = 92
 
         var body: some View {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 Canvas { context, size in
+                    if let hovered {
+                        context.fill(
+                            Path(
+                                CGRect(
+                                    x: size.width * hovered.range.lowerBound, y: 0,
+                                    width: size.width * hovered.width, height: size.height)),
+                            with: .color(.white.opacity(0.08)))
+                    }
                     if controller.hasReading {
                         Self.draw(controller.histogram, in: &context, size: size)
                     }
+                    var borders = Path()
+                    for zone in Zone.allCases.dropLast() {
+                        let x = size.width * zone.range.upperBound
+                        borders.move(to: CGPoint(x: x, y: 0))
+                        borders.addLine(to: CGPoint(x: x, y: size.height))
+                    }
+                    context.stroke(
+                        borders, with: .color(.white.opacity(0.28)),
+                        style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
                 }
                 .frame(height: Self.plotHeight)
                 .frame(maxWidth: .infinity)
@@ -54,18 +130,49 @@
                         .stroke(RPTheme.hairlineStrong, lineWidth: 1)
                 }
                 .opacity(isStale ? 0.35 : 1)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 }
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active(let point): hovered = .at(point.x / max(plotWidth, 1))
+                    case .ended: hovered = nil
+                    }
+                }
                 .accessibilityElement()
                 .accessibilityLabel("Biểu đồ màu")
                 .accessibilityValue(Self.accessibilityValue(of: controller.histogram))
 
+                GeometryReader { geometry in
+                    HStack(spacing: 0) {
+                        ForEach(Zone.allCases, id: \.self) { zone in
+                            Text(zone.name)
+                                .foregroundStyle(
+                                    hovered == zone ? RPTheme.textPrimary : RPTheme.textMuted)
+                                .fixedSize()
+                                .frame(width: geometry.size.width * zone.width)
+                        }
+                    }
+                }
+                .font(RPTheme.text(9))
+                .frame(height: 11)
+                .accessibilityHidden(true)
+
                 HStack {
-                    ForEach(Array(Self.exposure(of: shot).enumerated()), id: \.offset) { index, text in
-                        if index > 0 { Spacer(minLength: 4) }
-                        Text(text)
+                    if let hovered {
+                        Text(hovered.sliderLabel)
+                        Spacer(minLength: 4)
+                        Text(
+                            SliderValueEntry(unit: .amount, range: -100...100)
+                                .displayText(for: sliderValue(hovered.sliderKey)))
+                    } else {
+                        ForEach(Array(Self.exposure(of: shot).enumerated()), id: \.offset) {
+                            index, text in
+                            if index > 0 { Spacer(minLength: 4) }
+                            Text(text)
+                        }
                     }
                 }
                 .font(RPTheme.mono(10.5))
-                .foregroundStyle(RPTheme.textTertiary)
+                .foregroundStyle(hovered == nil ? RPTheme.textTertiary : RPTheme.textPrimary)
                 .frame(height: 13)
             }
             .padding(.horizontal, 12)

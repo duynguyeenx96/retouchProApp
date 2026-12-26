@@ -168,6 +168,24 @@
             return nil
         }
 
+        // MARK: - Zones
+
+        @Test("The zones cover the plot once and are named after the light sliders")
+        func zones() {
+            typealias Zone = HistogramView.Zone
+            var edge = 0.0
+            for zone in Zone.allCases {
+                #expect(zone.range.lowerBound == edge)
+                edge = zone.range.upperBound
+                #expect(Zone.at((zone.range.lowerBound + edge) / 2) == zone)
+            }
+            #expect(edge == 1)
+            #expect(Zone.at(-0.1) == .blacks && Zone.at(1) == .whites)
+            #expect(
+                Zone.allCases.map(\.sliderLabel)
+                    == ["Điểm đen", "Vùng tối", "Phơi sáng", "Vùng sáng", "Điểm trắng"])
+        }
+
         // MARK: - The view builds
 
         @Test("The view constructs")

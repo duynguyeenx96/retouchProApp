@@ -7,6 +7,11 @@ pixels in the picture.** One new Metal compute pass reads the graph's *output*
 texture; nothing it does can alter a render. Every golden number in ADR-0009 …
 ADR-0023 is untouched by construction.
 
+> Since 2026-12-26 the plot is marked off into five zones, at 10, 30, 70 and 90 % of the
+> encoded value: Đen, Tối, Phơi sáng, Sáng, Trắng, one per light slider. On a grey ramp
+> each slider at ±40 moves most near: Điểm đen 10–20 %, Vùng tối 20–40 %, Phơi sáng about
+> 50 %, Vùng sáng 85–95 %, Điểm trắng 80–90 %. They overlap, so the zones are a guide.
+
 ## Context
 
 The user — a working photographer — asked for a "biểu đồ màu histogram" floating
