@@ -145,6 +145,8 @@ extension EditState {
             return seen.flattenedForPreset
         }
         var result = self
+        // Masks are about the people of one photo, not a look.
+        result.sections[SectionKey.localMasks] = nil
         let own = self[section: SectionKey.color]
         let look = scaledLook
         var colour = look

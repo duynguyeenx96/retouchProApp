@@ -147,6 +147,10 @@ extension LivePreviewController {
             replaySkinPaint()
             invalidate()
         }
+        if old.painting(.region) != strokes.painting(.region) {
+            replayMaskCorrections()
+            invalidate()
+        }
         guard old.painting(.limit) != strokes.painting(.limit) else { return }
         let before = manualMask.generation
         replayManualMaskDocument(into: manualMask)

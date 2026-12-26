@@ -490,16 +490,32 @@ public final class EditorModel {
             Task { await commitEditState() }
             return
         }
-        let state = activeEditState
+        replace(editState: activeEditState, strokes: [])
+    }
+
+    /// The photo's sliders and strokes together, in one undo step.
+    func replace(editState state: EditState, strokes: [ManualMaskStroke]) {
+        guard activeShot != nil else { return }
         history.record(
-            .replaceAll(ShotSnapshot(editState: lastSavedEditState ?? EditState(), strokes: strokes)))
-        activeStrokes = []
+            .replaceAll(
+                ShotSnapshot(
+                    editState: lastSavedEditState ?? EditState(), strokes: activeStrokes)))
+        activeEditState = state
+        activeStrokes = strokes
         lastSavedEditState = state
-        live?.setManualMaskStrokes([])
+        live?.update(editState: state)
+        live?.setManualMaskStrokes(strokes)
         // History first: the undo step lands before the change it undoes.
         persistHistory()
         persistStrokes()
         Task { await persistToDisk(state) }
+    }
+
+    /// Shown at once; written down by ``commitEditState()``.
+    func show(localMasks: [LocalMask]) {
+        guard activeShot != nil else { return }
+        activeEditState.localMasks = localMasks
+        live?.update(editState: activeEditState)
     }
 
     /// Whether ``resetPhoto()`` has anything to take away.
@@ -607,10 +623,13 @@ public final class EditorModel {
     /// preview) becomes part of the shot's document: appended to
     /// ``activeStrokes``, saved, and made one undo step.
     public func recordBrushStroke(
-        _ stroke: BrushStroke, maskSize: CGSize, target: ManualMaskStroke.Target = .limit
+        _ stroke: BrushStroke, maskSize: CGSize, target: ManualMaskStroke.Target = .limit,
+        maskID: LocalMask.ID? = nil
     ) {
         guard activeShot != nil, !stroke.isEmpty else { return }
-        activeStrokes.append(stroke.normalized(imageSize: maskSize, target: target))
+        var recorded = stroke.normalized(imageSize: maskSize, target: target)
+        recorded.maskID = maskID
+        activeStrokes.append(recorded)
         if target.retouches { showSkinPaint() }
         history.record(.removeLastStroke)
         live?.setManualMaskStrokes(activeStrokes)

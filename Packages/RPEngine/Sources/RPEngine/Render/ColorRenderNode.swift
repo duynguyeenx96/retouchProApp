@@ -312,6 +312,17 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
             return
         }
 
+        try encode(
+            sliders, lobes: lobes, shift: shift, developsExposure: layer == .look,
+            into: commandBuffer, source: source, destination: destination, request: request)
+    }
+
+    /// The same colour maths with sliders of the caller's, for ``LocalMaskRenderNode``.
+    func encode(
+        _ sliders: ColorSliders, lobes: [ContourLobe] = [], shift: simd_double3x3? = nil,
+        developsExposure: Bool, into commandBuffer: any MTLCommandBuffer,
+        source: any MTLTexture, destination: any MTLTexture, request: RenderRequest
+    ) throws {
         let width = source.width
         let height = source.height
         var analysis: (big: any MTLTexture, small: any MTLTexture)?
@@ -346,10 +357,10 @@ public final class ColorRenderNode: RenderNode, @unchecked Sendable {
             sliders, size: (width, height), analysisSize: analysisSize,
             contourLobeCount: lobes.count,
             referenceColorTemperatureKelvin: request.referenceColorTemperatureKelvin,
-            presetShift: shift, developsExposure: layer == .look)
+            presetShift: shift, developsExposure: developsExposure)
         let tables = try buffer(
             params.usesProPhoto == 0
-                ? [0] : ColorResponse.build(sliders, developsExposure: layer == .look))
+                ? [0] : ColorResponse.build(sliders, developsExposure: developsExposure))
         let curves = try encodeToneCurves(
             into: commandBuffer, source: source, sliders: sliders, tables: tables)
 

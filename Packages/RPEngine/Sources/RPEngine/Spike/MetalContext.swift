@@ -127,6 +127,7 @@ public final class MetalContext: @unchecked Sendable {
         ("RenderShaderSources", "FlyawayShaders"),
         // docs/ADR-0061. Reads SkinShaders' `kRPLuma`.
         ("RenderShaderSources", "HairShaders"),
+        ("RenderShaderSources", "LocalMaskShaders"),
     ]
 
     public init(device: (any MTLDevice)? = nil) throws {

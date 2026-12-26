@@ -342,6 +342,7 @@ struct PhoneToolTabs: View {
     @Bindable var chrome: EditorChrome
 
     var body: some View {
+        tool(.mask, label: "Mask", hasDot: !model.activeEditState.localMasks.isEmpty)
         tool(.heal, label: "Tẩy vết", hasDot: model.hasRetouching)
         tool(.crop, label: "Cắt & xoay", hasDot: !model.crop.isIdentity)
     }

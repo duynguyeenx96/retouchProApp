@@ -20,8 +20,7 @@ import RPEngine
 ///   pairwise patch: **body part (parent) → sub-feature (child)**. So "Mặt" and
 ///   "Cơ thể" are now parents with ``children``, everything under them is a leaf
 ///   with its own panel, and the duplicate "Bọng mắt" entry is gone outright —
-///   one door per thing. "Cọ mask thủ công" (below) arrived after the hierarchy
-///   did and is not a body part's sub-feature at all — it stays a top-level leaf.
+///   one door per thing. "Mask" (docs/ADR-0065) is not a body part's sub-feature.
 /// * **Most entries have nothing behind them.** ``sectionKey`` is `nil` for the
 ///   tools with no engine slider at all (Thu gọn, Săn chắc,
 ///   Căng mọng, Mụn, Khoá nền — deferred to Phase 5/6, see
@@ -43,7 +42,7 @@ import RPEngine
 /// the same thing; the locked ones are approximations of the canvas's hand-drawn
 /// vector glyphs, which have no SF Symbol equivalent.
 public struct RailItemDescriptor: Identifiable, Hashable, Sendable {
-    /// Stable slug, e.g. `"templates"`, `"teeth"`, `"manualMask"`. Not an
+    /// Stable slug, e.g. `"templates"`, `"teeth"`, `"masks"`. Not an
     /// `EditState.SectionKey` and never written to disk — several items share
     /// one section key, so the section key cannot identify a row.
     public let id: String
@@ -67,10 +66,8 @@ public struct RailItemDescriptor: Identifiable, Hashable, Sendable {
     /// Two items have one, and neither can be expressed as a ``sectionKey``
     /// because neither is a set of sliders: "Mẫu" is a **library** (Phase 3,
     /// docs/PLAN.md §Phase 3 *"dùng lại UI rail 'Mẫu' đã khoá … làm màn preset"*)
-    /// and "Cọ mask" is a **mode** that changes what a drag on the canvas does
-    /// (docs/PLAN.md §6.1). An item with a presentation is unlocked as long as
-    /// the thing behind it is switched on in this build
-    /// (``RailPresentation/isAvailable``).
+    /// and "Mask" is a list of regions (docs/ADR-0065). An item with a presentation is
+    /// never locked.
     public let presentation: RailPresentation?
     /// Overrides the generic ``lockedHint`` for an item whose lock has a
     /// *specific* reason worth telling the user.
@@ -82,12 +79,6 @@ public struct RailItemDescriptor: Identifiable, Hashable, Sendable {
     /// (docs/ADR-0018 — *"Both flags stay off and no default `qualityLevel` is
     /// declared anywhere"*). Saying so is the difference between "we forgot" and
     /// "we are not shipping a number we have not measured".
-    ///
-    /// "Cọ mask" is the second, and its reason is conditional: the brush is a
-    /// finished feature *and* a build can still be run with
-    /// `RPEngineFeatureFlags.manualMask` off (`RPDisableGroups`), in which case
-    /// the item has to say that rather than the meaningless "chưa khả dụng".
-    /// It is only ever read while ``isLocked``.
     ///
     /// `nil` on every other item, which keeps the derived wording below.
     public let lockedReason: String?
@@ -119,15 +110,13 @@ public struct RailItemDescriptor: Identifiable, Hashable, Sendable {
     public var isParent: Bool { children != nil }
 
     /// `true` when tapping this item can do nothing: no section *and* no screen
-    /// behind it, the section behind it is one of the Phase 5 groups, the screen
-    /// behind it is switched off in this build (``RailPresentation/isAvailable``)
-    /// — and, for a parent, when *every* child is locked. A parent is not a
+    /// behind it, the section behind it is one of the Phase 5 groups — and, for a parent, when *every* child is locked. A parent is not a
     /// second concept of "locked": it is the same question asked of its
     /// children, so a group unlocks itself the moment any one tool inside it
     /// does.
     public var isLocked: Bool {
         if let children { return children.allSatisfy(\.isLocked) }
-        if let presentation { return !presentation.isAvailable }
+        if presentation != nil { return false }
         guard let sectionKey else { return true }
         return SliderPanelLayout.section(forKey: sectionKey)?.isLocked ?? true
     }
@@ -189,27 +178,8 @@ public enum RailPresentation: Hashable, Sendable {
     /// half of it opens — the full template gallery, or the colour-only Looks
     /// picker.
     case presetLibrary(PresetLibraryKind)
-    /// "Cọ mask thủ công" (docs/PLAN.md §6.1, docs/ADR-0019): arms the brush and
-    /// puts the brush bar on screen. It is a **mode**, not a screen and not a
-    /// slider group — while it is on, a drag on the canvas paints a mask instead
-    /// of panning the picture — so it has no `EditState.SectionKey` to point at,
-    /// exactly like "Khoá nền" and for the same reason: it narrows what the
-    /// other tools do rather than adding a tool of its own.
-    case manualMaskBrush
-
-    /// `false` when the feature behind this presentation is switched off in this
-    /// build, which makes the item **locked** (dimmed and inert) rather than a
-    /// control that opens something that then does nothing.
-    ///
-    /// Read at call time, not captured: `RPEngineFeatureFlags` is a process
-    /// global the app sets at launch (`AppEngineSetup`) and a test flips around
-    /// a case, so an item's lock has to answer the question *now*.
-    public var isAvailable: Bool {
-        switch self {
-        case .presetLibrary: true
-        case .manualMaskBrush: RPEngineFeatureFlags.manualMask
-        }
-    }
+    /// "Mask" (docs/ADR-0065): its own panel, not a group of sliders.
+    case masks
 }
 
 /// The tool rail: **eight top-level entries plus the pinned "Màu" chip**, two
@@ -230,8 +200,7 @@ public enum RailPresentation: Hashable, Sendable {
 /// * **Da** → Mịn da · Kiềm dầu · Sửa da
 /// * **Cơ thể** → Thu gọn · Săn chắc
 /// * everything else stays a top-level leaf, in the relative order it already
-///   had: Mẫu, Trang điểm, Tóc, Khoá nền — plus "Cọ mask thủ công",
-///   added after the hierarchy landed (docs/PLAN.md §6.1, docs/ADR-0019).
+///   had: Mẫu, Trang điểm, Tóc, Khoá nền — plus "Mask" (docs/ADR-0065).
 ///
 /// **"Da" is its own parent, not a sub-feature of "Mặt"** (user's correction,
 /// 2026-09-18): skin smoothing is a *whole-body* concept even though today's
@@ -258,12 +227,8 @@ public enum RailPresentation: Hashable, Sendable {
 /// * **Added — "Khoá nền"** (docs/PLAN.md §6.1), which the canvas never drew
 ///   because it is a scope switch rather than a tool. It ships locked; the
 ///   descriptor below says why at length.
-/// * **Added — "Cọ mask"** (docs/PLAN.md §6.1, docs/ADR-0019), the hand-painted
-///   mask brush. Also a scope switch rather than a tool — it narrows what the
-///   other tools do instead of being one of them — so it sits right after
-///   "Khoá nền" at the end of the top-level list, ships locked when
-///   `RPEngineFeatureFlags.manualMask` is off, and usable when the build turns
-///   the flag on (``RailPresentation/isAvailable``).
+/// * **Added — "Mask"** (docs/ADR-0065), in the place of "Cọ mask" (docs/ADR-0019), with
+///   the tools that come before the person.
 ///
 /// **The order is not the canvas's either.** The canvas order buried the tools
 /// the user actually opens first behind locked placeholders; the user's real
@@ -325,9 +290,8 @@ public enum RailLayout {
         // **Not locked, and inert anyway**: `RPEngineFeatureFlags.contourSliders`
         // is off by default, so the panel opens, draws its three real sliders and
         // says why they are disabled (`PanelFeatureGate.contourSliders`). The
-        // lock is not the right instrument here — "Cọ mask" is locked because
-        // there is nothing behind it to open, whereas this panel is exactly what
-        // a later flag flip has to light up.
+        // lock is not the right instrument here: this panel is exactly what a later
+        // flag flip has to light up.
         RailItemDescriptor(
             id: "contour", label: "Tạo khối", systemImage: "circle.lefthalf.filled",
             sectionKey: SliderPanelLayout.PanelKey.contour),
@@ -394,6 +358,11 @@ public enum RailLayout {
         RailItemDescriptor(
             id: "lens", label: "Ống kính", systemImage: "camera.aperture",
             sectionKey: EditState.SectionKey.lens),
+        // In place of "Cọ mask" (2026-12-26, docs/ADR-0065): masks find the people and
+        // their parts by themselves, and the brush only corrects them.
+        RailItemDescriptor(
+            id: "masks", label: "Mask", systemImage: EditorChrome.MacTool.mask.systemImage,
+            presentation: .masks),
         // The parent the user opens first. `face.dashed` rather than
         // `face.smiling`: the child "Hình dáng mặt" borrows `face.smiling` from
         // its panel (``iconsMatchTheirSection``), and a parent drawn with its own
@@ -462,37 +431,13 @@ public enum RailLayout {
             id: "backgroundLock", label: "Khoá nền",
             systemImage: "person.and.background.dotted",
             lockedReason: "Phase 6.1 · cần đo trên iPhone thật trước"),
-
-        // **Also not from the design canvas** — the twentieth entry, appended
-        // after "Khoá nền" for the same reason that one was appended after the
-        // canvas's own eighteen: the canvas drew tools, and this is not a tool.
-        //
-        // "Cọ mask thủ công" (docs/PLAN.md §6.1, docs/ADR-0019) is a **mode**:
-        // while it is armed, a drag on the canvas paints the whole-frame mask
-        // that narrows every gated node instead of panning the picture. So it
-        // carries a ``RailPresentation`` rather than a ``sectionKey`` — there is
-        // no slider group behind it and inventing one would put a brush radius
-        // into `EditState` and therefore into every preset.
-        //
-        // Its label is shortened from the plan's "Cọ mask thủ công" to fit a
-        // 58 pt rail chip next to "Bọng mắt" and "Trang điểm"; the full name is
-        // the brush bar's own title, which is where there is room for it.
-        //
-        // Unlike "Khoá nền" it ships **usable** when the build turns
-        // `RPEngineFeatureFlags.manualMask` on, and locked when it does not —
-        // see ``RailPresentation/isAvailable``. The flag, not this table, is
-        // where that decision is recorded.
-        RailItemDescriptor(
-            id: "manualMask", label: "Cọ mask", systemImage: "paintbrush",
-            presentation: .manualMaskBrush,
-            lockedReason: "Phase 6.1 · cọ mask đang tắt trong bản dựng này"),
     ]
 
     /// The phone's row between "Màu" and "Tự động", in the order a photo is worked on.
     /// What cannot be used there is left out rather than shown locked. "Ống kính" is
     /// in: "Tự động" switches the lens profile on, and that must be seen and undone.
     static var phoneItems: [RailItemDescriptor] {
-        let order = ["templates", "faceGroup", "skinGroup", "match", "lens", "manualMask"]
+        let order = ["templates", "faceGroup", "skinGroup", "match", "lens"]
         return order.compactMap { id in items.first { $0.id == id && !$0.isLocked } }
     }
 

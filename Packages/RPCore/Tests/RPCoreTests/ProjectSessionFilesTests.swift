@@ -75,8 +75,8 @@ struct ProjectSessionFilesTests {
         #expect(throws: DecodingError.self) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(odd.utf8))
         }
-        let future = #"{"formatVersion":4,"strokes":[]}"#
-        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 4, supported: 3)) {
+        let future = #"{"formatVersion":5,"strokes":[]}"#
+        #expect(throws: ProjectStoreError.unsupportedFormatVersion(found: 5, supported: 4)) {
             try decoder.decode(ManualMaskStrokeDocument.self, from: Data(future.utf8))
         }
         // Optional fields default; a minimal stroke decodes.

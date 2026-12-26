@@ -213,6 +213,7 @@ per-tool grid + single "Cường độ" slider) is still locked, see below.
 | Màu (pinned) | **Active** | First on the rail and open by default since 2026-12-23. Opens the Color panel; outside the scroll view, see the structural note below |
 | Khớp màu | **Active (2026-12-23)** | Right after Màu. `ColorMatchControls`, moved out of the Màu panel; buttons only, nothing to count or reset (docs/ADR-0043) |
 | Ống kính | **Active (2026-12-23)** | After Khớp màu. The lens profile switch over five sliders, on the `lens` section (docs/ADR-0043) |
+| Mask | **Active (2026-12-26)** | After Ống kính. Automatic masks by person and part, each with light and colour of its own; takes the place of Cọ mask (docs/ADR-0065) |
 | Trang điểm, Tóc | Locked (Phase 5, unchanged) | Same treatment as Screen 1a/1b already spec'd |
 | Cơ thể *(parent)* + Thu gọn, Săn chắc | **Locked** | Parent is locked because every child is; tap is inert |
 | Đầu *(child of Mặt)* | **Active (2026-09-21)** | Opens the **Đầu** panel: three sliders — Thu nhỏ đầu / Hẹp đầu / Phồng tóc — over `HeadSliders.Key`, the third panel on the `face` namespace (docs/ADR-0022 §UI). Not locked, and inert anyway while `RPEngineFeatureFlags.headSliders` is off — the panel says so in one line (`PanelFeatureGate`). It is the second panel to carry a **detection notice** ("Không phát hiện được viền tóc.", from `WarpRenderNode`) because the hair trace really can find nothing: a hat, a shaved head, a parsing miss. The notice is scoped to this panel — "Hình dáng mặt" shares the `warp` node, names no node, and keeps all fifteen sliders working. |
@@ -220,6 +221,8 @@ per-tool grid + single "Cường độ" slider) is still locked, see below.
 | Tự động, Khoá nền, and the children Căng mọng, Mụn | **Locked, new phase** | Dimmed 38% opacity, tap is inert (no crash, no panel switch) — no engine work backs these yet, except "Khoá nền", whose engine is finished and held back for an iPhone measurement (docs/ADR-0018) |
 | ~~Bọng mắt~~ | **Deleted (2026-09-18)** | Not locked, not present — it was a duplicate door into the Mắt panel |
 | ~~Xoá vật thể~~ | **Cut from scope (2026-09-11)** | Removed from the shipped rail entirely — not locked, not present. See callout below. |
+
+**Back in scope (user, 2026-12-26), not built yet; the text below is the older decision.**
 
 **Cut from scope (decided 2026-09-11):** "Xoá vật thể" (free-form object removal) is removed from the rail
 entirely, not merely locked — user's call, reasoning: the project's face pipeline (Vision → BlazeFace →

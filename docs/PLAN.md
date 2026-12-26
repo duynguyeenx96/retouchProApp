@@ -1701,3 +1701,11 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Nhóm "Khử noise" trong panel Màu: "Noise sáng tối" và "Noise màu"; nhập `.xmp` đọc noise sáng tối. Preset nhập từ trước cần nhập lại.
 - DNG nén "lossy" của Lightroom bị macOS dựng ra ảnh đen: app dùng ảnh xem trước trong file và báo ở dưới canvas.
 - DNG của Lightroom: canvas, thanh kéo và file xuất cùng dựng từ dữ liệu RAW, không còn nhảy sang ảnh đã chỉnh sẵn khi chạm vào cân bằng trắng (ADR-0038).
+
+**Cập nhật (2026-12-26) — bảng Mask thay cho Cọ mask (ADR-0065)**
+
+- Tự tìm từng người trong ảnh, chọn vùng của họ (cả người, da mặt, da người, tóc, mắt, lông mày, môi, răng, quần áo) hoặc nền, rồi chỉnh sáng và màu riêng cho từng mask; danh sách gom theo người.
+- Gộp nhiều mask làm một, thêm hoặc bớt vùng, đảo vùng, sửa bằng cọ; dán sang ảnh khác thì tự tìm lại vùng.
+- Trên thanh công cụ, "Mask" đứng chỗ của "Cọ mask". Ảnh cũ có nét Cọ mask vẫn giữ nguyên tác dụng.
+- Chưa click thử trên app thật.
+- "Xoá vật thể" được user mở lại cùng ngày: khoanh, chọn, xoá, chạy trên máy. Chưa làm.

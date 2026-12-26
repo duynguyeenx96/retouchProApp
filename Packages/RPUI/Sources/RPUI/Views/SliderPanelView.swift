@@ -42,6 +42,8 @@ struct SliderPanelView: View {
                 CropPanel(model: model, chrome: chrome)
             } else if chrome.macTool == .heal {
                 RetouchPanel(model: model, chrome: chrome)
+            } else if chrome.macTool == .mask {
+                MasksPanel(model: model, chrome: chrome)
             } else if chrome.presetLibrary != nil, !presetsAreDocked {
                 PresetLibraryView(
                     model: model, library: library,
@@ -57,18 +59,7 @@ struct SliderPanelView: View {
 
     private var slidersPanel: some View {
         VStack(spacing: 0) {
-            // The brush is a **mode**, not a seventh group, so it borrows the
-            // panel rather than adding one: the user keeps the slider group they
-            // were on underneath and "Xong" puts them straight back on it
-            // (docs/PLAN.md §6.1, docs/ADR-0019).
-            if chrome.isBrushing {
-                ManualMaskBrushHeader(model: model, chrome: chrome)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 14)
-                    .padding(.bottom, 12)
-            } else {
-                header
-            }
+            header
             Divider().overlay(RPTheme.hairline)
             // The second level (2026-09-18): the sub-features of the body part
             // the open panel belongs to, between the panel header and its
@@ -82,53 +73,48 @@ struct SliderPanelView: View {
                 Divider().overlay(RPTheme.hairline)
             }
             ScrollView {
-                if chrome.isBrushing {
-                    ManualMaskBrushBar(model: model, chrome: chrome)
+                if section.key == EditState.SectionKey.color {
+                    LightStatus(model: model)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                    LookLayerRow(model: model)
+                        .opacity(model.isHidden(section) ? 0.5 : 1)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                }
+                if section.worksOnSkin {
+                    SkinPaintControls(model: model, chrome: chrome)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                }
+                if section.worksOnSkin { skinRegion }
+                GroupSliderList(
+                    model: model, section: section,
+                    thumbSize: RPTheme.Metrics.macSliderThumb,
+                    showsCaption: section.key != EditState.SectionKey.color, chrome: chrome
+                )
+                .opacity(model.isHidden(section) ? 0.5 : 1)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 12)
+                // Its own switch first: that is what this panel is for.
+                if section.showsSkinArea, !section.worksOnSkin { skinRegion }
+                if section.key == EditState.SectionKey.makeup {
+                    MakeupAreaRow(model: model, chrome: chrome)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 12)
-                } else {
-                    if section.key == EditState.SectionKey.color {
-                        LightStatus(model: model)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
-                        LookLayerRow(model: model)
-                            .opacity(model.isHidden(section) ? 0.5 : 1)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
+                }
+                if section.key == EditState.SectionKey.hair {
+                    RPSecondaryButton(title: "Xoá tóc con bằng cọ", fontSize: 12) {
+                        chrome.openHairBrush()
                     }
-                    if section.worksOnSkin {
-                        SkinPaintControls(model: model, chrome: chrome)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
-                    }
-                    if section.worksOnSkin { skinRegion }
-                    GroupSliderList(
-                        model: model, section: section,
-                        thumbSize: RPTheme.Metrics.macSliderThumb,
-                        showsCaption: section.key != EditState.SectionKey.color, chrome: chrome
-                    )
-                    .opacity(model.isHidden(section) ? 0.5 : 1)
+                    .help("Mở Tẩy vết ở kiểu Tóc con để tô lên những sợi bay")
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
-                    // Its own switch first: that is what this panel is for.
-                    if section.showsSkinArea, !section.worksOnSkin { skinRegion }
-                    if section.key == EditState.SectionKey.makeup {
-                        MakeupAreaRow(model: model, chrome: chrome)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 12)
-                    }
-                    if section.key == EditState.SectionKey.hair {
-                        RPSecondaryButton(title: "Xoá tóc con bằng cọ", fontSize: 12) {
-                            chrome.openHairBrush()
-                        }
-                        .help("Mở Tẩy vết ở kiểu Tóc con để tô lên những sợi bay")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 12)
-                    }
                 }
             }
-            .id(chrome.panelScrollID)
+            // Another panel starts at its top.
+            .id(chrome.activeGroupKey)
             .scrollIndicators(.visible)
             Divider().overlay(RPTheme.hairline)
             footer
@@ -182,11 +168,7 @@ struct SliderPanelView: View {
                 // Phase 3 landed, so the chip is a real button now: it opens the
                 // same preset library the rail's "Preset" item opens
                 // (``PresetLibraryView``), where saving the current look lives.
-                // Clears the brush the same way `EditorChrome.selectRailItem`
-                // does — this is a second door into the same panel slot, and the
-                // two must agree on "exactly one thing is ever open".
                 Button {
-                    chrome.isBrushing = false
                     chrome.presetLibrary = .templates
                 } label: {
                     Text("Lưu preset")

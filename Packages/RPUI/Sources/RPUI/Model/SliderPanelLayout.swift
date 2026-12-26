@@ -187,8 +187,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// `RPTheme.textTertiary`, the same disabled sliders.
     ///
     /// `nil` for every group whose sliders cannot fail this way, and that is not
-    /// a "not yet" — "Cọ mask thủ công" is user input and "Tạo khối" is pure
-    /// landmark geometry, so neither has anything to detect.
+    /// a "not yet" — "Tạo khối" is pure landmark geometry, with nothing to detect.
     ///
     /// **It is scoped to the panel, not to the node.** `"warp"` is the node
     /// behind *both* "Hình dáng mặt" and "Đầu", and only "Đầu" names it: the
@@ -212,8 +211,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
     /// about why the group cannot do anything *right now* — rather than the
     /// Phase 5 lock, which means "these sliders do not exist".
     ///
-    /// The alternative, locking the rail item the way "Cọ mask" does
-    /// (`RailPresentation.isAvailable`), is for an item with no panel behind it
+    /// The alternative, locking the rail item, is for an item with no panel behind it
     /// at all. Here there is a panel, so hiding it behind a dimmed icon would
     /// orphan a working panel that a flag flip is supposed to light up with no
     /// further wiring.
@@ -325,10 +323,7 @@ public struct SliderSectionDescriptor: Identifiable, Hashable, Sendable {
 
 /// A `RPEngineFeatureFlags` bit a slider group's effect depends on.
 ///
-/// The mirror of ``RailPresentation/isAvailable`` for panels: the rail already
-/// had one item ("Cọ mask") whose usability follows a process-global flag, and
-/// this is the same idea for a group that *does* have sliders behind it. Read at
-/// call time, never captured — the app sets the flags at launch
+/// Read at call time, never captured — the app sets the flags at launch
 /// (`AppEngineSetup`) and a test flips them around a case, so the panel has to
 /// answer the question *now*.
 ///

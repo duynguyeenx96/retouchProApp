@@ -55,6 +55,7 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
 
     private let cache: MaskCache
     private let bodyParts: BodyPartRunner?
+    private let instances = InstanceRunner()
 
     init(
         cacheCapacity: Int = 8, bodyParts: URL? = nil,
@@ -145,6 +146,18 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
         return try await cache.mask(forKey: key, image: image.cgImage, quality: quality)
     }
 
+    func people(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
+        try await instances.masks(of: image, key: "people \(contentHash)") {
+            try InstanceSegmenter.people(in: $0)
+        }
+    }
+
+    func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
+        try await instances.masks(of: image, key: "things \(contentHash)") {
+            try InstanceSegmenter.things(in: $0)
+        }
+    }
+
     func bodyParts(
         for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
     ) async throws -> BodyParts? {
@@ -226,6 +239,35 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
             }
             return BodyParts(
                 skin: mask(map.skin), hair: mask(map.hair), covering: mask(map.covering))
+        }
+    }
+
+    /// Remembers the last few photos: the panel, the canvas and the export all ask.
+    private actor InstanceRunner {
+        private var known: [(key: String, masks: [RenderMask])] = []
+
+        func masks(
+            of image: PreviewImage, key: String,
+            _ find: (CGImage) throws -> [InstanceMask]
+        ) throws -> [RenderMask] {
+            let key = "\(key)@\(Int(image.pixelSize.width))x\(Int(image.pixelSize.height))"
+            if let hit = known.first(where: { $0.key == key }) { return hit.masks }
+            let started = ContinuousClock.now
+            let masks = try find(image.cgImage).map {
+                RenderMask(
+                    width: $0.width, height: $0.height, values: $0.values,
+                    maskToImage: CGAffineTransform(
+                        scaleX: image.pixelSize.width / CGFloat($0.width),
+                        y: image.pixelSize.height / CGFloat($0.height)))
+            }
+            AppLog.write(
+                "instances: \(masks.count) for \(key) — "
+                    + String(
+                        format: "%.1f ms",
+                        PersonSegmenterSubjectMaskProvider.milliseconds(since: started)))
+            known.append((key, masks))
+            if known.count > 4 { known.removeFirst() }
+            return masks
         }
     }
 

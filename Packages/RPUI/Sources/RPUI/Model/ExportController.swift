@@ -329,7 +329,8 @@ public struct PreviewMaskSource: ExportMaskSource {
             RPEngineFeatureFlags.backgroundLock
             && BackgroundLock(editState).isOn
         let wantsHair = RPEngineFeatureFlags.hairSliders && !HairSliders(editState).isIdentity
-        guard wantsBody || wantsHair || wantsLock else {
+        let wantsLocal = editState.localMasks.contains { !$0.isNeutral }
+        guard wantsBody || wantsHair || wantsLock || wantsLocal else {
             // Only the brush: strokes are normalised and need no reference.
             return ExportMaskResult(
                 masks: ExportMasks(referenceSize: .zero, brushStrokes: strokes), notes: notes)
@@ -363,12 +364,22 @@ public struct PreviewMaskSource: ExportMaskSource {
                 notes.append("body skin or hair mask failed, exported without it: \(error)")
             }
         }
+        var local: [LocalMask.ID: RenderMask] = [:]
+        if wantsLocal {
+            let hash = shot.contentHash ?? shot.id.rawValue
+            let faces = try await faceProvider.faceInputs(
+                for: image, contentHash: hash, kinds: RenderMaskRequirements.forEnabledGroups())
+            let sources = await LocalMaskSources.find(
+                in: image, contentHash: hash, faces: faces, subject: subject,
+                provider: subjectProvider)
+            local = LocalMaskBuilder(sources).coverage(of: editState)
+        }
         return ExportMaskResult(
             masks: ExportMasks(
                 referenceSize: image.pixelSize,
                 brushStrokes: strokes,
                 subjectMask: subject,
-                bodySkinMask: body, hairMask: hair),
+                bodySkinMask: body, hairMask: hair, localCoverage: local),
             notes: notes)
     }
 }
@@ -606,7 +617,8 @@ public final class ExportController {
         var liveSubjectAndBodyReady = false
         if let live = model.live, let shot = model.activeShot {
             liveMasks = live.exportMasks(forContentHash: shot.contentHash ?? shot.id.rawValue)
-            liveSubjectAndBodyReady = liveMasks != nil && live.shotMasksReady
+            liveSubjectAndBodyReady =
+                liveMasks != nil && live.shotMasksReady && live.localMasksReady
         }
 
         return shots.map { shot in
@@ -706,7 +718,8 @@ public final class ExportController {
                 referenceSize: hasBuilt ? built.masks.referenceSize : known.referenceSize,
                 subjectMask: built.masks.subjectMask,
                 bodySkinMask: built.masks.bodySkinMask,
-                hairMask: built.masks.hairMask)
+                hairMask: built.masks.hairMask,
+                localCoverage: built.masks.localCoverage)
             origin = "canvas brush + analysed"
         } else {
             let built = try await source.masks(
@@ -725,6 +738,7 @@ public final class ExportController {
         if masks.subjectMask != nil { present.append("subject") }
         if masks.bodySkinMask != nil { present.append("bodySkin") }
         if masks.hairMask != nil { present.append("hair") }
+        if !masks.localCoverage.isEmpty { present.append("local(\(masks.localCoverage.count))") }
         log.log(
             """
             export [\(index, privacy: .public)] \(shot.originalFileName, privacy: .public): \

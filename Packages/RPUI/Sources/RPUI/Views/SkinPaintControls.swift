@@ -107,7 +107,7 @@ extension ManualMaskStroke.Target {
         case .lighten: "Sáng lên"
         case .darken: "Tối đi"
         case .fuzz: "Lông tơ"
-        case .limit, .skin: ""
+        case .limit, .skin, .region: ""
         }
     }
 
@@ -119,7 +119,7 @@ extension ManualMaskStroke.Target {
         case .lighten: "Làm sáng chỗ được tô, giống dodge."
         case .darken: "Làm tối chỗ được tô, giống burn."
         case .fuzz: "Xoá lông tơ trên da mà vẫn giữ lỗ chân lông. Sợi tóc to thì dùng Tẩy vết."
-        case .limit, .skin: ""
+        case .limit, .skin, .region: ""
         }
     }
 }

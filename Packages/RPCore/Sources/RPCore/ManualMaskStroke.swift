@@ -43,6 +43,8 @@ public struct ManualMaskStroke: Sendable, Hashable {
         case darken
         /// Fine hair on the skin (docs/ADR-0042).
         case fuzz
+        /// Corrects one ``LocalMask``, the one named by ``ManualMaskStroke/maskID``.
+        case region
 
         /// The brushes that retouch. The skin shader's textures are in this order.
         public static let retouching: [Target] = [
@@ -74,10 +76,12 @@ public struct ManualMaskStroke: Sendable, Hashable {
     public var mode: Mode
     public var points: [Point]
     public var target: Target
+    /// The mask a stroke of ``Target/region`` corrects.
+    public var maskID: String?
 
     public init(
         radius: Double, hardness: Double, flow: Double, mode: Mode, points: [Point],
-        target: Target = .limit
+        target: Target = .limit, maskID: String? = nil
     ) {
         self.radius = radius
         self.hardness = hardness
@@ -85,12 +89,13 @@ public struct ManualMaskStroke: Sendable, Hashable {
         self.mode = mode
         self.points = points
         self.target = target
+        self.maskID = maskID
     }
 }
 
 extension ManualMaskStroke: Codable {
     private enum CodingKeys: String, CodingKey {
-        case radius, hardness, flow, mode, points, target
+        case radius, hardness, flow, mode, points, target, maskID
     }
 
     /// Points are one flat `[x, y, pressure, x, y, pressure, …]` array rather
@@ -103,6 +108,7 @@ extension ManualMaskStroke: Codable {
         flow = try container.decodeIfPresent(Double.self, forKey: .flow) ?? 1
         mode = try container.decodeIfPresent(Mode.self, forKey: .mode) ?? .add
         target = try container.decodeIfPresent(Target.self, forKey: .target) ?? .limit
+        maskID = try container.decodeIfPresent(String.self, forKey: .maskID)
         let flat = try container.decodeIfPresent([Double].self, forKey: .points) ?? []
         guard flat.count % 3 == 0 else {
             throw DecodingError.dataCorruptedError(
@@ -130,6 +136,7 @@ extension ManualMaskStroke: Codable {
         try container.encode(flow, forKey: .flow)
         try container.encode(mode, forKey: .mode)
         if target != .limit { try container.encode(target, forKey: .target) }
+        try container.encodeIfPresent(maskID, forKey: .maskID)
         var flat: [Double] = []
         flat.reserveCapacity(points.count * 3)
         for point in points {
@@ -154,14 +161,16 @@ public struct ManualMaskStrokeDocument: Sendable, Hashable {
     /// Bump when the stroke encoding changes in a way this build cannot read.
     /// 2: strokes with a ``ManualMaskStroke/target``, which a build that knows
     /// only 1 would take for "Cọ mask". 3: strokes of "Cọ da".
-    public static let currentFormatVersion = 3
+    /// 4: strokes that correct a ``LocalMask``.
+    public static let currentFormatVersion = 4
 
     public var formatVersion: Int
     public var strokes: [ManualMaskStroke]
 
     public init(strokes: [ManualMaskStroke]) {
         formatVersion =
-            strokes.contains(where: \.target.retouches) ? 3
+            strokes.contains { $0.target == .region } ? 4
+            : strokes.contains(where: \.target.retouches) ? 3
             : strokes.contains { $0.target != .limit } ? 2 : 1
         self.strokes = strokes
     }
@@ -170,6 +179,10 @@ public struct ManualMaskStrokeDocument: Sendable, Hashable {
 extension Sequence where Element == ManualMaskStroke {
     public func painting(_ target: ManualMaskStroke.Target) -> [ManualMaskStroke] {
         filter { $0.target == target }
+    }
+
+    public func correcting(_ mask: LocalMask.ID) -> [ManualMaskStroke] {
+        filter { $0.target == .region && $0.maskID == mask }
     }
 }
 

@@ -41,8 +41,7 @@ struct CanvasView: View {
     /// What the Mac editor's side panels read off this canvas. `nil` on the phone.
     var mirror: CanvasMirror?
     /// The shell's chrome, for the one thing the canvas needs from it: whether
-    /// "Cọ mask thủ công" is armed and what the brush is set to (docs/PLAN.md
-    /// §6.1). Optional because the smoke tests and SwiftUI previews build the
+    /// a brush is armed and what it is set to. Optional because the smoke tests and SwiftUI previews build the
     /// canvas on its own, and a canvas with no chrome simply never paints.
     var chrome: EditorChrome?
 
@@ -150,7 +149,6 @@ struct CanvasView: View {
             // Everything below is applied **after** the input modifier, because
             // on macOS `CanvasEventCatcher` is an `NSView` overlay that would
             // otherwise swallow every click on a face outline or a chip.
-            .overlay { maskOverlay(size: geometry.size, paneSize: content) }
             .overlay { blemishMarksOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
             .overlay { brushRing(size: geometry.size, paneSize: content) }
@@ -165,7 +163,10 @@ struct CanvasView: View {
             }
             .overlay { faceOutlines(size: geometry.size, paneSize: content) }
             .overlay(alignment: .bottomLeading) {
-                if let afterPaneOverlay, !model.beforeAfter.showsOriginalFullFrame {
+                // Masks have their own people.
+                if let afterPaneOverlay, !model.beforeAfter.showsOriginalFullFrame,
+                    chrome?.macTool != .mask
+                {
                     afterPaneOverlay
                         .padding(.leading, isDualPane ? content.width + gap + 12 : 12)
                         .padding(.bottom, 12)
@@ -197,6 +198,9 @@ struct CanvasView: View {
         .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
             model.live?.showsSkinArea = tints
         }
+        .onChange(of: chrome?.tintedMask, initial: true) { _, mask in
+            model.live?.tintedMask = mask
+        }
         .onChange(of: chrome?.tintsMakeup ?? false, initial: true) { _, tints in
             model.live?.showsMakeupArea = tints
         }
@@ -221,7 +225,7 @@ struct CanvasView: View {
 
     /// `true` while the crop tool shows the whole photo with the rectangle on it.
     private var isCropping: Bool {
-        chrome?.macTool == .crop && chrome?.isBrushing != true && model.activeShot != nil
+        chrome?.macTool == .crop && model.activeShot != nil
     }
 
     /// What the canvas shows of the photo: its crop, or all of it while the crop
@@ -381,59 +385,6 @@ struct CanvasView: View {
         isDualPane ? (size.width + RPTheme.Metrics.macCanvasGap) / 2 : 0
     }
 
-    /// The green tint's whole visibility policy (user's request, 2026-09-21:
-    /// "giống Lightroom" — on while painting, gone the instant the stroke ends,
-    /// back only on deliberate request):
-    ///
-    /// 1. **While a stroke is in flight** (``liveStroke`` non-nil), every
-    ///    committed stroke plus the in-flight one, so the edge being extended is
-    ///    judged against what is already there.
-    /// 2. **Otherwise**, only when ``EditorChrome/previewedMaskStrokeIndex`` asks
-    ///    for one specific past stroke — hovering or tapping a row in the brush
-    ///    bar's layer list — and then only *that* stroke, not the union: the
-    ///    question a hover is answering is "what does this one do", not
-    ///    "what's painted so far".
-    /// 3. Never merely because the brush is armed or a slider is being dragged —
-    ///    the tint is opaque paint over the one thing a "how strong is this"
-    ///    judgement needs to see, the real pixels under it.
-    @ViewBuilder
-    private func maskOverlay(size: CGSize, paneSize: CGSize) -> some View {
-        if let layout, let live = model.live, chrome?.isBrushing == true,
-            !model.beforeAfter.showsOriginalFullFrame
-        {
-            // `live.version` is read here so the overlay re-draws when the
-            // session's `generation` moves — every paint call bumps one after
-            // the other (`LivePreviewController.paint`). Nothing compares mask
-            // pixels to decide to redraw, which is what `generation` is for.
-            let _ = live.version
-            if let liveStroke {
-                ManualMaskOverlay(
-                    strokes: live.manualMaskStrokes,
-                    liveStroke: liveStroke,
-                    layout: layout,
-                    warp: live.warpMap,
-                    frame: layoutFrame(layout, in: paneSize),
-                    paneOriginX: paneOriginX(in: size)
-                )
-                .frame(width: size.width, height: size.height)
-                .clipShape(PaneRect(x: paneOriginX(in: size), width: paneSize.width))
-            } else if let index = chrome?.previewedMaskStrokeIndex,
-                live.manualMaskStrokes.indices.contains(index)
-            {
-                ManualMaskOverlay(
-                    strokes: [live.manualMaskStrokes[index]],
-                    liveStroke: nil,
-                    layout: layout,
-                    warp: live.warpMap,
-                    frame: layoutFrame(layout, in: paneSize),
-                    paneOriginX: paneOriginX(in: size)
-                )
-                .frame(width: size.width, height: size.height)
-                .clipShape(PaneRect(x: paneOriginX(in: size), width: paneSize.width))
-            }
-        }
-    }
-
     /// One touch / pointer event of a stroke, translated into mask pixels and
     /// handed to the session.
     ///
@@ -469,9 +420,13 @@ struct CanvasView: View {
             } else if let mode = chrome.skinBrush {
                 strokeTarget = .skin
                 live.beginSkinStroke(at: point, mode: mode, settings: settings)
+            } else if let mode = chrome.maskBrush, let mask = chrome.pickedMask {
+                strokeTarget = .region
+                var brush = settings
+                brush.mode = mode
+                live.beginMaskCorrection(at: point, of: mask, settings: brush)
             } else {
-                strokeTarget = .limit
-                live.beginManualMaskStroke(at: point, settings: settings)
+                return
             }
             var stroke = BrushStroke(
                 radius: settings.radiusInMaskPixels, hardness: settings.hardnessFraction,
@@ -486,8 +441,9 @@ struct CanvasView: View {
             guard liveStroke != nil else { return }
             switch strokeTarget {
             case .skin: live.extendSkinStroke(to: point)
-            case .limit: live.extendManualMaskStroke(to: point)
+            case .limit: break
             case .smooth, .redness, .evenTone, .lighten, .darken, .fuzz: live.extendSkinPaint(to: point)
+            case .region: live.extendMaskCorrection(to: point)
             }
             liveStroke?.points.append(BrushPoint(location: point))
         case .ended:
@@ -501,12 +457,17 @@ struct CanvasView: View {
         // The finished stroke becomes part of the shot's document — saved to
         // `edits/<id>.strokes.json` and one step of the shot's history
         // (docs/ADR-0025) — not something the canvas keeps to itself.
-        let finished =
-            strokeTarget.retouches
-            ? live.endSkinPaint()
-            : strokeTarget == .skin ? live.endSkinStroke() : live.endManualMaskStroke()
-        if let finished, let size = live.manualMaskPixelSize {
-            model.recordBrushStroke(finished, maskSize: size, target: strokeTarget)
+        if let size = live.manualMaskPixelSize {
+            if strokeTarget == .region {
+                if let (finished, mask) = live.endMaskCorrection() {
+                    model.recordBrushStroke(
+                        finished, maskSize: size, target: .region, maskID: mask)
+                }
+            } else if let finished = strokeTarget == .skin
+                ? live.endSkinStroke() : live.endSkinPaint()
+            {
+                model.recordBrushStroke(finished, maskSize: size, target: strokeTarget)
+            }
         }
         live.logManualMaskStroke(
             points: stroke.points.count, paintMilliseconds: strokePaintMilliseconds)
@@ -521,7 +482,7 @@ struct CanvasView: View {
     /// exclusive), and there must be a picture that is not the full-frame
     /// original peek.
     private var isHealing: Bool {
-        guard chrome?.macTool == .heal, chrome?.isBrushing != true, original != nil,
+        guard chrome?.macTool == .heal, original != nil,
             model.activeShot != nil, !model.beforeAfter.showsOriginalFullFrame
         else { return false }
         return true
@@ -848,7 +809,7 @@ struct CanvasView: View {
     private func blemishMarksOverlay(size: CGSize, paneSize: CGSize) -> some View {
         if model.showsBlemishMarks, chrome?.activeGroupKey == SliderPanelLayout.PanelKey.acne,
             chrome?.isPainting != true, chrome?.tintsSkin != true, chrome?.presetLibrary == nil,
-            chrome?.macTool != .crop,
+            chrome?.macTool != .crop, chrome?.macTool != .mask,
             !isHealing, let original, let layout, let spots = model.autoBlemishes?.spots,
             !spots.isEmpty
         {
@@ -931,7 +892,7 @@ struct CanvasView: View {
     // MARK: - "Chấm điểm trắng" (docs/ADR-0029)
 
     private var isPickingWhite: Bool {
-        chrome?.macTool == .whitePicker && chrome?.isBrushing != true && original != nil
+        chrome?.macTool == .whitePicker && original != nil
             && model.activeShot != nil && !model.beforeAfter.showsOriginalFullFrame
     }
 
@@ -978,6 +939,7 @@ struct CanvasView: View {
     @ViewBuilder
     private func faceOutlines(size: CGSize, paneSize: CGSize) -> some View {
         if let live = model.live, live.detectedFaceCount > 1, let layout, !isCropping, !isBrushing,
+            chrome?.macTool != .mask,
             !model.beforeAfter.showsOriginalFullFrame
         {
             let frame = layoutFrame(layout, in: paneSize)
@@ -1320,7 +1282,7 @@ private struct CanvasInputModifier: ViewModifier {
     let holdOriginal: (Bool) -> Void
     /// A swipe across a photo that is not zoomed in: 1 is the next one. Phone only.
     var step: (Int) -> Void = { _ in }
-    /// `true` while "Cọ mask thủ công" is armed: a drag paints instead of
+    /// `true` while a brush is armed: a drag paints instead of
     /// panning, and the press-and-hold peek is off — a slow start to a stroke
     /// must not flash the original.
     ///

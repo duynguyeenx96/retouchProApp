@@ -6,7 +6,8 @@ import RPCore
 import RPEngine
 @testable import RPUI
 
-/// docs/PLAN.md §6.1 / docs/ADR-0019 — the UI half of "Cọ mask thủ công".
+/// docs/PLAN.md §6.1 / docs/ADR-0019 — the UI half of "Cọ mask thủ công". Nothing paints
+/// these strokes any more ("Mask" took its place, docs/ADR-0065), but photos have them.
 ///
 /// The stroke model, the splat kernel, undo-by-replay and the gate arithmetic
 /// are `RPEngineTests/ManualMaskTests`, and they are not re-tested here. What
@@ -26,7 +27,7 @@ import RPEngine
 ///    the brush was merely armed on (ADR-0019 §5 — "an empty array is not an
 ///    all-zero mask", and neither is an empty mask a gate).
 /// 4. **The lock.** With `RPEngineFeatureFlags.manualMask` off there is no
-///    session, the rail item is locked, and tapping it does nothing.
+///    session.
 ///
 /// `.serialized`, and it takes ``RPUIMaskFlagLock``, because `manualMask` is a
 /// process-global bit that `RailLayoutTests` also reads.
@@ -133,119 +134,6 @@ struct ManualMaskBrushWiringTests {
         #expect(
             ManualMaskBrushGeometry.maskPoint(
                 viewPoint: .zero, imageSize: imageSize, frame: .zero) == nil)
-    }
-
-    // MARK: - The rail item and the mode
-
-    /// With the flag off the rail entry is a dimmed placeholder that says why,
-    /// and tapping it neither arms a brush nor moves the panel.
-    @Test("With manualMask off the rail item is locked and inert")
-    func railItemIsLockedWithTheFlagOff() async throws {
-        try await Self.withManualMask(false) {
-            let item = try #require(RailLayout.items.first { $0.id == "manualMask" })
-            #expect(item.presentation == .manualMaskBrush)
-            #expect(item.sectionKey == nil)
-            #expect(item.isLocked)
-            #expect(item.lockedHint == "Phase 6.1 · cọ mask đang tắt trong bản dựng này")
-            #expect(!RailLayout.activeItems.contains { $0.id == item.id })
-
-            let chrome = EditorChrome()
-            chrome.activeGroupKey = EditState.SectionKey.skin
-            chrome.selectRailItem(item)
-            #expect(!chrome.isBrushing)
-            #expect(chrome.activeGroupKey == EditState.SectionKey.skin)
-            #expect(chrome.presetLibrary == nil)
-        }
-    }
-
-    /// With the flag on it is a mode: tapping arms it, tapping again puts it
-    /// away, and arming it keeps the slider panel where the user left it — the
-    /// brush bar sits over the group already open, so painting is still *with*
-    /// a group turned up. Switching to a **different** rail item, though, puts
-    /// the brush away (2026-09-22): the two used to coexist, and a user
-    /// reported that as the rail showing two items active at once with no way
-    /// to tell which was "real".
-    @Test("With manualMask on the rail item arms and disarms the brush")
-    func railItemTogglesTheBrush() async throws {
-        try await Self.withManualMask(true) {
-            let item = try #require(RailLayout.items.first { $0.id == "manualMask" })
-            #expect(!item.isLocked)
-            #expect(item.lockedHint == "")
-            #expect(RailLayout.activeItems.contains { $0.id == item.id })
-
-            let chrome = EditorChrome()
-            chrome.activeGroupKey = EditState.SectionKey.skin
-            #expect(!chrome.isRailItemActive(item))
-
-            chrome.selectRailItem(item)
-            #expect(chrome.isBrushing)
-            #expect(chrome.isRailItemActive(item))
-            #expect(chrome.activeGroupKey == EditState.SectionKey.skin)
-
-            // Picking a different rail item now puts the brush away — exactly
-            // one thing is ever "the open panel".
-            let face = try #require(RailLayout.leafItems.first { $0.id == "face" })
-            chrome.selectRailItem(face)
-            #expect(chrome.activeGroupKey == EditState.SectionKey.face)
-            #expect(!chrome.isBrushing)
-            #expect(!chrome.isRailItemActive(item))
-            #expect(chrome.isRailItemActive(face))
-
-            // Re-arming after switching away, then the plain toggle-off/on the
-            // brush always had.
-            chrome.selectRailItem(item)
-            #expect(chrome.isBrushing)
-            chrome.selectRailItem(item)
-            #expect(!chrome.isBrushing)
-            chrome.selectRailItem(item)
-            #expect(chrome.isBrushing)
-            chrome.disarmBrush()
-            #expect(!chrome.isBrushing)
-
-            // Leaving the editor puts it away, so it cannot come back armed over
-            // a different photo (whose session is a different object).
-            chrome.tab = .edit
-            chrome.selectRailItem(item)
-            #expect(chrome.isBrushing)
-            chrome.tab = .library
-            #expect(!chrome.isBrushing)
-        }
-    }
-
-    /// The user opened the brush from "Ống kính" and found the lens sliders at its
-    /// end (2026-12-24).
-    @Test("The brush shows the sliders its mask works on, not the panel before it")
-    func brushShowsOnlyWhatItMasks() async throws {
-        #expect(
-            ManualMaskBrushBar.maskedSections.map(\.key) == [
-                SliderPanelLayout.PanelKey.smooth, SliderPanelLayout.PanelKey.shine,
-            ])
-        try await Self.withManualMask(true) {
-            let item = try #require(RailLayout.items.first { $0.id == "manualMask" })
-            let chrome = EditorChrome()
-            chrome.activeGroupKey = EditState.SectionKey.face
-            #expect(chrome.activeRailParent != nil)
-            chrome.selectRailItem(item)
-            #expect(chrome.activeRailParent == nil)
-            chrome.selectRailItem(item)
-            #expect(chrome.activeRailParent != nil)
-        }
-    }
-
-    /// User's request, 2026-09-21: the green tint must not come back on its own
-    /// once a stroke has ended — the only way back is a deliberate hover/tap on
-    /// a row in the brush bar's layer list, tracked by
-    /// ``EditorChrome/previewedMaskStrokeIndex``. This pins the one place that
-    /// index is cleared for the user without their asking: putting the brush
-    /// away, so a stale preview from one session cannot leak into the next time
-    /// the brush is armed.
-    @Test("Disarming the brush clears whichever layer was being previewed")
-    func disarmingClearsThePreviewedLayer() {
-        let chrome = EditorChrome()
-        #expect(chrome.previewedMaskStrokeIndex == nil)
-        chrome.previewedMaskStrokeIndex = 2
-        chrome.disarmBrush()
-        #expect(chrome.previewedMaskStrokeIndex == nil)
     }
 
     // MARK: - Session lifecycle and the gate

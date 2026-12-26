@@ -78,19 +78,23 @@ public struct ExportMasks: Sendable, Equatable {
     public var bodySkinMask: RenderMask?
     /// Where the photo shows hair (docs/ADR-0061), or `nil`.
     public var hairMask: RenderMask?
+    /// Where each of the document's masks works (docs/ADR-0065).
+    public var localCoverage: [LocalMask.ID: RenderMask]
 
     public init(
         referenceSize: CGSize,
         brushStrokes: [ManualMaskStroke] = [],
         subjectMask: RenderMask? = nil,
         bodySkinMask: RenderMask? = nil,
-        hairMask: RenderMask? = nil
+        hairMask: RenderMask? = nil,
+        localCoverage: [LocalMask.ID: RenderMask] = [:]
     ) {
         self.referenceSize = referenceSize
         self.brushStrokes = brushStrokes
         self.subjectMask = subjectMask
         self.bodySkinMask = bodySkinMask
         self.hairMask = hairMask
+        self.localCoverage = localCoverage
     }
 
     /// No masks at all — the pre-2026-09-23 export.
@@ -100,7 +104,7 @@ public struct ExportMasks: Sendable, Equatable {
 
     /// `true` when a mask needs ``referenceSize`` to be placed.
     public var hasRasterMasks: Bool {
-        subjectMask != nil || bodySkinMask != nil || hairMask != nil
+        subjectMask != nil || bodySkinMask != nil || hairMask != nil || !localCoverage.isEmpty
     }
 
     /// Tolerance of the aspect check, in **reference** pixels: rounding a
@@ -146,7 +150,8 @@ public struct ExportMasks: Sendable, Equatable {
             brushStrokes: brushStrokes,
             subjectMask: map(subjectMask),
             bodySkinMask: map(bodySkinMask),
-            hairMask: map(hairMask))
+            hairMask: map(hairMask),
+            localCoverage: localCoverage.compactMapValues(map))
     }
 }
 
@@ -186,6 +191,7 @@ final class ExportMaskResolver: @unchecked Sendable {
         var hairMask: RenderMask?
         var skinRegion: SkinRegionCoverage?
         var skinPaint: SkinPaintCoverage?
+        var localMasks: [LocalMaskLayer] = []
         /// Which masks actually reached the request, for the export's notes.
         var applied: [String] = []
         /// Wall-clock ms of rasterising the brush strokes at render size.
@@ -251,6 +257,15 @@ final class ExportMaskResolver: @unchecked Sendable {
             resolved.skinPaint = paint
             resolved.applied.append("skinPaint")
         }
+        resolved.localMasks = try LocalMaskLayer.layers(
+            for: editState, coverage: { masks.localCoverage[$0.id] },
+            brush: { id in
+                let strokes = masks.brushStrokes.correcting(id)
+                guard RPEngineFeatureFlags.manualMask, !strokes.isEmpty else { return nil }
+                return try SkinRegionSession.rasterize(
+                    strokes, width: width, height: height, context: context)
+            })
+        if !resolved.localMasks.isEmpty { resolved.applied.append("localMasks") }
         if RPEngineFeatureFlags.manualMask, !limits.isEmpty {
             let started = DispatchTime.now().uptimeNanoseconds
             let coverage = try ManualMaskSession.rasterize(

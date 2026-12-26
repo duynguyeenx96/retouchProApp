@@ -33,11 +33,7 @@ import RPEngine
 ///   the engine behind it is finished but `RPEngineFeatureFlags.backgroundLock`
 ///   stays off until someone measures `VNGeneratePersonSegmentationRequest` on a
 ///   real iPhone;
-/// * in — "Cọ mask" (docs/PLAN.md §6.1, docs/ADR-0019), last, whose lock follows
-///   `RPEngineFeatureFlags.manualMask` rather than being fixed. Every assertion
-///   below that depends on that bit sets it explicitly and holds
-///   ``RPUIMaskFlagLock`` while it does — the flag store is process-global and
-///   `ManualMaskBrushWiringTests` drives the same bit;
+/// * in — "Mask" (docs/ADR-0065), in the place of "Cọ mask";
 /// * renamed — the old top-level "Mặt" leaf is the child "Hình dáng mặt", so
 ///   that the parent and one of its children are not both called "Mặt". Its
 ///   panel and its fifteen sliders did not change.
@@ -48,8 +44,8 @@ struct RailLayoutTests {
     /// outside the scroll view, at the leading end (see
     /// ``colorItemIsPinnedAndSeparate``).
     private static let expectedTopLevel = [
-        "Khớp màu", "Ống kính", "Mặt", "Da", "Preset", "Trang điểm", "Cơ thể", "Tóc", "Khoá nền",
-        "Cọ mask",
+        "Khớp màu", "Ống kính", "Mask", "Mặt", "Da", "Preset", "Trang điểm", "Cơ thể", "Tóc",
+        "Khoá nền",
     ]
 
     /// The three parents and their children, in the shipped order.
@@ -97,43 +93,24 @@ struct RailLayoutTests {
     /// preset library (docs/PLAN.md §Phase 3, *"dùng lại UI rail 'Mẫu' đã khoá
     /// … làm màn preset"*). It is unlocked but has no `sectionKey`, which is
     /// why the two rules below are stated separately.
-    private static let screenLabels: Set<String> = ["Preset"]
+    private static let screenLabels: Set<String> = ["Preset", "Mask"]
 
     /// Every label in the tree, parents included.
     private static var everyLabel: [String] {
         RailLayout.items.flatMap { [$0.label] + ($0.children?.map(\.label) ?? []) }
     }
 
-    /// Runs `body` with `RPEngineFeatureFlags.manualMask` pinned, holding the
-    /// same gate `ManualMaskBrushWiringTests` holds.
-    ///
-    /// "Cọ mask" is the first rail item whose lock is **not** a constant: it
-    /// follows a process-global bit the app sets at launch and another suite
-    /// flips around its own cases. Asserting a locked-item list without pinning
-    /// that bit is a test that passes or fails depending on which suite the
-    /// runner happened to schedule first — which is exactly the failure
-    /// `RPUIMaskFlagLock` was written for.
-    @MainActor
-    static func withManualMask(_ isOn: Bool, _ body: @escaping () -> Void) async throws {
-        try await RPUIMaskFlagLock.exclusive {
-            let previous = RPEngineFeatureFlags.manualMask
-            RPEngineFeatureFlags.manualMask = isOn
-            defer { RPEngineFeatureFlags.manualMask = previous }
-            body()
-        }
-    }
-
-    @Test("Ten top-level entries: the whole photo, then the person, Cọ mask last")
+    @Test("Ten top-level entries: the whole photo, then the person")
     func topLevelOrder() {
         #expect(RailLayout.items.count == 10)
         #expect(RailLayout.items.map(\.label) == Self.expectedTopLevel)
         #expect(RailLayout.items.first?.label == "Khớp màu")
-        #expect(RailLayout.items.last?.label == "Cọ mask")
+        #expect(RailLayout.items.last?.label == "Khoá nền")
     }
 
     /// The hierarchy itself: exactly three parents, their children in order, and
     /// no third level (the canvas's per-tool grid is locked per SPEC — this is
-    /// body part → sub-feature, and stops there). "Cọ mask" is not a body part's
+    /// body part → sub-feature, and stops there). "Mask" is not a body part's
     /// sub-feature — it stays one of the top-level leaves.
     @Test("Mặt, Da and Cơ thể are the only parents, with the children the decision names")
     func hierarchy() {
@@ -182,7 +159,7 @@ struct RailLayoutTests {
     /// surviving as the parent label, its old panel now called "Hình dáng mặt",
     /// "Mẫu" now called "Preset" (2026-09-22, a user could not tell an
     /// icon-only rail apart), and labels the canvas never had — the "Da" group
-    /// header, "Khoá nền" and "Cọ mask".
+    /// header, "Khoá nền" and "Mask".
     @Test("The tree is the canvas's membership, minus two, plus five, with two renamed")
     func membershipAgainstTheCanvas() {
         #expect(
@@ -190,13 +167,13 @@ struct RailLayoutTests {
                 == Set(Self.canvasLabels)
                 .subtracting(["Xoá vật thể", "Bọng mắt", "Mẫu", "Tự động"])
                 .union([
-                    "Hình dáng mặt", "Da", "Khoá nền", "Cọ mask", "Preset", "Khớp màu", "Ống kính",
+                    "Hình dáng mặt", "Da", "Khoá nền", "Mask", "Preset", "Khớp màu", "Ống kính",
                 ]))
         #expect(
             Set(RailLayout.leafItems.map(\.id)) == [
                 "face", "smooth", "shine", "eyes", "teeth", "head", "contour", "plump",
                 "acne", "templates", "makeup", "slim", "firm", "skinFix", "hair",
-                "backgroundLock", "manualMask", "color", "match", "lens",
+                "backgroundLock", "masks", "color", "match", "lens",
             ])
         #expect(
             Set(RailLayout.items.map(\.id)).isSuperset(of: ["faceGroup", "skinGroup", "body"]))
@@ -250,7 +227,6 @@ struct RailLayoutTests {
     @MainActor
     @Test("The nine active leaves point at the panels the wiring table names")
     func wiringTable() async throws {
-        try await Self.withManualMask(false) {
         let byLabel = Dictionary(
             uniqueKeysWithValues: RailLayout.leafItems.map { ($0.label, $0) })
         #expect(byLabel["Hình dáng mặt"]?.sectionKey == EditState.SectionKey.face)
@@ -290,41 +266,36 @@ struct RailLayoutTests {
         }
         // The pinned Màu chip is an active item too, and comes first — it is
         // drawn before the scrolling eight in both shells, because colour is the
-        // user's first step. "Preset" is active as well from Phase 3, but as a
-        // screen rather than a section, so it carries no key.
+        // user's first step. "Preset" and "Mask" are active as well, but as
+        // screens rather than sections, so they carry no key.
         #expect(
             RailLayout.activeItems.map(\.label) == ["Màu"]
                 + RailLayout.leafItems.map(\.label).filter {
                     Self.activeLabels.contains($0) || Self.screenLabels.contains($0)
                 })
-        #expect(RailLayout.activeItems.filter { $0.sectionKey == nil }.map(\.label) == ["Preset"])
-        }
+        #expect(RailLayout.activeItems.filter { $0.sectionKey == nil }.map(\.label) == ["Mask", "Preset"])
     }
 
-    /// Five locked leaves with the brush switched off, for three different
-    /// reasons: three with no section at all, "Khoá nền", which has a finished
-    /// engine and is held back on purpose, and "Cọ mask", which is locked only
-    /// in a build that turned `manualMask` off. ("Xoá vật thể" is not among
+    /// Four locked leaves, for two different reasons: three with no section at all, and
+    /// "Khoá nền", which has a finished engine and is held back on purpose. ("Xoá vật thể" is not among
     /// these — it was cut from scope entirely, not locked; "Mẫu" was unlocked
     /// in Phase 3; "Tự động" was removed on 2026-09-28; "Bọng mắt" was deleted; **"Tạo khối", "Sửa da" and "Đầu"
     /// left this list on 2026-09-21** when they got panels — their own flags
     /// being off disables the controls inside those panels instead of locking
     /// the items.)
     @MainActor
-    @Test("Five leaves are locked, for the three different reasons")
+    @Test("Four leaves are locked, for the two different reasons")
     func lockedItems() async throws {
-        try await Self.withManualMask(false) {
         let locked = RailLayout.leafItems.filter(\.isLocked)
         #expect(
             locked.map(\.label) == [
-                "Căng mọng", "Thu gọn", "Săn chắc", "Khoá nền", "Cọ mask",
+                "Căng mọng", "Thu gọn", "Săn chắc", "Khoá nền",
             ])
 
-        // No section behind it at all and no specific reason: three of the five.
+        // No section behind it at all and no specific reason: three of the four.
         let unbacked = locked.filter { $0.sectionKey == nil && $0.lockedReason == nil }
         #expect(unbacked.count == 3)
         for item in unbacked { #expect(item.lockedHint == "chưa khả dụng", "\(item.id)") }
-        }
     }
 
     /// A parent is locked only when every child is — one boolean derived from
@@ -751,15 +722,14 @@ struct RailLayoutTests {
         #expect(PanelFeatureGate.headSliders.isOn == RPEngineFeatureFlags.headSliders)
     }
 
-    /// The override is scoped to the two items that need it — a built feature
-    /// held back for a measurement, and a built feature a build can switch off —
-    /// so this did not quietly become a second place where lock hints are
+    /// The override is scoped to the one item that needs it — a built feature
+    /// held back for a measurement — so this did not quietly become a second place where lock hints are
     /// written for everything else.
-    @Test("lockedReason is set on exactly the two items that have a specific reason")
+    @Test("lockedReason is set on exactly the one item that has a specific reason")
     func lockedReasonIsScoped() {
         #expect(
             RailLayout.leafItems.filter { $0.lockedReason != nil }.map(\.id)
-                == ["backgroundLock", "manualMask"])
+                == ["backgroundLock"])
     }
 
     // MARK: - "Preset" — the one item that opens a screen
@@ -777,11 +747,11 @@ struct RailLayoutTests {
         #expect(templates.presentation == .presetLibrary(.templates))
         #expect(templates.sectionKey == nil)
         #expect(!templates.isLocked)
-        // Two presentations now: the library, and the brush mode (§6.1). They
+        // Two presentations now: the library, and the masks (docs/ADR-0065). They
         // are the two rail entries that are not a slider group.
         #expect(
             RailLayout.leafItems.filter { $0.presentation != nil }.map(\.id)
-                == ["templates", "manualMask"])
+                == ["masks", "templates"])
 
         let chrome = EditorChrome()
         chrome.activeGroupKey = EditState.SectionKey.face
@@ -933,22 +903,5 @@ struct WrappingRowTests {
         let frames = WrappingRow.frames(
             of: [CGSize(width: 400, height: 24)], spacing: 4, width: 312)
         #expect(frames == [CGRect(x: 0, y: 0, width: 400, height: 24)])
-    }
-}
-
-@Suite("Panel scroll position")
-@MainActor
-struct PanelScrollTests {
-    @Test("The brush and every panel start at their own top")
-    func ownTop() {
-        let chrome = EditorChrome()
-        chrome.selectGroup(EditState.SectionKey.lens)
-        let lens = chrome.panelScrollID
-        chrome.isBrushing = true
-        #expect(chrome.panelScrollID != lens)
-        chrome.isBrushing = false
-        #expect(chrome.panelScrollID == lens)
-        chrome.selectGroup(EditState.SectionKey.color)
-        #expect(chrome.panelScrollID != lens)
     }
 }

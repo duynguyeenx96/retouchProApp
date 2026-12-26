@@ -132,7 +132,7 @@ struct ColorGroupList<Row: View>: View {
         }
     }
 
-    private static var whiteBalanceColours: [String: [Color]] {
+    static var whiteBalanceColours: [String: [Color]] {
         [
             ColorSliders.Key.wbTemperature: [
                 Color(degrees: 215), Color(degrees: 215, saturation: 0), Color(degrees: 45),

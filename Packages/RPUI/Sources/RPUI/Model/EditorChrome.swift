@@ -49,7 +49,7 @@ public final class EditorChrome {
     /// (``EditorToolbar/historyButtons``) once it had a real implementation
     /// to call (2026-09-22, user request — see `EditorModel.undo()`).
     public enum MacTool: String, CaseIterable, Hashable, Sendable {
-        case pan, crop, heal, whitePicker, brush
+        case pan, crop, heal, mask, whitePicker
 
         public var title: String {
             switch self {
@@ -57,7 +57,7 @@ public final class EditorChrome {
             case .crop: "Cắt & xoay"
             case .heal: "Tẩy vết"
             case .whitePicker: "Chấm điểm trắng"
-            case .brush: "Cọ"
+            case .mask: "Mask"
             }
         }
 
@@ -67,12 +67,12 @@ public final class EditorChrome {
             case .crop: "crop.rotate"
             case .heal: "eraser"
             case .whitePicker: "eyedropper"
-            case .brush: "paintbrush"
+            case .mask: "circle.dashed.inset.filled"
             }
         }
 
-        /// `true` for the tools that have no implementation yet.
-        public var isPlanned: Bool { self == .brush }
+        /// Its settings are in the panel, instead of a group of sliders.
+        public var hasPanel: Bool { self == .crop || self == .heal || self == .mask }
 
         /// `true` for the tools a click on the photo belongs to.
         public var takesClicks: Bool { self == .heal || self == .whitePicker || self == .crop }
@@ -93,19 +93,19 @@ public final class EditorChrome {
 
     /// Leaving the editor puts the brush away: a mode that survived a trip to
     /// the library would come back armed over a different photo, whose session
-    /// is a different object (``isBrushing``). One place rather than at every
+    /// is a different object. One place rather than at every
     /// call site that moves the tab.
     public var tab: Tab = .library {
         didSet {
             if tab != .edit {
-                disarmBrush()
+                disarmBrushes()
                 if macTool.takesClicks { macTool = .pan }
             }
         }
     }
     /// Which slider group the sheet / panel / rail is showing.
     public var activeGroupKey: String = SliderPanelLayout.defaultSectionKey {
-        didSet { if activeGroupKey != oldValue { disarmPanelBrushes() } }
+        didSet { if activeGroupKey != oldValue { disarmBrushes() } }
     }
     /// The toolbar tool. Picking "Tẩy vết" puts the mask brush away: both take
     /// over a click on the canvas, and two armed modes would leave the user
@@ -113,12 +113,13 @@ public final class EditorChrome {
     /// applies between the brush and the preset panel).
     public var macTool: MacTool = .pan {
         didSet {
-            if macTool.takesClicks {
-                isBrushing = false
-                disarmPanelBrushes()
+            if macTool.takesClicks { disarmBrushes() }
+            if macTool != .mask {
+                maskBrush = nil
+                hoveredMask = nil
             }
             // These also take the panel slot.
-            if macTool == .crop || macTool == .heal { presetLibrary = nil }
+            if macTool.hasPanel { presetLibrary = nil }
             if macTool != .heal { forgetRetouching() }
         }
     }
@@ -193,7 +194,7 @@ public final class EditorChrome {
     var isPhoneSheetOpen = false {
         didSet {
             guard !isPhoneSheetOpen, oldValue else { return }
-            disarmBrush()
+            disarmBrushes()
             if macTool == .whitePicker { macTool = .pan }
             presetLibrary = nil
         }
@@ -221,30 +222,16 @@ public final class EditorChrome {
     /// chrome: the library writes through ``EditorModel``, and closing it
     /// changes nothing on disk.
     public var presetLibrary: PresetLibraryKind? {
-        didSet { if presetLibrary != nil { disarmPanelBrushes() } }
+        didSet { if presetLibrary != nil { disarmBrushes() } }
     }
 
-    /// `true` while "Cọ mask thủ công" is armed (docs/PLAN.md §6.1,
-    /// docs/ADR-0019): the brush bar is on screen and a drag on the canvas
-    /// paints the mask instead of panning the picture.
-    ///
-    /// A *mode*, which is why it is a boolean here rather than a value in
-    /// ``activeGroupKey``. Leaving the editor turns it off (see ``tab``); so
-    /// does picking a different rail item (2026-09-22 — a user reported the
-    /// brush and a slider group both showing active in the rail at once as a
-    /// bug, which is what letting the two coexist necessarily looked like). To
-    /// paint for a different group now, arm the brush again after switching —
-    /// see ``selectRailItem(_:)``.
-    public var isBrushing = false {
-        didSet { if isBrushing { disarmPanelBrushes() } }
-    }
     /// "Thêm vùng da" / "Bớt vùng da" while one of them is armed
-    /// (docs/ADR-0039). Unlike ``isBrushing`` it leaves its panel open.
+    /// (docs/ADR-0039).
     public var skinBrush: BrushMode? {
         didSet {
             guard skinBrush != nil else { return }
-            isBrushing = false
             skinPaint = nil
+            maskBrush = nil
             if macTool.takesClicks { macTool = .pan }
         }
     }
@@ -258,8 +245,8 @@ public final class EditorChrome {
     public var skinPaint: ManualMaskStroke.Target? {
         didSet {
             guard skinPaint != nil else { return }
-            isBrushing = false
             skinBrush = nil
+            maskBrush = nil
             if macTool.takesClicks { macTool = .pan }
         }
     }
@@ -273,47 +260,62 @@ public final class EditorChrome {
     public var tintedSkinPaint: ManualMaskStroke.Target? { showsSkinPaint ? skinPaint : nil }
 
     /// `true` while a drag on the canvas paints, whatever it paints.
-    public var isPainting: Bool { isBrushing || skinBrush != nil || skinPaint != nil }
+    public var isPainting: Bool { maskBrush != nil || skinBrush != nil || skinPaint != nil }
     /// The settings of the brush in hand.
     public var brushInHand: ManualMaskBrushSettings {
-        skinPaint != nil ? skinPaintSettings : skinBrush != nil ? skinBrushSettings : brush
+        skinPaint != nil ? skinPaintSettings : skinBrush != nil ? skinBrushSettings : maskBrushSettings
     }
 
-    /// The brushes that belong to an open panel and go with it.
-    private func disarmPanelBrushes() {
+    /// Every brush belongs to an open panel and goes with it.
+    public func disarmBrushes() {
         skinBrush = nil
         skinPaint = nil
+        maskBrush = nil
     }
     /// `true` while the canvas shows the skin area in red: only next to the
     /// switch that turns it off.
     public var tintsSkin: Bool {
-        (showsSkinArea || skinBrush != nil) && activeSection.showsSkinArea && !isBrushing
-            && presetLibrary == nil && macTool != .crop && skinPaint == nil
+        (showsSkinArea || skinBrush != nil) && activeSection.showsSkinArea
+            && presetLibrary == nil && macTool != .crop && macTool != .mask && skinPaint == nil
     }
     /// "Hiện vùng trang điểm" (docs/ADR-0059).
     public var showsMakeupArea = false
     /// `true` while the canvas shows it, like ``tintsSkin``.
     public var tintsMakeup: Bool {
-        showsMakeupArea && activeSection.key == EditState.SectionKey.makeup && !isBrushing
-            && presetLibrary == nil && macTool != .crop
+        showsMakeupArea && activeSection.key == EditState.SectionKey.makeup
+            && presetLibrary == nil && macTool != .crop && macTool != .mask
     }
-    /// Size / hardness / flow / add-or-erase. Chrome, not document —
-    /// ``ManualMaskBrushSettings`` says why at length.
-    public var brush = ManualMaskBrushSettings()
 
-    /// The row in the brush bar's "layers" list (one row per finished stroke,
-    /// oldest first — user's request, 2026-09-21: "giống Lightroom") the user is
-    /// hovering (Mac) or has tapped (phone), or `nil` for none.
-    ///
-    /// This is the **only** thing that puts the green tint back on screen once
-    /// a stroke has ended: painting shows it live (the canvas drives that off
-    /// its own in-flight-stroke state, not this), and it goes away the instant
-    /// the finger lifts. Adjusting a slider afterward must never bring it back
-    /// on its own — the tint is opaque paint sitting on top of the one thing a
-    /// "how strong is this" judgement needs to see, the real pixels — so the
-    /// only way to see a past stroke's extent again is to deliberately ask for
-    /// it from the list.
-    public var previewedMaskStrokeIndex: Int?
+    // MARK: - "Mask" (docs/ADR-0065)
+
+    /// The mask whose sliders are in the panel.
+    public var pickedMask: LocalMask.ID? {
+        didSet {
+            guard pickedMask != oldValue else { return }
+            maskBrush = nil
+            showsMaskArea = true
+        }
+    }
+    /// The one under the pointer in the list.
+    var hoveredMask: LocalMask.ID?
+    /// Red over the picked mask. It goes when a slider is moved: what the slider does has
+    /// to be seen.
+    var showsMaskArea = true
+    /// Painting into the picked mask, or out of it.
+    public var maskBrush: BrushMode? {
+        didSet {
+            guard maskBrush != nil else { return }
+            skinBrush = nil
+            skinPaint = nil
+            showsMaskArea = true
+        }
+    }
+    public var maskBrushSettings = ManualMaskBrushSettings(size: 24, hardness: 40)
+    /// The mask the canvas shows in red.
+    public var tintedMask: LocalMask.ID? {
+        guard macTool == .mask else { return nil }
+        return hoveredMask ?? (showsMaskArea ? pickedMask : nil)
+    }
 
     public init() {}
 
@@ -321,11 +323,6 @@ public final class EditorChrome {
         SliderPanelLayout.section(forKey: activeGroupKey)
             ?? SliderPanelLayout.sections[0]
     }
-
-    /// What the panel's scroll view shows. A new one starts at the top: the brush opened
-    /// half-way down, its "Vẽ" and "Xoá" out of sight, when the panel before it had been
-    /// scrolled.
-    var panelScrollID: String { isBrushing ? "brush" : activeGroupKey }
 
     /// Selecting a locked group does nothing — the tab stays where it was
     /// (docs/design/SPEC.md: *"tap does nothing … must not crash/switch"*).
@@ -343,18 +340,15 @@ public final class EditorChrome {
     /// reason, so the view layer needs no conditional of its own.
     ///
     /// An item that opens a screen ("Preset" → the preset library) takes over
-    /// the panel slot, the same way the brush takes over the canvas: the two
+    /// the panel slot, and so does "Mask": the two
     /// are mutually exclusive with each other and with a slider group, so
     /// exactly one is ever "the open panel" — never two rail items lit up at
     /// once. `activeGroupKey` itself is untouched either way, so closing the
-    /// library or putting the brush away puts the user back on the slider
+    /// library or the masks puts the user back on the slider
     /// group they were using, not on some default.
     ///
-    /// A **locked** item does nothing at all, including a locked presentation:
-    /// with `RPEngineFeatureFlags.manualMask` off there is no session to paint
-    /// into, so arming the brush would put a bar on screen over a canvas that
-    /// cannot take a stroke (docs/design/SPEC.md: *"tap does nothing … must not
-    /// crash/switch"*). The views already disable the button; this is the same
+    /// A **locked** item does nothing at all (docs/design/SPEC.md: *"tap does nothing …
+    /// must not crash/switch"*). The views already disable the button; this is the same
     /// rule stated where it can be tested.
     ///
     /// A **parent** ("Mặt", "Cơ thể") has no panel of its own, so — once past the
@@ -364,24 +358,15 @@ public final class EditorChrome {
         guard !item.isLocked else { return }
         if let child = item.defaultChild { return selectRailItem(child) }
         // These hold the panel slot too, so any rail item closes them.
-        if macTool == .crop || macTool == .heal { macTool = .pan }
+        let wasMasking = macTool == .mask
+        if macTool.hasPanel { macTool = .pan }
         switch item.presentation {
         case .presetLibrary(let kind):
-            // Exclusive with the brush, the same reason the brush branch below
-            // is exclusive with this: two rail items lit up at once (the bug a
-            // user reported 2026-09-22 — brush *and* "Màu" both active) read as
-            // "which one is actually on?", so at most one mode is ever live.
-            isBrushing = false
             presetLibrary = kind
-        case .manualMaskBrush:
-            // A second tap puts the brush away, the same "tap it again to undo
-            // it" rule the face chips and the filmstrip's ratings follow.
-            presetLibrary = nil
-            isBrushing.toggle()
-            // Exclusive with "Tẩy vết" for the reason on ``macTool``.
-            if isBrushing, macTool.takesClicks { macTool = .pan }
+        case .masks:
+            // A second tap closes it again.
+            if !wasMasking { macTool = .mask }
         case nil:
-            isBrushing = false
             presetLibrary = nil
             if let key = item.sectionKey { selectGroup(key) }
         }
@@ -392,38 +377,28 @@ public final class EditorChrome {
     /// điểm, Tóc, Màu).
     ///
     /// Derived from ``activeGroupKey``, not stored: one piece of state, so the
-    /// strip and the panel cannot disagree about where the user is. `nil` too while
-    /// the mask brush has the panel: the strip belongs to the panel before it.
+    /// strip and the panel cannot disagree about where the user is.
     public var activeRailParent: RailItemDescriptor? {
-        isBrushing ? nil : RailLayout.parent(ofPanelKey: activeGroupKey)
+        RailLayout.parent(ofPanelKey: activeGroupKey)
     }
 
     /// `true` when the rail should draw `item` as the current one.
     ///
     /// Not simply `item.sectionKey == activeGroupKey` any more: a parent has no
     /// section of its own (it is active when any of its children's panels are
-    /// open, via ``RailItemDescriptor/opensPanel(_:)``) and the brush is a mode
-    /// with no section at all, so the rail has to ask the mode directly. Both
+    /// open, via ``RailItemDescriptor/opensPanel(_:)``) and the masks have
+    /// no section at all, so the rail has to ask for them directly. Both
     /// shells call this rather than each working it out, so the phone row and
     /// the Mac rail cannot disagree about what is active.
     public func isRailItemActive(_ item: RailItemDescriptor) -> Bool {
-        if case .manualMaskBrush = item.presentation { return isBrushing }
+        if case .masks = item.presentation { return macTool == .mask }
         if case .presetLibrary = item.presentation { return presetLibrary != nil }
-        // A slider group cannot be "the open panel" while the brush, the preset
+        // A slider group cannot be "the open panel" while the preset
         // panel or a tool has taken the panel slot over — see ``selectRailItem``.
-        guard !isBrushing, presetLibrary == nil, macTool != .crop, macTool != .heal else {
+        guard presetLibrary == nil, !macTool.hasPanel else {
             return false
         }
         return item.opensPanel(activeGroupKey)
-    }
-
-    /// Puts the brush away. Called when the editor closes or another screen
-    /// takes over the canvas, so a mode cannot outlive the picture it was armed
-    /// on.
-    public func disarmBrush() {
-        isBrushing = false
-        disarmPanelBrushes()
-        previewedMaskStrokeIndex = nil
     }
 
 }

@@ -13,20 +13,14 @@ import RPEngine
 @Suite("Tẩy vết tool")
 struct BlemishToolTests {
 
-    @Test("Heal is a working tool now; the brush is still planned")
-    func toolIsLive() {
-        #expect(!EditorChrome.MacTool.heal.isPlanned)
-        #expect(EditorChrome.MacTool.brush.isPlanned)
-        #expect(!EditorChrome.MacTool.pan.isPlanned)
-    }
-
     @Test("Heal and the mask brush are exclusive, and leaving the editor drops heal")
     func exclusiveWithBrush() {
         let chrome = EditorChrome()
         chrome.tab = .edit
-        chrome.isBrushing = true
+        chrome.macTool = .mask
+        chrome.maskBrush = .add
         chrome.macTool = .heal
-        #expect(!chrome.isBrushing)
+        #expect(chrome.maskBrush == nil)
         chrome.tab = .library
         #expect(chrome.macTool == .pan)
     }

@@ -160,9 +160,10 @@ struct LightTests {
     func tool() {
         let chrome = EditorChrome()
         chrome.tab = .edit
-        chrome.isBrushing = true
+        chrome.macTool = .mask
+        chrome.maskBrush = .add
         chrome.macTool = .whitePicker
-        #expect(!chrome.isBrushing)
+        #expect(chrome.maskBrush == nil)
         chrome.tab = .library
         #expect(chrome.macTool == .pan)
     }

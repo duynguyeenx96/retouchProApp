@@ -45,17 +45,7 @@ public enum BodySkinFinder {
         let scale = min(1, Double(gridLongEdge) / Double(max(image.width, image.height)))
         let width = max(1, Int((Double(image.width) * scale).rounded()))
         let height = max(1, Int((Double(image.height) * scale).rounded()))
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        try bytes.withUnsafeMutableBytes { raw in
-            guard
-                let context = CGContext(
-                    data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
-                    bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-            else { throw SpikeTextureIO.Failure.cannotMakeBitmapContext }
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        }
+        let bytes = try pixels(of: image, width: width, height: height)
         let gridToImage = CGAffineTransform(
             scaleX: CGFloat(image.width) / CGFloat(width),
             y: CGFloat(image.height) / CGFloat(height))
@@ -67,6 +57,22 @@ public enum BodySkinFinder {
                 width: width, height: height, values: coverage, maskToImage: gridToImage),
             coverageFraction: Double(coverage.reduce(0) { $0 + Int($1) })
                 / Double(coverage.count * 255))
+    }
+
+    /// sRGB, four bytes a pixel, row 0 at the top.
+    static func pixels(of image: CGImage, width: Int, height: Int) throws -> [UInt8] {
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        try bytes.withUnsafeMutableBytes { raw in
+            guard
+                let context = CGContext(
+                    data: raw.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+            else { throw SpikeTextureIO.Failure.cannotMakeBitmapContext }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        return bytes
     }
 
     /// Where the bodies are of the people whose face was found but whom `subject` leaves

@@ -70,6 +70,13 @@ public protocol SubjectMaskProviding: Sendable {
     func bodyParts(
         for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
     ) async throws -> BodyParts?
+
+    /// Everybody apart, in image pixels and in no particular order (docs/ADR-0065). Large
+    /// groups may share a mask; ``PeopleSorter`` divides those.
+    func people(for image: PreviewImage, contentHash: String) async throws -> [RenderMask]
+
+    /// Things that stand out from the rest of the photo, apart (docs/ADR-0066).
+    func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask]
 }
 
 extension SubjectMaskProviding {
@@ -77,6 +84,14 @@ extension SubjectMaskProviding {
         for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
     ) async throws -> BodyParts? {
         nil
+    }
+
+    public func people(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
+        []
+    }
+
+    public func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
+        []
     }
 }
 

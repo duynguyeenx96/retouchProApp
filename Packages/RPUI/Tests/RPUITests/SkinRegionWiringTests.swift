@@ -23,16 +23,16 @@ struct SkinRegionWiringTests {
         let chrome = EditorChrome()
         chrome.tab = .edit
         chrome.activeGroupKey = Panel.smooth
-        chrome.isBrushing = true
+        chrome.maskBrush = .add
         chrome.skinBrush = .add
-        #expect(!chrome.isBrushing && chrome.isPainting && chrome.tintsSkin)
+        #expect(chrome.maskBrush == nil && chrome.isPainting && chrome.tintsSkin)
         chrome.macTool = .heal
         #expect(chrome.skinBrush == nil && !chrome.tintsSkin)
         chrome.skinBrush = .subtract
         #expect(chrome.macTool == .pan)
-        chrome.isBrushing = true
+        chrome.maskBrush = .add
         #expect(chrome.skinBrush == nil)
-        chrome.isBrushing = false
+        chrome.maskBrush = nil
 
         chrome.showsSkinArea = true
         #expect(chrome.tintsSkin && !chrome.isPainting)
@@ -56,9 +56,8 @@ struct SkinRegionWiringTests {
         #expect(!chrome.tintsMakeup)
         chrome.selectGroup(EditState.SectionKey.makeup)
         #expect(chrome.tintsMakeup && !chrome.tintsSkin)
-        chrome.isBrushing = true
+        chrome.macTool = .mask
         #expect(!chrome.tintsMakeup)
-        chrome.isBrushing = false
         chrome.macTool = .crop
         #expect(!chrome.tintsMakeup)
         chrome.macTool = .pan

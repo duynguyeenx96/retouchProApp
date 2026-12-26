@@ -29,7 +29,7 @@
         /// Mac half of "đè chuột vào hình sẽ show hình gốc". There is no toolbar
         /// button for it: pressing the picture *is* the control.
         var onHoldOriginal: (Bool) -> Void = { _ in }
-        /// `true` while "Cọ mask thủ công" is armed (docs/PLAN.md §6.1). A
+        /// `true` while a brush is armed. A
         /// press-drag-release then paints a stroke instead of panning, and the
         /// press-and-hold peek is off so a slow stroke cannot flash the
         /// original. Scroll-wheel pan and ⌥scroll zoom are untouched — the

@@ -63,7 +63,16 @@ public final class DetailRenderNode: RenderNode, @unchecked Sendable {
         into commandBuffer: any MTLCommandBuffer, source: any MTLTexture,
         destination: any MTLTexture, request: RenderRequest
     ) throws {
-        let sliders = EffectSliders(request.editState)
+        try encode(
+            EffectSliders(request.editState), into: commandBuffer, source: source,
+            destination: destination)
+    }
+
+    /// Also for ``LocalMaskRenderNode``.
+    func encode(
+        _ sliders: EffectSliders, into commandBuffer: any MTLCommandBuffer,
+        source: any MTLTexture, destination: any MTLTexture
+    ) throws {
         let longSide = max(source.width, source.height)
         let shrink = min(1, Double(Self.gridSide) / Double(longSide))
         let width = max(1, Int((Double(source.width) * shrink).rounded()))

@@ -141,7 +141,7 @@ extension EditorModel {
                 .value
         }
         var copied = CopiedSettings(
-            preset: Preset(name: shot.originalFileName, from: state),
+            preset: Preset(name: shot.originalFileName, from: state.withMasksForAnotherPhoto),
             sourceShotID: shotID,
             sourceFileName: shot.originalFileName)
         if isRAWDeveloped(shotID), state.hasCorrection { copied.correctsInRAW = state.correctsInRAW }

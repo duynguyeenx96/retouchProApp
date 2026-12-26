@@ -30,10 +30,10 @@ struct SkinPaintWiringTests {
         chrome.skinBrush = .subtract
         #expect(chrome.skinPaint == nil && chrome.tintedSkinPaint == nil)
         chrome.skinPaint = .smooth
-        chrome.isBrushing = true
+        chrome.maskBrush = .add
         #expect(chrome.skinPaint == nil)
         chrome.skinPaint = .smooth
-        #expect(!chrome.isBrushing)
+        #expect(chrome.maskBrush == nil)
         chrome.macTool = .heal
         #expect(chrome.skinPaint == nil)
         chrome.skinPaint = .smooth

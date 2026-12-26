@@ -86,6 +86,15 @@ struct MacEditorView: View {
                 chrome.macTool = chrome.macTool == .heal ? .pan : .heal
                 return true
             }
+            if key == .masks {
+                chrome.macTool = chrome.macTool == .mask ? .pan : .mask
+                return true
+            }
+            if key == .delete, chrome.macTool == .mask {
+                guard let mask = chrome.pickedMask else { return false }
+                model.removeMask(mask)
+                return true
+            }
             if key == .delete {
                 guard chrome.macTool == .heal, let index = chrome.pickedRetouch else { return false }
                 chrome.pickedRetouch = nil
@@ -146,6 +155,11 @@ struct MacEditorView: View {
         // Disabled with any other tool, so the keys stay free there.
         ForEach([false, true], id: \.self) { larger in
             Button(larger ? "Tăng cỡ tẩy vết" : "Giảm cỡ tẩy vết") {
+                if chrome.maskBrush != nil {
+                    let size = chrome.maskBrushSettings.size + (larger ? 5 : -5)
+                    chrome.maskBrushSettings.size = min(100, max(0, size))
+                    return
+                }
                 if chrome.skinPaint != nil {
                     let size = chrome.skinPaintSettings.size + (larger ? 3 : -3)
                     chrome.skinPaintSettings.size = min(100, max(0, size))
@@ -170,7 +184,7 @@ struct MacEditorView: View {
             }
             .keyboardShortcut(KeyEquivalent(larger ? "]" : "["), modifiers: [])
             .disabled(
-                chrome.macTool != .heal && chrome.skinBrush == nil && chrome.skinPaint == nil)
+                chrome.macTool != .heal && !chrome.isPainting)
             .buttonStyle(.plain)
             .opacity(0)
             .frame(width: 0, height: 0)
@@ -244,16 +258,15 @@ struct EditorToolbar: View {
                             chrome.macTool = tool
                         }
                         .help(
-                            tool.isPlanned
-                                ? "\(tool.title) — chưa làm"
-                                : tool == .heal
+                            tool == .heal
                                     ? "Tẩy vết — xoá, vá hoặc sao chép, phím Q"
                                     : tool == .whitePicker
                                         ? "Chấm điểm trắng — click vào chỗ đáng lẽ phải trắng hoặc xám"
                                         : tool == .crop
-                                            ? "Cắt & xoay — phím R" : tool.title)
-                        .disabled(tool.isPlanned)
-                        .opacity(tool.isPlanned ? RPTheme.lockedOpacity : 1)
+                                            ? "Cắt & xoay — phím R"
+                                            : tool == .mask
+                                                ? "Mask — chỉnh riêng từng người, từng vùng, phím M"
+                                                : tool.title)
                     }
                 }
                 historyButtons(isTight: isTight)

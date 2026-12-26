@@ -191,6 +191,21 @@ public final class LivePreviewController {
         didSet { if showsMakeupArea != oldValue { invalidate() } }
     }
 
+    // MARK: Masks (docs/ADR-0065)
+
+    /// Who and what the masks of this photo can be about. Found when somebody asks.
+    public internal(set) var localMaskBuilder: LocalMaskBuilder?
+    public internal(set) var isFindingPeople = false
+    /// Whom the open photo's masks can be made of, from left to right.
+    var personCards: [PersonCard] = []
+    var localCoverage: [LocalMask.ID: LocalCoverage] = [:]
+    @ObservationIgnored var localBrushes: [LocalMask.ID: SkinRegionSession] = [:]
+    @ObservationIgnored var paintedMask: LocalMask.ID?
+    /// The mask shown in red.
+    public var tintedMask: LocalMask.ID? {
+        didSet { if tintedMask != oldValue { refreshLocalMasks(); invalidate() } }
+    }
+
     /// Whole faces among ``faces``, which may instead hold skin alone.
     public var detectedFaceCount: Int { faces.lazy.filter { !$0.isSkinOnly }.count }
 
@@ -384,6 +399,7 @@ public final class LivePreviewController {
         }
 
         await prepareShotMasks(for: image, contentHash: contentHash)
+        refreshLocalMasks()
     }
 
     /// Called before the file is read, which for a RAW photo can take seconds.
@@ -616,6 +632,7 @@ public final class LivePreviewController {
             replayManualMaskDocument(into: session)
             replaySkinStrokes()
             replaySkinPaint()
+            replayMaskCorrections()
         } catch {
             // Not a canvas failure: every node keeps working, there is just
             // nothing to paint with.
@@ -660,6 +677,11 @@ public final class LivePreviewController {
         subjectMask = nil
         backgroundLockGate = nil
         backgroundLockSource?.releaseIntermediates()
+        localMaskBuilder = nil
+        personCards = []
+        localCoverage = [:]
+        localBrushes = [:]
+        paintedMask = nil
     }
 
     // MARK: - Edits
@@ -676,6 +698,7 @@ public final class LivePreviewController {
         guard editState != self.editState || vignetteCrop != self.vignetteCrop else { return }
         self.editState = editState
         self.vignetteCrop = vignetteCrop
+        refreshLocalMasks()
         invalidate()
     }
 
@@ -749,6 +772,9 @@ public final class LivePreviewController {
         request.showsMakeupArea = showsMakeupArea
         request.skinPaint = editState.hides(EditState.skinPaint) ? nil : skinPaint?.coverage
         request.showsSkinPaint = showsSkinPaint
+        request.localMasks = LocalMaskLayer.layers(
+            for: editState, tinted: tintedMask, coverage: { localCoverage[$0.id]?.mask },
+            brush: { localBrushes[$0]?.coverage })
         return request
     }
 
@@ -804,7 +830,8 @@ public final class LivePreviewController {
             referenceSize: sourceSize,
             subjectMask: shotMasksReady ? subjectMask : nil,
             bodySkinMask: shotMasksReady ? bodySkinMask : nil,
-            hairMask: shotMasksReady ? hairMask : nil)
+            hairMask: shotMasksReady ? hairMask : nil,
+            localCoverage: localCoverage.compactMapValues(\.mask))
     }
 
     /// `true` when the GPU path can put pixels on screen.

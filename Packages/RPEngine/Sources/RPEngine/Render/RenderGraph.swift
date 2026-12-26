@@ -21,6 +21,8 @@ public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
     case table = 115
     /// Texture, Clarity, Dehaze (docs/ADR-0036).
     case detail = 120
+    /// The masks (docs/ADR-0065): after every colour of the whole photo, before retouching.
+    case localMask = 130
     /// "Tẩy vết" (``BlemishHealRenderNode``): after Color so the donor patch is
     /// chosen on the graded picture, before Skin so smoothing runs on skin that
     /// is already clean, before Warp so spot coordinates are original-image
@@ -129,6 +131,8 @@ public struct RenderRequest: Sendable {
     public var skinPaint: SkinPaintCoverage?
     /// "Hiện chỗ đã tô": shows one of its layers in red.
     public var showsSkinPaint: ManualMaskStroke.Target?
+    /// The masks to apply, in order (docs/ADR-0065).
+    public var localMasks: [LocalMaskLayer] = []
 
     /// The colour temperature at which **this photograph is already neutral**,
     /// in Kelvin, or `nil` for "assume D65".
@@ -393,6 +397,7 @@ public final class RenderGraph: @unchecked Sendable {
             try ColorRenderNode(context: context, layer: .look),
             try TableRenderNode(context: context),
             try DetailRenderNode(context: context),
+            try LocalMaskRenderNode(context: context),
             try FinishRenderNode(context: context),
         ]
     }

@@ -154,7 +154,7 @@ struct PhoneEditorView: View {
     // MARK: - Canvas
 
     /// A tool has the photo to itself: no pills under the finger.
-    private var hasTool: Bool { chrome.macTool.takesClicks }
+    private var hasTool: Bool { chrome.macTool.takesClicks || chrome.macTool == .mask }
 
     private var showsFaces: Bool {
         !hasTool && hasSeveralFaces && !model.beforeAfter.isHoldingOriginal
@@ -192,7 +192,7 @@ struct PhoneEditorView: View {
 
     // MARK: - Tool sheet
 
-    private var hasToolPanel: Bool { chrome.macTool == .crop || chrome.macTool == .heal }
+    private var hasToolPanel: Bool { chrome.macTool.hasPanel }
     private var isSheetOpen: Bool { chrome.isPhoneSheetOpen || hasToolPanel }
 
     /// Pulled down or tapped, it puts the sheet away.
@@ -234,6 +234,8 @@ struct PhoneEditorView: View {
                 Group {
                     if chrome.macTool == .crop {
                         CropPanel(model: model, chrome: chrome, isCompact: true)
+                    } else if chrome.macTool == .mask {
+                        MasksPanel(model: model, chrome: chrome, isCompact: true)
                     } else {
                         RetouchPanel(model: model, chrome: chrome, isCompact: true)
                     }
@@ -263,50 +265,34 @@ struct PhoneEditorView: View {
                 }
 
                 ScrollView {
-                    // The brush takes the sheet's slider slot while it is armed
-                    // (docs/PLAN.md §6.1): it is a mode over whichever group the
-                    // user was in, so it borrows the space rather than adding a
-                    // second panel on a 390 pt screen. "Xong" gives it back.
-                    if chrome.isBrushing {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ManualMaskBrushHeader(model: model, chrome: chrome)
-                                .padding(.top, 10)
-                            ManualMaskBrushBar(
-                                model: model, chrome: chrome,
-                                thumbSize: RPTheme.Metrics.phoneSliderThumb)
-                        }
+                    if chrome.activeSection.key == EditState.SectionKey.color {
+                        LightStatus(model: model)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                        LookLayerRow(
+                            model: model, thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                    }
+                    if chrome.activeSection.worksOnSkin {
+                        SkinPaintControls(
+                            model: model, chrome: chrome,
+                            thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                        SkinRegionControls(
+                            model: model, chrome: chrome,
+                            thumbSize: RPTheme.Metrics.phoneSliderThumb)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 10)
+                    }
+                    GroupSliderList(
+                        model: model, section: chrome.activeSection,
+                        thumbSize: RPTheme.Metrics.phoneSliderThumb, chrome: chrome)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 10)
-                    } else {
-                        if chrome.activeSection.key == EditState.SectionKey.color {
-                            LightStatus(model: model)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 10)
-                            LookLayerRow(
-                                model: model, thumbSize: RPTheme.Metrics.phoneSliderThumb)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 10)
-                        }
-                        if chrome.activeSection.worksOnSkin {
-                            SkinPaintControls(
-                                model: model, chrome: chrome,
-                                thumbSize: RPTheme.Metrics.phoneSliderThumb)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 10)
-                            SkinRegionControls(
-                                model: model, chrome: chrome,
-                                thumbSize: RPTheme.Metrics.phoneSliderThumb)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 10)
-                        }
-                        GroupSliderList(
-                            model: model, section: chrome.activeSection,
-                            thumbSize: RPTheme.Metrics.phoneSliderThumb, chrome: chrome)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 10)
-                    }
                 }
-                .id(chrome.panelScrollID)
+                .id(chrome.activeGroupKey)
                 .frame(height: RPTheme.Metrics.phoneSheetSliderHeight)
                 .scrollIndicators(.hidden)
             }

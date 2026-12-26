@@ -118,9 +118,10 @@ struct CropToolTests {
     @Test("The crop tool and the panels on the right never overlap")
     func exclusive() {
         let chrome = EditorChrome()
-        chrome.isBrushing = true
+        chrome.macTool = .mask
+        chrome.maskBrush = .add
         chrome.macTool = .crop
-        #expect(!chrome.isBrushing)
+        #expect(chrome.maskBrush == nil)
         chrome.presetLibrary = .templates
         chrome.macTool = .pan
         chrome.macTool = .crop

@@ -329,6 +329,7 @@ public final class ExportRenderer: @unchecked Sendable {
         request.gateMasks += resolvedMasks.gateMasks
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint
+        request.localMasks = resolvedMasks.localMasks
         request.lensProfile = LensProfileReader.profile(of: job.sourceURL)
         request.asShotWhiteBalance = AsShotWhiteBalance.of(job.sourceURL, for: job.editState)
         if let brushMs = resolvedMasks.brushRasterMilliseconds {
