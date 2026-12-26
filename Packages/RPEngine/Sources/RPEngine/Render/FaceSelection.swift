@@ -146,4 +146,16 @@ extension RenderRequest {
             quality: quality,
             gateMasks: gateMasks)
     }
+
+    /// Leaves the faces of deleted people alone. After the selection, which counts them.
+    public mutating func forgetErased(_ area: ErasedArea?, imageSize: CGSize) {
+        guard let area, imageSize.width > 0, imageSize.height > 0 else { return }
+        faces.removeAll {
+            guard let box = $0.box else { return false }
+            return area.share(
+                of: CGRect(
+                    x: box.minX / imageSize.width, y: box.minY / imageSize.height,
+                    width: box.width / imageSize.width, height: box.height / imageSize.height)) > 0.5
+        }
+    }
 }

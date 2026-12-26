@@ -110,3 +110,16 @@ public struct FaceRenderInput: Sendable, Equatable {
             masks: masks.mapValues { $0.scaled(by: scale) }, isSkinOnly: isSkinOnly)
     }
 }
+
+extension FaceRenderInput {
+    /// Round the face, in image pixels: its points, or its skin where it has none.
+    var box: CGRect? {
+        if let first = landmarks.first {
+            return landmarks.reduce(CGRect(origin: first, size: .zero)) {
+                $0.union(CGRect(origin: $1, size: .zero))
+            }
+        }
+        guard let skin = masks[.skin] ?? masks[.bareSkin] else { return nil }
+        return CGRect(x: 0, y: 0, width: skin.width, height: skin.height).applying(skin.maskToImage)
+    }
+}

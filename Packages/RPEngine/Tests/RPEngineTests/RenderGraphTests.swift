@@ -171,7 +171,7 @@ struct RenderGraphTests {
         }
         #expect(
             try RenderGraph.standard(context: context).nodes.map(\.name)
-                == ["noise", "lens", "color", "look", "table", "detail", "localMask", "skin", "eyesTeeth", "finish"])
+                == ["erase", "noise", "lens", "color", "look", "table", "detail", "localMask", "skin", "eyesTeeth", "finish"])
 
         RPEngineFeatureFlags.disableColorRenderGraph()
         #expect(RPEngineFeatureFlags.skinSliders)
@@ -186,7 +186,7 @@ struct RenderGraphTests {
         RPEngineFeatureFlags.disableSkinRenderGraph()
         RPEngineFeatureFlags.disableEyesTeethRenderGraph()
         #expect(RPEngineFeatureFlags.colorSliders)
-        #expect(try RenderGraph.standard(context: context).nodes.map(\.name) == ["noise", "lens", "color", "look", "table", "detail", "localMask", "finish"])
+        #expect(try RenderGraph.standard(context: context).nodes.map(\.name) == ["erase", "noise", "lens", "color", "look", "table", "detail", "localMask", "finish"])
     }
 
     /// All four groups on at once: the graph must run them in the order
@@ -209,8 +209,8 @@ struct RenderGraphTests {
             }
         }
         let graph = try RenderGraph.standard(context: context)
-        #expect(graph.nodes.map(\.name) == ["noise", "lens", "color", "look", "table", "detail", "localMask", "skin", "warp", "eyesTeeth", "finish"])
-        #expect(graph.nodes.map(\.stage) == [.noise, .lens, .color, .look, .table, .detail, .localMask, .skin, .warp, .eyesTeeth, .finish])
+        #expect(graph.nodes.map(\.name) == ["erase", "noise", "lens", "color", "look", "table", "detail", "localMask", "skin", "warp", "eyesTeeth", "finish"])
+        #expect(graph.nodes.map(\.stage) == [.erase, .noise, .lens, .color, .look, .table, .detail, .localMask, .skin, .warp, .eyesTeeth, .finish])
     }
 
     /// The 0-default rule for this group at the graph level.
@@ -385,7 +385,7 @@ struct RenderGraphTests {
         // spot heal), still **one**
         // `makeLibrary(source:)` call and therefore one compile per process —
         // the property `RenderGraph.prewarm()` relies on.
-        #expect(MetalContext.shaderSources.count == 19)
+        #expect(MetalContext.shaderSources.count == 20)
         // A missing resource would surface as `shaderSourceMissing` at init, but
         // a source that compiled and produced no symbols would not.
         for name in [

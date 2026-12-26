@@ -77,6 +77,8 @@ public protocol SubjectMaskProviding: Sendable {
 
     /// Things that stand out from the rest of the photo, apart (docs/ADR-0066).
     func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask]
+    /// The edges of `mask` as closed lines, 0–1 across and down.
+    func outline(of mask: RenderMask) async throws -> [[CGPoint]]
 }
 
 extension SubjectMaskProviding {
@@ -90,6 +92,7 @@ extension SubjectMaskProviding {
         []
     }
 
+    public func outline(of mask: RenderMask) async throws -> [[CGPoint]] { [] }
     public func things(for image: PreviewImage, contentHash: String) async throws -> [RenderMask] {
         []
     }

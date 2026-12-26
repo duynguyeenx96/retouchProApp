@@ -21,6 +21,8 @@ enum EditorKey: Hashable {
     case crop
     /// M, "Mask" on and off. Only the edit tab has it.
     case masks
+    /// E, "Xoá vật thể" on and off. Only the edit tab has it.
+    case erase
     /// Q, "Tẩy vết" on and off, and ⌫ for its picked stroke. Only the edit tab
     /// has them.
     case retouch, delete
@@ -58,6 +60,8 @@ enum EditorKey: Hashable {
                         self = .crop
                     } else if key == "m" {
                         self = .masks
+                    } else if key == "e" {
+                        self = .erase
                     } else if key == "q" {
                         self = .retouch
                     } else if key == "\\" {
@@ -173,7 +177,7 @@ extension EditorModel {
     ) -> Bool {
         if case .moveRow = key, columns == nil { return false }
         switch key {
-        case .crop, .masks, .retouch, .delete, .panels, .original: return false
+        case .crop, .masks, .erase, .retouch, .delete, .panels, .original: return false
         case .auto:
             // Not in the queue of keys: a long run would hold the arrows up.
             Task { await autoAdjust() }
@@ -194,7 +198,7 @@ extension EditorModel {
             case .undoBatch: await undoLastBatch()
             case .selectAll: await selectAllShots(visible: visible())
             case .selectOne: await collapseSelection()
-            case .crop, .masks, .retouch, .delete, .panels, .original, .auto: break
+            case .crop, .masks, .erase, .retouch, .delete, .panels, .original, .auto: break
             }
         }
         return true

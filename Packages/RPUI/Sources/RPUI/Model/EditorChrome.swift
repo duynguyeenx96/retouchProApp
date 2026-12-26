@@ -49,7 +49,7 @@ public final class EditorChrome {
     /// (``EditorToolbar/historyButtons``) once it had a real implementation
     /// to call (2026-09-22, user request — see `EditorModel.undo()`).
     public enum MacTool: String, CaseIterable, Hashable, Sendable {
-        case pan, crop, heal, mask, whitePicker
+        case pan, crop, heal, erase, mask, whitePicker
 
         public var title: String {
             switch self {
@@ -58,6 +58,7 @@ public final class EditorChrome {
             case .heal: "Tẩy vết"
             case .whitePicker: "Chấm điểm trắng"
             case .mask: "Mask"
+            case .erase: "Xoá vật thể"
             }
         }
 
@@ -68,14 +69,17 @@ public final class EditorChrome {
             case .heal: "eraser"
             case .whitePicker: "eyedropper"
             case .mask: "circle.dashed.inset.filled"
+            case .erase: "lasso"
             }
         }
 
         /// Its settings are in the panel, instead of a group of sliders.
-        public var hasPanel: Bool { self == .crop || self == .heal || self == .mask }
+        public var hasPanel: Bool { self == .crop || self == .heal || self == .mask || self == .erase }
 
         /// `true` for the tools a click on the photo belongs to.
-        public var takesClicks: Bool { self == .heal || self == .whitePicker || self == .crop }
+        public var takesClicks: Bool { 
+            self == .heal || self == .whitePicker || self == .crop || self == .erase
+        }
     }
 
     /// The library's filter pill row (2a) and the macOS sidebar chips (2c).
@@ -276,15 +280,18 @@ public final class EditorChrome {
     /// switch that turns it off.
     public var tintsSkin: Bool {
         (showsSkinArea || skinBrush != nil) && activeSection.showsSkinArea
-            && presetLibrary == nil && macTool != .crop && macTool != .mask && skinPaint == nil
+            && presetLibrary == nil && macTool != .crop && macTool != .mask && macTool != .erase && skinPaint == nil
     }
     /// "Hiện vùng trang điểm" (docs/ADR-0059).
     public var showsMakeupArea = false
     /// `true` while the canvas shows it, like ``tintsSkin``.
     public var tintsMakeup: Bool {
         showsMakeupArea && activeSection.key == EditState.SectionKey.makeup
-            && presetLibrary == nil && macTool != .crop && macTool != .mask
+            && presetLibrary == nil && macTool != .crop && macTool != .mask && macTool != .erase
     }
+
+    /// What the next line drawn with "Xoá vật thể" means (docs/ADR-0066).
+    var eraseLasso = EraseLasso.things
 
     // MARK: - "Mask" (docs/ADR-0065)
 

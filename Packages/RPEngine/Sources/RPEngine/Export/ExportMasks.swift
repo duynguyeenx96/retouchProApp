@@ -80,6 +80,8 @@ public struct ExportMasks: Sendable, Equatable {
     public var hairMask: RenderMask?
     /// Where each of the document's masks works (docs/ADR-0065).
     public var localCoverage: [LocalMask.ID: RenderMask]
+    /// What stands in the place of deleted objects (docs/ADR-0066).
+    public var fills: [EraseFill]
 
     public init(
         referenceSize: CGSize,
@@ -87,7 +89,8 @@ public struct ExportMasks: Sendable, Equatable {
         subjectMask: RenderMask? = nil,
         bodySkinMask: RenderMask? = nil,
         hairMask: RenderMask? = nil,
-        localCoverage: [LocalMask.ID: RenderMask] = [:]
+        localCoverage: [LocalMask.ID: RenderMask] = [:],
+        fills: [EraseFill] = []
     ) {
         self.referenceSize = referenceSize
         self.brushStrokes = brushStrokes
@@ -95,12 +98,13 @@ public struct ExportMasks: Sendable, Equatable {
         self.bodySkinMask = bodySkinMask
         self.hairMask = hairMask
         self.localCoverage = localCoverage
+        self.fills = fills
     }
 
     /// No masks at all — the pre-2026-09-23 export.
     public static let none = ExportMasks(referenceSize: .zero)
 
-    public var isEmpty: Bool { brushStrokes.isEmpty && !hasRasterMasks }
+    public var isEmpty: Bool { brushStrokes.isEmpty && fills.isEmpty && !hasRasterMasks }
 
     /// `true` when a mask needs ``referenceSize`` to be placed.
     public var hasRasterMasks: Bool {
@@ -151,7 +155,7 @@ public struct ExportMasks: Sendable, Equatable {
             subjectMask: map(subjectMask),
             bodySkinMask: map(bodySkinMask),
             hairMask: map(hairMask),
-            localCoverage: localCoverage.compactMapValues(map))
+            localCoverage: localCoverage.compactMapValues(map), fills: fills)
     }
 }
 
@@ -203,6 +207,13 @@ final class ExportMaskResolver: @unchecked Sendable {
         _ masks: ExportMasks, editState: EditState, width: Int, height: Int
     ) throws -> Resolved {
         var resolved = Resolved()
+        var masks = masks
+        if let erased = ErasedArea(editState) {
+            let size = CGSize(width: width, height: height)
+            masks.subjectMask = masks.subjectMask.map { erased.removed(from: $0, imageSize: size) }
+            masks.bodySkinMask = masks.bodySkinMask.map { erased.removed(from: $0, imageSize: size) }
+            masks.hairMask = masks.hairMask.map { erased.removed(from: $0, imageSize: size) }
+        }
 
         // Body skin: the exact call `LivePreviewController.renderRequest` makes.
         resolved.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: masks.bodySkinMask)

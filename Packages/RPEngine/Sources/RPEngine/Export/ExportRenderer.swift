@@ -147,6 +147,8 @@ public enum ExportError: Error, CustomStringConvertible {
     case encodeFailed(format: ExportSettings.Format)
     case renameFailed(destination: String, errno: Int32)
     case cannotCreateContext
+    /// Better no file than one with the deleted object back in it.
+    case missingFills(objects: Int, fills: Int)
 
     public var description: String {
         switch self {
@@ -156,6 +158,8 @@ public enum ExportError: Error, CustomStringConvertible {
         case .renameFailed(let destination, let code):
             "Could not move the finished export onto \(destination): "
                 + String(cString: strerror(code))
+        case .missingFills(let objects, let fills):
+            "The photo has \(objects) deleted object(s) but only \(fills) could be filled."
         case .cannotCreateContext: "Could not create the Core Image context for the export."
         }
     }
@@ -330,6 +334,13 @@ public final class ExportRenderer: @unchecked Sendable {
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint
         request.localMasks = resolvedMasks.localMasks
+        request.forgetErased(ErasedArea(job.editState), imageSize: renderedSize)
+        let erased = job.editState.erasedObjects.count
+        guard job.masks.fills.count == erased else {
+            throw ExportError.missingFills(objects: erased, fills: job.masks.fills.count)
+        }
+        request.fills = job.masks.fills
+        request.isDeveloped = correction != nil
         request.lensProfile = LensProfileReader.profile(of: job.sourceURL)
         request.asShotWhiteBalance = AsShotWhiteBalance.of(job.sourceURL, for: job.editState)
         if let brushMs = resolvedMasks.brushRasterMilliseconds {

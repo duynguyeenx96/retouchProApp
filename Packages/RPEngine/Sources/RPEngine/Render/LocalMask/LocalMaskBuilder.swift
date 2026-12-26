@@ -76,6 +76,7 @@ public final class LocalMaskBuilder: @unchecked Sendable {
     static let gridSide = 1536
 
     public let sources: LocalMaskSources
+    public let erased: ErasedArea?
     public let width: Int
     public let height: Int
     private let toImage: CGAffineTransform
@@ -83,8 +84,10 @@ public final class LocalMaskBuilder: @unchecked Sendable {
     private let lock = NSLock()
     private var planes: [String: [Float]] = [:]
 
-    public init(_ sources: LocalMaskSources) {
+    /// - Parameter erased: nobody is where something was deleted.
+    public init(_ sources: LocalMaskSources, erased: ErasedArea? = nil) {
         self.sources = sources
+        self.erased = erased
         let size = CGSize(width: sources.image.width, height: sources.image.height)
         let scale = min(1, Double(Self.gridSide) / max(size.width, size.height, 1))
         width = max(1, Int((size.width * scale).rounded()))
@@ -179,15 +182,27 @@ public final class LocalMaskBuilder: @unchecked Sendable {
         return made
     }
 
+    private func left(of plane: [Float]) -> [Float] {
+        guard let erased else { return plane }
+        var plane = plane
+        for i in plane.indices where plane[i] > 0 {
+            let at = CGPoint(
+                x: (Double(i % width) + 0.5) / Double(width),
+                y: (Double(i / width) + 0.5) / Double(height))
+            plane[i] *= Float(1 - erased.covers(at))
+        }
+        return plane
+    }
+
     private func region(_ person: Int) -> [Float]? {
-        known("person \(person)") { sampled([sources.people[person].region]) }
+        known("person \(person)") { left(of: sampled([sources.people[person].region])) }
     }
 
     private func everyone() -> [Float]? {
         known("everyone") {
             let masks = sources.people.map(\.region) + [sources.subject].compactMap { $0 }
             guard !masks.isEmpty else { return nil }
-            let plane = sampled(masks)
+            let plane = left(of: sampled(masks))
             return plane.contains { $0 > 0.5 } ? plane : nil
         }
     }
@@ -203,7 +218,7 @@ public final class LocalMaskBuilder: @unchecked Sendable {
             }
             func ofFaces(_ kinds: RenderMaskKind...) -> [Float]? {
                 let masks = faces.flatMap { face in kinds.compactMap { face.masks[$0] } }
-                return masks.isEmpty ? nil : sampled(masks)
+                return masks.isEmpty ? nil : left(of: sampled(masks))
             }
             switch kind {
             case .faceSkin: return ofFaces(.skin, .nose)

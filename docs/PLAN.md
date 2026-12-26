@@ -1708,4 +1708,13 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Gộp nhiều mask làm một, thêm hoặc bớt vùng, đảo vùng, sửa bằng cọ; dán sang ảnh khác thì tự tìm lại vùng.
 - Trên thanh công cụ, "Mask" đứng chỗ của "Cọ mask". Ảnh cũ có nét Cọ mask vẫn giữ nguyên tác dụng.
 - Chưa click thử trên app thật.
-- "Xoá vật thể" được user mở lại cùng ngày: khoanh, chọn, xoá, chạy trên máy. Chưa làm.
+- "Xoá vật thể" được user mở lại cùng ngày, xem mục dưới.
+
+**Cập nhật (2026-12-26) — Xoá vật thể (ADR-0066)**
+
+- Công cụ riêng cạnh "Tẩy vết" (phím E), iPhone có ở hàng dưới cùng: khoanh quanh vật thể hoặc bấm vào nó, phần được chọn tô đỏ, bấm "Xoá" (phím ⌫).
+- Khoanh trúng chỗ app không nhận ra thì lấy cả vùng khoanh. "Cả vùng" dành cho bóng đổ và vết bẩn, "Bớt ra" để bỏ phần thừa.
+- Chạy trên máy, làm từ file gốc nên màn hình và file xuất giống nhau; ảnh RAW đã đổi sáng và màu cũng khớp.
+- Từng vật thể trả lại được; hoàn tác được; người đã xoá không bị tính vào da, tóc, mask nữa.
+- Chỗ trống lớn nằm trên cây lá thì hơi mờ; bóng đổ phải khoanh riêng; ảnh nhỏ ở thư viện chưa hiện phần đã xoá.
+- Chưa click thử trên app thật, chưa đo trên iPhone.

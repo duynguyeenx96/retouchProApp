@@ -156,41 +156,50 @@ extension LocalMask {
     }
 }
 
+/// Points as they are kept in the document: x and y in turn, 0–1 across and down.
+enum OutlineJSON {
+    static func points(_ value: JSONValue?) -> [CGPoint] {
+        guard case .array(let items)? = value else { return [] }
+        let numbers = items.compactMap(\.numberValue).filter(\.isFinite)
+        return stride(from: 0, to: numbers.count - 1, by: 2).map {
+            CGPoint(x: numbers[$0], y: numbers[$0 + 1])
+        }
+    }
+
+    static func lines(_ value: JSONValue?) -> [[CGPoint]] {
+        guard case .array(let lines)? = value else { return [] }
+        return lines.map { points($0) }.filter { $0.count > 2 }
+    }
+
+    static func json(_ points: [CGPoint]) -> JSONValue {
+        // A hundred-thousandth of the photo is far below a pixel.
+        func short(_ value: CGFloat) -> JSONValue {
+            .number((Double(value) * 100_000).rounded() / 100_000)
+        }
+        return .array(points.flatMap { [short($0.x), short($0.y)] })
+    }
+
+    static func json(_ lines: [[CGPoint]]) -> JSONValue { .array(lines.map { json($0) }) }
+}
+
 extension MaskPart {
     init?(_ json: JSONValue) {
         guard case .object(let object) = json,
             let kind = object["kind"]?.stringValue.flatMap(Kind.init(rawValue:))
         else { return nil }
-        func points(_ value: JSONValue?) -> [CGPoint] {
-            guard case .array(let items)? = value else { return [] }
-            let numbers = items.compactMap(\.numberValue).filter(\.isFinite)
-            return stride(from: 0, to: numbers.count - 1, by: 2).map {
-                CGPoint(x: numbers[$0], y: numbers[$0 + 1])
-            }
-        }
-        var outline: [[CGPoint]] = []
-        if case .array(let lines)? = object["outline"] {
-            outline = lines.map { points($0) }.filter { $0.count > 2 }
-        }
+        let outline = OutlineJSON.lines(object["outline"])
         if kind == .object, outline.isEmpty { return nil }
         self.init(
             kind, person: object["person"]?.numberValue.map { max(0, Int(min($0, 1000))) },
-            place: points(object["place"]).first, outline: outline,
+            place: OutlineJSON.points(object["place"]).first, outline: outline,
             removes: object["removes"]?.boolValue ?? false)
     }
 
     var json: JSONValue {
-        func flat(_ points: [CGPoint]) -> JSONValue {
-            // A hundred-thousandth of the photo is far below a pixel.
-            func short(_ value: CGFloat) -> JSONValue {
-                .number((Double(value) * 100_000).rounded() / 100_000)
-            }
-            return .array(points.flatMap { [short($0.x), short($0.y)] })
-        }
         var object: [String: JSONValue] = ["kind": .string(kind.rawValue)]
         if let person { object["person"] = .number(Double(person)) }
-        if let place { object["place"] = flat([place]) }
-        if !outline.isEmpty { object["outline"] = .array(outline.map(flat)) }
+        if let place { object["place"] = OutlineJSON.json([place]) }
+        if !outline.isEmpty { object["outline"] = OutlineJSON.json(outline) }
         if removes { object["removes"] = .bool(true) }
         return .object(object)
     }

@@ -344,6 +344,7 @@ struct PhoneToolTabs: View {
     var body: some View {
         tool(.mask, label: "Mask", hasDot: !model.activeEditState.localMasks.isEmpty)
         tool(.heal, label: "Tẩy vết", hasDot: model.hasRetouching)
+        tool(.erase, label: "Xoá vật thể", hasDot: !model.erasedObjects.isEmpty)
         tool(.crop, label: "Cắt & xoay", hasDot: !model.crop.isIdentity)
     }
 
