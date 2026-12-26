@@ -229,8 +229,6 @@ enum AppEngineSetup {
         static let landmark = "FaceLandmark478"
         static let parsing = "FaceParsing19"
         static let bodyParts = "BodyParts6"
-        /// Ships with 8-bit weights (docs/ADR-0066).
-        static let objectFiller = "LaMa"
 
         /// `.mlmodelc` first: that is what Xcode's Core ML rule leaves in the app
         /// bundle. `.mlpackage` second, for `RP_MODELS_DIR` and the source tree,
@@ -245,8 +243,6 @@ enum AppEngineSetup {
         var models: FaceAnalyzer.Models?
         /// Skin or clothes, for "Sửa da". It may be absent; that panel then finds nothing.
         var bodyParts: URL?
-        /// For "Xoá vật thể". Without it the tool says so and deletes nothing.
-        var objectFiller: URL?
         /// Human-readable label of the directory the models came from.
         var source: String?
         /// One line per directory searched, in order, with what was found there.
@@ -260,7 +256,6 @@ enum AppEngineSetup {
                 return "face models: \(source) — \(models.blazeFace.lastPathComponent), "
                     + "\(models.landmark.lastPathComponent), \(parsing), "
                     + (bodyParts?.lastPathComponent ?? "body parts MISSING (Sửa da off)")
-                    + ", " + (objectFiller?.lastPathComponent ?? "object filler MISSING (Xoá vật thể off)")
             }
             return "face models: NOT FOUND — face detection, reshape and skin/eye "
                 + "masks are all disabled. Searched: " + searched.joined(separator: "; ")
@@ -313,7 +308,6 @@ enum AppEngineSetup {
                         repo.appendingPathComponent("Research/spikes/S1-landmark/models"),
                         repo.appendingPathComponent("Research/spikes/S2-face-parsing/models"),
                         repo.appendingPathComponent("Research/spikes/S7-body-parts/models"),
-                        repo.appendingPathComponent("Research/spikes/S8-object-removal/models"),
                     ]))
         }
         return sources
@@ -355,7 +349,6 @@ enum AppEngineSetup {
             result.models = FaceAnalyzer.Models(
                 blazeFace: blazeFace, landmark: landmark, parsing: parsing)
             result.bodyParts = find(ModelName.bodyParts, in: source)
-            result.objectFiller = find(ModelName.objectFiller, in: source)
             result.source = source.label
             return result
         }

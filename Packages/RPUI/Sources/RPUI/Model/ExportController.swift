@@ -372,7 +372,7 @@ public struct PreviewMaskSource: ExportMaskSource {
             let sources = await LocalMaskSources.find(
                 in: image, contentHash: hash, faces: faces, subject: subject,
                 provider: subjectProvider)
-            local = LocalMaskBuilder(sources, erased: ErasedArea(editState)).coverage(of: editState)
+            local = LocalMaskBuilder(sources).coverage(of: editState)
         }
         return ExportMaskResult(
             masks: ExportMasks(
@@ -638,7 +638,6 @@ public final class ExportController {
         // The canvas's masks, snapshotted now (main actor, button press) like
         // the document: a stroke painted mid-export must not half-apply.
         let maskSource = maskSourceOverride ?? Self.maskSource(for: model)
-        let eraser = model.live?.eraser
         let saver = self.saver
         // The open shot's brush is the document in memory — the freshest copy,
         // whether or not the canvas has a GPU session.
@@ -685,16 +684,10 @@ public final class ExportController {
                     Self.log.error(
                         "export \(shot.originalFileName, privacy: .public): \(note, privacy: .public)")
                 }
-                var masks = try await Self.masks(
+                let masks = try await Self.masks(
                     for: shot, preview: preview, editState: editState,
                     known: knownMasks, knownComplete: knownMasksComplete,
                     knownStrokes: knownStrokes, source: maskSource, index: index)
-                let erased = editState.visible.erasedObjects
-                if !erased.isEmpty, let eraser {
-                    // The canvas made these from the same file; then nothing is made twice.
-                    masks.fills = try await eraser.fills(
-                        for: erased, of: sourceURL, contentHash: shot.contentHash ?? shot.id.rawValue)
-                }
                 return ExportJob(
                     sourceURL: sourceURL,
                     editState: editState,

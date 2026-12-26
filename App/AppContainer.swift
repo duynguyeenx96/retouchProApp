@@ -104,12 +104,10 @@ final class AppContainer {
         let faceProvider: (any FaceInputProviding)?
         var report: [String] = []
         var bodyParts: URL?
-        var objectFiller: URL?
         if AppEngineSetup.enableFaceAnalysis(disabled: disabled) {
             let discovery = AppEngineSetup.discoverModels()
             report.append(discovery.summary)
             bodyParts = discovery.bodyParts
-            objectFiller = discovery.objectFiller
             let outcome = FaceAnalyzerFaceInputProvider.standard(models: discovery.models)
             if let diagnostic = outcome.diagnostic { report.append(diagnostic) }
             faceProvider = outcome.provider
@@ -133,7 +131,6 @@ final class AppContainer {
         self.live = LivePreviewController.standard(
             faceProvider: faceProvider ?? NoFaceInputProvider(),
             subjectProvider: segmentation.provider ?? NoSubjectMaskProvider())
-        self.live?.eraser = objectFiller.map { ObjectEraser(model: ObjectFillerInpainter(url: $0)) }
 
         self.projects = ProjectsModel()
     }

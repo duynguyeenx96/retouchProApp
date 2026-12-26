@@ -10,8 +10,6 @@ import RPCore
 /// The raw values are the sort key, spaced so a stage can be inserted without
 /// renumbering the ones around it.
 public enum RenderStage: Int, Sendable, Comparable, CaseIterable {
-    /// Deleted objects (docs/ADR-0066): for everything below, they were never there.
-    case erase = 40
     /// "Khử noise" (docs/ADR-0037), before anything can amplify it.
     case noise = 50
     /// Coloured edges and dark corners (docs/ADR-0043).
@@ -138,10 +136,6 @@ public struct RenderRequest: Sendable {
     public var showsSkinPaint: ManualMaskStroke.Target?
     /// The masks to apply, in order (docs/ADR-0065).
     public var localMasks: [LocalMaskLayer] = []
-    /// What stands in the place of deleted objects, in order (docs/ADR-0066).
-    public var fills: [EraseFill] = []
-    /// The source is a RAW photo with an exposure or white balance of its own already made.
-    public var isDeveloped = false
 
     /// The colour temperature at which **this photograph is already neutral**,
     /// in Kelvin, or `nil` for "assume D65".
@@ -401,7 +395,6 @@ public final class RenderGraph: @unchecked Sendable {
     /// step added here shows there too.
     static func colourNodes(context: MetalContext) throws -> [any RenderNode] {
         [
-            try EraseRenderNode(context: context),
             try LensRenderNode(context: context),
             try ColorRenderNode(context: context),
             try ColorRenderNode(context: context, layer: .look),

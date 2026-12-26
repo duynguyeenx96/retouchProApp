@@ -236,8 +236,6 @@ struct PhoneEditorView: View {
                         CropPanel(model: model, chrome: chrome, isCompact: true)
                     } else if chrome.macTool == .mask {
                         MasksPanel(model: model, chrome: chrome, isCompact: true)
-                    } else if chrome.macTool == .erase {
-                        ErasePanel(model: model, chrome: chrome, isCompact: true)
                     } else {
                         RetouchPanel(model: model, chrome: chrome, isCompact: true)
                     }

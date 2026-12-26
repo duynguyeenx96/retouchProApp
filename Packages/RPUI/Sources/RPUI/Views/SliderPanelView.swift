@@ -44,8 +44,6 @@ struct SliderPanelView: View {
                 RetouchPanel(model: model, chrome: chrome)
             } else if chrome.macTool == .mask {
                 MasksPanel(model: model, chrome: chrome)
-            } else if chrome.macTool == .erase {
-                ErasePanel(model: model, chrome: chrome)
             } else if chrome.presetLibrary != nil, !presetsAreDocked {
                 PresetLibraryView(
                     model: model, library: library,

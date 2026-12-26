@@ -286,7 +286,6 @@ public final class LivePreviewRenderer: @unchecked Sendable {
             }
             texturedWith = settings
             input = texture ?? source
-            request.isDeveloped = true
             request.editState = RAWDevelopment.remainder(of: request.editState)
         }
         let report = try graph.render(source: input, destination: destination, request: request)

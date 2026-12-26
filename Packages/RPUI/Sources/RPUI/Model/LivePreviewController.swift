@@ -208,28 +208,6 @@ public final class LivePreviewController {
         didSet { if tintedMask != oldValue { refreshLocalMasks(); invalidate() } }
     }
 
-    // MARK: Deleted objects (docs/ADR-0066)
-
-    /// `nil` in a build without the model.
-    @ObservationIgnored public var eraser: ObjectEraser?
-    /// The open photo's file: what is filled in is made from it, not from the preview.
-    @ObservationIgnored var photoURL: URL?
-    /// What the document has deleted, and what stands there instead.
-    var filledObjects: [ErasedObject] = []
-    var fills: [EraseFill] = []
-    var erasedArea: ErasedArea?
-    @ObservationIgnored var keptMasks: [String: KeptMask] = [:]
-    public internal(set) var isErasing = false
-    public internal(set) var eraseFailure: String?
-    /// The people and things in the photo. Found when somebody asks.
-    var foundThings: [RenderMask]?
-    public internal(set) var isFindingThings = false
-    /// What "Xoá" would delete, in red over the photo.
-    public internal(set) var pickedArea: RenderMask? {
-        didSet { if pickedArea != oldValue { invalidate() } }
-    }
-    public internal(set) var pickMessage: String?
-
     /// Whole faces among ``faces``, which may instead hold skin alone.
     public var detectedFaceCount: Int { faces.lazy.filter { !$0.isSkinOnly }.count }
 
@@ -334,7 +312,7 @@ public final class LivePreviewController {
     public func open(
         _ image: PreviewImage, contentHash: String, editState: EditState,
         manualMaskStrokes: [ManualMaskStroke] = [],
-        rawURL: URL? = nil, raw: RAWDeveloper? = nil, photoURL: URL? = nil
+        rawURL: URL? = nil, raw: RAWDeveloper? = nil
     ) async {
         // The crop is laid out by the canvas; dragging it must not re-run the graph.
         let editState = editState.visible
@@ -344,7 +322,6 @@ public final class LivePreviewController {
             // Same shot, new edits: keep the texture and the faces — and bring
             // the brush in line with the document it was handed.
             setManualMaskStrokes(manualMaskStrokes)
-            refreshErased()
             invalidate()
             return
         }
@@ -375,7 +352,6 @@ public final class LivePreviewController {
             sourceSize = image.pixelSize
             picture = image
             openContentHash = contentHash
-            self.photoURL = photoURL ?? rawURL
             renderer.setRAW(raw)
         } catch {
             failureMessage = String(describing: error)
@@ -388,7 +364,6 @@ public final class LivePreviewController {
         // canvas has to be paintable the moment the picture is on screen rather
         // than after a 36 ms Core ML pass the brush does not depend on.
         prepareManualMask(for: image)
-        refreshErased()
         invalidate()
         if asShotWhiteBalance == nil, rawURL != nil {
             Task {
@@ -711,7 +686,6 @@ public final class LivePreviewController {
         localCoverage = [:]
         localBrushes = [:]
         paintedMask = nil
-        forgetErased()
     }
 
     // MARK: - Edits
@@ -728,7 +702,6 @@ public final class LivePreviewController {
         guard editState != self.editState || vignetteCrop != self.vignetteCrop else { return }
         self.editState = editState
         self.vignetteCrop = vignetteCrop
-        refreshErased()
         refreshLocalMasks()
         invalidate()
     }
@@ -791,12 +764,9 @@ public final class LivePreviewController {
         request.crop = vignetteCrop
         request.lensProfile = lensProfile
         request.asShotWhiteBalance = asShotWhiteBalance
-        request.bodySkinMask = BodySkinSync.mask(
-            for: editState, bodySkinMask: kept(bodySkinMask, "skin"))
-        request.hairMask = kept(hairMask, "hair")
+        request.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: bodySkinMask)
+        request.hairMask = hairMask
         request.clothesMask = clothesMask
-        request.forgetErased(erasedArea, imageSize: sourceSize)
-        request.fills = fills
         request.gateMasks += BackgroundLock.gateMasks(
             for: editState, subjectGate: backgroundLockGate)
         if let manualMask, !manualMask.isEmpty {
@@ -810,7 +780,6 @@ public final class LivePreviewController {
         request.localMasks = LocalMaskLayer.layers(
             for: editState, tinted: tintedMask, coverage: { localCoverage[$0.id]?.mask },
             brush: { localBrushes[$0]?.coverage })
-        if let pickedLayer { request.localMasks.append(pickedLayer) }
         return request
     }
 
@@ -819,8 +788,7 @@ public final class LivePreviewController {
     public var warpMap: WarpPointMap? {
         let key = SolvedWarp.Key(
             face: editState[section: EditState.SectionKey.face], selection: faceSelection,
-            contentHash: openContentHash, faces: faces.count, size: sourceSize,
-            erased: filledObjects)
+            contentHash: openContentHash, faces: faces.count, size: sourceSize)
         if let solvedWarp, solvedWarp.key == key { return solvedWarp.map }
         let map = WarpRenderNode.pointMap(for: renderRequest, imageSize: sourceSize)
         solvedWarp = SolvedWarp(key: key, map: map)
@@ -834,7 +802,6 @@ public final class LivePreviewController {
             var contentHash: String?
             var faces: Int
             var size: CGSize
-            var erased: [ErasedObject]
         }
         var key: Key
         var map: WarpPointMap?

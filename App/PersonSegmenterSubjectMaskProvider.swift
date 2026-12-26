@@ -158,13 +158,6 @@ final class PersonSegmenterSubjectMaskProvider: SubjectMaskProviding {
         }
     }
 
-    func outline(of mask: RenderMask) async throws -> [[CGPoint]] {
-        try await Task.detached(priority: .userInitiated) {
-            try InstanceSegmenter.outline(
-                of: InstanceMask(width: mask.width, height: mask.height, values: mask.values))
-        }.value
-    }
-
     func bodyParts(
         for image: PreviewImage, people: RenderMask, faces: [FaceRenderInput]
     ) async throws -> BodyParts? {

@@ -65,7 +65,7 @@ struct LivePreviewRendererTests {
         defer { flags.leave { RPEngineFeatureFlags.disableColorRenderGraph() } }
 
         let graph = try RenderGraph.standard(context: context)
-        #expect(graph.nodes.map(\.name) == ["erase", "noise", "lens", "color", "look", "table", "detail", "localMask", "finish"])
+        #expect(graph.nodes.map(\.name) == ["noise", "lens", "color", "look", "table", "detail", "localMask", "finish"])
         let request = RenderRequest(editState: Self.colourEdit, faces: [], quality: .preview)
 
         // Control: the path every golden number in ADR-0009…0012 was measured on.

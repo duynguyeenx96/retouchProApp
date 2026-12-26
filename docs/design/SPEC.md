@@ -220,11 +220,11 @@ per-tool grid + single "Cường độ" slider) is still locked, see below.
 | Tạo khối *(child of Mặt)* | **Active (2026-09-21)** | Opens the **Tạo khối** panel: three sliders — Gò má / Sống mũi / Hàm — over `ContourSliders.Key`, also on the `face` namespace (docs/ADR-0020 §UI). Not locked, inert while `RPEngineFeatureFlags.contourSliders` is off, same `PanelFeatureGate` treatment. No detection notice: it is pure landmark geometry. |
 | Tự động, Khoá nền, and the children Căng mọng, Mụn | **Locked, new phase** | Dimmed 38% opacity, tap is inert (no crash, no panel switch) — no engine work backs these yet, except "Khoá nền", whose engine is finished and held back for an iPhone measurement (docs/ADR-0018) |
 | ~~Bọng mắt~~ | **Deleted (2026-09-18)** | Not locked, not present — it was a duplicate door into the Mắt panel |
-| Xoá vật thể | **Active (2026-12-26)**, as a tool | Not in the rail: beside Tẩy vết in the tool strip (key E), and in the phone's bottom row. Cut on 2026-09-11, brought back by the user (docs/ADR-0066) |
+| ~~Xoá vật thể~~ | **Cut from scope (2026-09-11)** | Removed from the shipped rail entirely — not locked, not present. See callout below. |
 
 **Back in scope (user, 2026-12-26), not built yet; the text below is the older decision.**
 
-**Cut from scope (decided 2026-09-11), brought back on 2026-12-26 as a tool of its own (docs/ADR-0066):** "Xoá vật thể" (free-form object removal) is removed from the rail
+**Cut from scope (decided 2026-09-11):** "Xoá vật thể" (free-form object removal) is removed from the rail
 entirely, not merely locked — user's call, reasoning: the project's face pipeline (Vision → BlazeFace →
 478-point mesh → BiSeNet parsing) has no bearing on arbitrary objects anywhere in a frame, so there's no
 existing model/detector this feature could lean on the way other locked items lean on landmarks/parsing; it

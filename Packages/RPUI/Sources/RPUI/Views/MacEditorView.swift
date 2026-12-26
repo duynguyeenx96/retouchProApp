@@ -90,15 +90,6 @@ struct MacEditorView: View {
                 chrome.macTool = chrome.macTool == .mask ? .pan : .mask
                 return true
             }
-            if key == .erase {
-                chrome.macTool = chrome.macTool == .erase ? .pan : .erase
-                return true
-            }
-            if key == .delete, chrome.macTool == .erase {
-                guard model.live?.pickedArea != nil else { return false }
-                Task { await model.erasePicked() }
-                return true
-            }
             if key == .delete, chrome.macTool == .mask {
                 guard let mask = chrome.pickedMask else { return false }
                 model.removeMask(mask)
@@ -275,9 +266,7 @@ struct EditorToolbar: View {
                                             ? "Cắt & xoay — phím R"
                                             : tool == .mask
                                                 ? "Mask — chỉnh riêng từng người, từng vùng, phím M"
-                                                : tool == .erase
-                                                    ? "Xoá vật thể — khoanh, chọn rồi xoá, phím E"
-                                                    : tool.title)
+                                                : tool.title)
                     }
                 }
                 historyButtons(isTight: isTight)

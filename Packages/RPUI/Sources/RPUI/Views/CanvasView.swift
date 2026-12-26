@@ -61,8 +61,6 @@ struct CanvasView: View {
     /// inside the session would be a second thing to keep in step with undo.
     /// It exists only to draw the overlay before the stroke is committed.
     @State private var liveStroke: BrushStroke?
-    /// The line being drawn with "Xoá vật thể", in the view.
-    @State private var lasso: [CGPoint] = []
     @State private var strokeTarget = ManualMaskStroke.Target.limit
     /// Main-thread milliseconds spent in `beginStroke`/`extendStroke` for the
     /// stroke in flight — the brush's half of the measurement ADR-0019 asks for
@@ -159,15 +157,6 @@ struct CanvasView: View {
                 .onModifierKeysChanged(mask: [.option, .command]) { _, keys in heldKeys = keys }
             #endif
             .overlay { brushRing(size: geometry.size, paneSize: content) }
-            .overlay { lassoLine(size: geometry.size) }
-            .overlay(alignment: .top) {
-                // The phone's panel is under the hand that just drew.
-                if model.live?.isErasing == true {
-                    canvasHint("Đang xoá vật thể…")
-                } else if isDrawingLasso, lasso.isEmpty, let message = model.live?.pickMessage {
-                    canvasHint(message)
-                }
-            }
             .overlay { cropOverlay(size: geometry.size) }
             .overlay(alignment: .top) {
                 if isPickingWhite {
@@ -181,7 +170,7 @@ struct CanvasView: View {
             .overlay(alignment: .bottomLeading) {
                 // Masks have their own people.
                 if let afterPaneOverlay, !model.beforeAfter.showsOriginalFullFrame,
-                    chrome?.macTool != .mask, chrome?.macTool != .erase
+                    chrome?.macTool != .mask
                 {
                     afterPaneOverlay
                         .padding(.leading, isDualPane ? content.width + gap + 12 : 12)
@@ -213,9 +202,6 @@ struct CanvasView: View {
         }
         .onChange(of: chrome?.tintsSkin ?? false, initial: true) { _, tints in
             model.live?.showsSkinArea = tints
-        }
-        .onChange(of: chrome?.macTool) { _, tool in
-            if tool != .erase { model.live?.forgetPick() }
         }
         .onChange(of: chrome?.tintedMask, initial: true) { _, mask in
             model.live?.tintedMask = mask
@@ -390,15 +376,7 @@ struct CanvasView: View {
     /// a session exists for this shot, there is a picture, and the canvas is not
     /// showing the untouched original (painting a mask onto the "Trước" side
     /// would be painting onto a picture the mask does not change).
-    private var isBrushing: Bool { isPaintingMask || isDrawingLasso }
-
-    /// `true` while a drag draws round something to delete (docs/ADR-0066).
-    private var isDrawingLasso: Bool {
-        chrome?.macTool == .erase && original != nil && model.live?.isReady == true
-            && !model.beforeAfter.showsOriginalFullFrame
-    }
-
-    private var isPaintingMask: Bool {
+    private var isBrushing: Bool {
         guard chrome?.isPainting == true, original != nil,
             !model.beforeAfter.showsOriginalFullFrame
         else { return false }
@@ -423,12 +401,6 @@ struct CanvasView: View {
         paneOriginX: CGFloat
     ) {
         guard let live = model.live, let chrome, let layout else { return }
-        if !lasso.isEmpty || isDrawingLasso {
-            drawLasso(phase, at: viewPoint, live: live, layout: layout, chrome: chrome) {
-                layoutFrame(layout, in: paneSize).offsetBy(dx: paneOriginX, dy: 0)
-            }
-            return
-        }
         if phase == .ended {
             endStroke(live: live)
             return
@@ -483,62 +455,6 @@ struct CanvasView: View {
             return
         }
         strokePaintMilliseconds += (CFAbsoluteTimeGetCurrent() - start) * 1000
-    }
-
-    /// A line round something, or a click on it.
-    private func drawLasso(
-        _ phase: CanvasBrushPhase, at viewPoint: CGPoint, live: LivePreviewController,
-        layout: CropFrame, chrome: EditorChrome, frame: () -> CGRect
-    ) {
-        switch phase {
-        case .began: lasso = [viewPoint]
-        case .moved:
-            // Every pixel of a slow hand is no better a line.
-            if let last = lasso.last, hypot(last.x - viewPoint.x, last.y - viewPoint.y) >= 2 {
-                lasso.append(viewPoint)
-            }
-        case .ended:
-            let drawn = lasso
-            lasso = []
-            let (frame, size) = (frame(), live.sourceSize)
-            guard let first = drawn.first, frame.width > 0, frame.height > 0, size.width > 0 else { return }
-            let warp = live.warpMap
-            let points = drawn.map { point -> CGPoint in
-                // Past the edge of the photo is its edge.
-                let shown = CGPoint(
-                    x: min(max((point.x - frame.minX) / frame.width, 0), 1) * layout.size.width,
-                    y: min(max((point.y - frame.minY) / frame.height, 0), 1) * layout.size.height)
-                let traced = layout.imagePoint(shown)
-                let at = warp?.original(traced) ?? traced
-                return CGPoint(
-                    x: min(max(at.x / size.width, 0), 1), y: min(max(at.y / size.height, 0), 1))
-            }
-            let reach = drawn.map { hypot($0.x - first.x, $0.y - first.y) }.max() ?? 0
-            if reach < 6 {
-                guard chrome.eraseLasso == .things, frame.contains(first) else { return }
-                Task { await live.pick(at: points[0]) }
-            } else if points.count > 2 {
-                Task { await live.pick(inside: points, as: chrome.eraseLasso) }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func lassoLine(size: CGSize) -> some View {
-        if lasso.count > 1 {
-            let line = Path { path in
-                path.addLines(lasso)
-                path.closeSubpath()
-            }
-            ZStack {
-                line.fill(.white.opacity(0.08))
-                line.stroke(.black.opacity(0.5), lineWidth: 3)
-                line.stroke(.white.opacity(0.95), style: StrokeStyle(lineWidth: 1.4, dash: [5, 3]))
-            }
-            .frame(width: size.width, height: size.height)
-            .clipped()
-            .allowsHitTesting(false)
-        }
     }
 
     private func endStroke(live: LivePreviewController) {
@@ -904,7 +820,7 @@ struct CanvasView: View {
     private func blemishMarksOverlay(size: CGSize, paneSize: CGSize) -> some View {
         if model.showsBlemishMarks, chrome?.activeGroupKey == SliderPanelLayout.PanelKey.acne,
             chrome?.isPainting != true, chrome?.tintsSkin != true, chrome?.presetLibrary == nil,
-            chrome?.macTool != .crop, chrome?.macTool != .mask, chrome?.macTool != .erase,
+            chrome?.macTool != .crop, chrome?.macTool != .mask,
             !isHealing, let original, let layout, let spots = model.autoBlemishes?.spots,
             !spots.isEmpty
         {
@@ -952,7 +868,7 @@ struct CanvasView: View {
     /// How far the brush in hand reaches, round the pointer.
     @ViewBuilder
     private func brushRing(size: CGSize, paneSize: CGSize) -> some View {
-        if isPaintingMask, let layout, let chrome, let hover = healHover,
+        if isBrushing, let layout, let chrome, let hover = healHover,
             hover.x >= paneOriginX(in: size)
         {
             let r = ManualMaskBrushGeometry.viewLength(
@@ -1216,7 +1132,7 @@ struct CanvasView: View {
                 contentHash: shot.contentHash ?? shot.id.rawValue,
                 editState: model.activeEditState,
                 manualMaskStrokes: model.activeStrokes,
-                rawURL: request.originalURL, raw: raw, photoURL: request.originalURL)
+                rawURL: request.originalURL, raw: raw)
         } catch {
             guard !Task.isCancelled else { return }
             showsCameraPreview = false

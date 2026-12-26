@@ -101,18 +101,16 @@ extension LivePreviewController {
         isFindingPeople = true
         defer { isFindingPeople = false }
         let (faces, subject, provider) = (faces, subjectMask, subjectProvider)
-        let erased = erasedArea
         let (builder, cards) = await Task.detached(priority: .userInitiated) {
             let builder = LocalMaskBuilder(
                 await LocalMaskSources.find(
                     in: picture, contentHash: hash, faces: faces, subject: subject,
-                    provider: provider), erased: erased)
+                    provider: provider))
             return (builder, PersonCard.cards(builder))
         }.value
         // The photo may have changed meanwhile; the new one asks for itself.
         guard openContentHash == hash else { return }
-        localMaskBuilder =
-            erased == erasedArea ? builder : LocalMaskBuilder(builder.sources, erased: erasedArea)
+        localMaskBuilder = builder
         personCards = cards
         Self.log.log("masks: \(builder.sources.people.count, privacy: .public) people")
         refreshLocalMasks()
