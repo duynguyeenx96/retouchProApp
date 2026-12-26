@@ -155,7 +155,9 @@ struct CanvasView: View {
             // otherwise swallow every click on a face outline or a chip.
             .overlay { blemishMarksOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
-            .onModifierKeysChanged(mask: [.option, .command]) { _, keys in heldKeys = keys }
+            #if os(macOS)
+                .onModifierKeysChanged(mask: [.option, .command]) { _, keys in heldKeys = keys }
+            #endif
             .overlay { brushRing(size: geometry.size, paneSize: content) }
             .overlay { lassoLine(size: geometry.size) }
             .overlay(alignment: .top) {

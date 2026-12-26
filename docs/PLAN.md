@@ -1724,3 +1724,10 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - iPhone: ảnh xuất xong được lưu thẳng vào Photos, nằm ở vị trí mới nhất. File không còn thông tin máy ảnh cũ, giờ chụp là giờ xuất. Mac vẫn xuất ra thư mục và giữ thông tin như trước.
 - Xuất lại ảnh không đổi gì thì không bị lưu hai lần. Chưa có quyền Photos thì báo ngay, không xuất.
 - "Tẩy vết": vết đã tô không còn viền che kết quả. Giữ ⌥ hoặc ⌘ (iPhone: "Bỏ một vết", "Chọn vết") thì viền mới hiện để chọn.
+
+**Cập nhật (2026-12-26) — vùng da có cả thân người (ADR-0068)**
+
+- Các thanh trượt Da làm luôn cổ, vai, tay, không cần bật "Sửa da" nữa. Muốn chỉ làm mặt thì bật "Chỉ làm da mặt" ở đó.
+- Tay áo che trước mặt không còn bị nhận là da.
+- Ảnh đã chỉnh da từ trước cũng đổi theo. "Tìm mụn" vẫn chỉ tìm trên mặt.
+- Còn sót: ngón tay ló ra khỏi tay áo, phải tô thêm bằng "Thêm vùng da".

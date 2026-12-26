@@ -4,69 +4,69 @@ import Testing
 import RPCore
 @testable import RPEngine
 
-/// "Sửa da" as a document value plus the one path the UI drives it through
-/// (docs/ADR-0021 §UI).
-///
-/// The suite exists for two separate claims:
-///
-/// 1. the switch stores and reads back the way ``BackgroundLock``'s does —
-///    absent means off, off leaves no trace, a junk value is off;
-/// 2. **the notice actually fires on the tone the feature cannot handle.**
-///    `DetectionNoticeTests.skinNoticeFollowsTheCoverage` already pins the
-///    mechanism with a hand-made all-zero mask; what was missing is the
-///    end-to-end statement that a *real* classification of a *deep skin tone*
-///    frame is what produces that zero, and therefore that a user who switches
-///    "Sửa da" on for such a photo is told rather than left with a silent
-///    no-op. That is the condition the reviewer ruling set for this toggle
-///    shipping at all (docs/ADR-0021 §UI), so it is asserted, not assumed.
+/// Whether the "Da" sliders reach the body (docs/ADR-0068), and that a photo where no skin
+/// is found says so.
 @Suite("Sửa da — the document switch and its notice")
 struct BodySkinSyncTests {
 
     // MARK: - The document value
 
-    @Test("Absent means off, on writes one key, off removes it again")
+    @Test("An untouched photo reaches the body; keeping to the face writes one key")
     func storageRoundTrip() {
         var state = EditState()
-        #expect(BodySkinSync(state).isOn == false)
+        #expect(BodySkinSync(state).isOn)
         #expect(state.isDefault)
+
+        BodySkinSync(isOn: false).write(into: &state)
+        #expect(!BodySkinSync(state).isOn)
+        #expect(state[section: BodySkinSync.section][BodySkinSync.faceOnlyKey] == .bool(true))
+        #expect(!state.isDefault)
 
         BodySkinSync(isOn: true).write(into: &state)
         #expect(BodySkinSync(state).isOn)
-        #expect(state[section: BodySkinSync.section][BodySkinSync.key] == .bool(true))
-        #expect(!state.isDefault)
-
-        BodySkinSync(isOn: false).write(into: &state)
-        #expect(BodySkinSync(state).isOn == false)
-        // No `false` left behind: an untouched document is byte-identical to an
-        // empty one, the rule every other absent-is-default value follows.
-        #expect(state[section: BodySkinSync.section][BodySkinSync.key] == nil)
         #expect(state.isDefault)
     }
 
-    /// The two switches live in one namespace and must not read each other.
     @Test("Sửa da and Khoá nền share the mask namespace without colliding")
     func theTwoMaskSwitchesAreIndependent() {
         #expect(BodySkinSync.section == BackgroundLock.section)
-        #expect(BodySkinSync.key != BackgroundLock.key)
+        #expect(BodySkinSync.faceOnlyKey != BackgroundLock.key)
 
         var state = EditState()
         BackgroundLock(isOn: true).write(into: &state)
-        #expect(BodySkinSync(state).isOn == false)
-
-        BodySkinSync(isOn: true).write(into: &state)
-        #expect(BackgroundLock(state).isOn)
-
+        #expect(BodySkinSync(state).isOn)
         BodySkinSync(isOn: false).write(into: &state)
+        #expect(BackgroundLock(state).isOn)
+        BodySkinSync(isOn: true).write(into: &state)
         #expect(BackgroundLock(state).isOn, "clearing one switch cleared the other")
     }
 
-    @Test("An unreadable value reads as off rather than widening the mask")
-    func junkReadsAsOff() {
-        var state = EditState()
-        var values = state[section: BodySkinSync.section]
-        values[BodySkinSync.key] = .int(1)
-        state[section: BodySkinSync.section] = values
-        #expect(BodySkinSync(state).isOn == false)
+    @Test("What an older document said about the body does not turn it off")
+    func olderDocuments() {
+        for old in [JSONValue.bool(true), .bool(false)] {
+            var state = EditState()
+            var values = state[section: BodySkinSync.section]
+            values["bodySkinSync"] = old
+            state[section: BodySkinSync.section] = values
+            #expect(BodySkinSync(state).isOn)
+        }
+    }
+
+    @Test("An export looks for skin only when something works on it")
+    func neededOnlyForSkinWork() {
+        let brush = ManualMaskStroke(
+            radius: 0.05, hardness: 0.5, flow: 1, mode: .add,
+            points: [.init(x: 0.5, y: 0.5)], target: .smooth)
+        var smooth = EditState()
+        smooth.setSlider("smooth", in: EditState.SectionKey.skin, to: 20)
+        RPEngineTestFlags.exclusive {
+            #expect(!BodySkinSync.isNeeded(for: smooth, strokes: []))
+            RPEngineFeatureFlags.bodySkinSync = true
+            defer { RPEngineFeatureFlags.bodySkinSync = false }
+            #expect(!BodySkinSync.isNeeded(for: EditState(), strokes: []))
+            #expect(BodySkinSync.isNeeded(for: smooth, strokes: []))
+            #expect(BodySkinSync.isNeeded(for: EditState(), strokes: [brush]))
+        }
     }
 
     // MARK: - Request assembly
@@ -77,9 +77,9 @@ struct BodySkinSyncTests {
     @Test("The mask reaches the request only with the flag on and the switch on")
     func maskNeedsBothTheFlagAndTheSwitch() {
         let mask = BodySkinUnionTests.fullFrameMask()
-        var on = EditState()
-        BodySkinSync(isOn: true).write(into: &on)
-        let off = EditState()
+        let on = EditState()
+        var off = EditState()
+        BodySkinSync(isOn: false).write(into: &off)
 
         RPEngineTestFlags.exclusive {
             #expect(RPEngineFeatureFlags.bodySkinSync == false, "the shipping default moved")
@@ -163,7 +163,7 @@ struct BodySkinSyncTests {
         // asked for: the same deep-tone photo, the same flag, no notice.
         var untouched = EditState()
         SkinRenderNodeTests.allSliders.write(into: &untouched)
-        #expect(BodySkinSync(untouched).isOn == false)
+        BodySkinSync(isOn: false).write(into: &untouched)
         #expect(graph.detectionNotices(for: request(deepResult, document: untouched)).isEmpty)
     }
 }

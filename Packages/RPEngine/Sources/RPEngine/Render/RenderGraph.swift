@@ -116,6 +116,9 @@ public struct RenderRequest: Sendable {
     /// Read only by ``SkinRenderNode``, and only when
     /// `RPEngineFeatureFlags.bodySkinSync` is on; every other node ignores it.
     public var bodySkinMask: RenderMask?
+    /// Where the photo shows clothes and things worn or held, taken out of the skin of the
+    /// faces (docs/ADR-0068). Read by ``SkinRenderNode``.
+    public var clothesMask: RenderMask?
     /// Where the photo shows hair, in the same way (docs/ADR-0061). Read by
     /// ``HairRenderNode``.
     public var hairMask: RenderMask?

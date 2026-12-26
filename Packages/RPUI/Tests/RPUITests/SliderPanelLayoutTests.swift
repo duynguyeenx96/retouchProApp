@@ -54,8 +54,8 @@ struct SliderPanelLayoutTests {
             SliderPanelLayout.section(forKey: SliderPanelLayout.PanelKey.skinFix))
         #expect(panel.parameters.isEmpty)
         #expect(!panel.isLocked)
-        #expect(panel.toggles.map(\.key) == [BodySkinSync.key])
-        #expect(panel.plannedParameters == ["Đồng bộ da toàn thân"])
+        #expect(panel.toggles.map(\.key) == [BodySkinSync.faceOnlyKey])
+        #expect(panel.plannedParameters == ["Chỉ làm da mặt"])
 
         var state = EditState()
         #expect(panel.activeParameterCount(in: state) == 0)
@@ -67,7 +67,7 @@ struct SliderPanelLayoutTests {
         #expect(panel.isNeutral(in: state))
         #expect(SliderPanelLayout.sections(touchedBy: state.sections).isEmpty)
 
-        BodySkinSync(isOn: true).write(into: &state)
+        BodySkinSync(isOn: false).write(into: &state)
         #expect(panel.activeParameterCount(in: state) == 1)
         #expect(!panel.isNeutral(in: state))
         #expect(SliderPanelLayout.sections(touchedBy: state.sections).map(\.title) == ["Sửa da"])

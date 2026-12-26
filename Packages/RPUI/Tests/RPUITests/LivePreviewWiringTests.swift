@@ -201,15 +201,15 @@ struct LivePreviewWiringTests {
         let toggle = try #require(panel.toggles.first)
 
         #expect(!model.isToggleOn(toggle.key, in: panel.storageKey))
-        #expect(BodySkinSync(model.activeEditState).isOn == false)
+        #expect(BodySkinSync(model.activeEditState).isOn)
 
         model.setToggle(toggle.key, in: panel.storageKey, to: true)
         #expect(model.isToggleOn(toggle.key, in: panel.storageKey))
-        #expect(BodySkinSync(model.activeEditState).isOn, "the row wrote a key nothing reads")
+        #expect(!BodySkinSync(model.activeEditState).isOn, "the row wrote a key nothing reads")
         #expect(!model.activeEditState.isDefault)
 
         model.setToggle(toggle.key, in: panel.storageKey, to: false)
-        #expect(BodySkinSync(model.activeEditState).isOn == false)
+        #expect(BodySkinSync(model.activeEditState).isOn)
         #expect(model.activeEditState.isDefault, "off left a false behind")
 
         // "Đặt lại" clears this panel's switch only.
@@ -218,7 +218,7 @@ struct LivePreviewWiringTests {
         BackgroundLock(isOn: true).write(into: &withLock)
         model.replaceActiveEditState(withLock)
         model.resetSection(panel)
-        #expect(BodySkinSync(model.activeEditState).isOn == false)
+        #expect(BodySkinSync(model.activeEditState).isOn)
         #expect(
             BackgroundLock(model.activeEditState).isOn,
             "resetting Sửa da cleared Khoá nền, which shares the namespace")

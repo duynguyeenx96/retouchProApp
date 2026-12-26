@@ -94,6 +94,8 @@ public final class LivePreviewController {
     public private(set) var bodySkinMask: RenderMask?
     /// Where the open shot shows hair (docs/ADR-0061), or `nil`: none, or not known yet.
     public private(set) var hairMask: RenderMask?
+    /// Where it shows clothes: a sleeve before the face is not skin (docs/ADR-0068).
+    public private(set) var clothesMask: RenderMask?
     /// Mean coverage of ``bodySkinMask`` over the frame, for the status line and
     /// the log. `nil` when no mask was computed.
     public private(set) var bodySkinCoverageFraction: Double?
@@ -557,6 +559,7 @@ public final class LivePreviewController {
                 invalidate()
             }
             guard RPEngineFeatureFlags.bodySkinSync else { return }
+            if openContentHash == contentHash { clothesMask = parts?.covering }
             result = try await Task.detached(priority: .userInitiated) {
                 try BodySkinFinder.mask(
                     image: source, faces: faces, subject: prior, parts: parts)
@@ -697,6 +700,7 @@ public final class LivePreviewController {
         skinPaint = nil
         bodySkinMask = nil
         hairMask = nil
+        clothesMask = nil
         bodySkinCoverageFraction = nil
         bodySkinUsedSubjectMask = false
         subjectMask = nil
@@ -790,6 +794,7 @@ public final class LivePreviewController {
         request.bodySkinMask = BodySkinSync.mask(
             for: editState, bodySkinMask: kept(bodySkinMask, "skin"))
         request.hairMask = kept(hairMask, "hair")
+        request.clothesMask = clothesMask
         request.forgetErased(erasedArea, imageSize: sourceSize)
         request.fills = fills
         request.gateMasks += BackgroundLock.gateMasks(
@@ -864,6 +869,7 @@ public final class LivePreviewController {
             subjectMask: shotMasksReady ? subjectMask : nil,
             bodySkinMask: shotMasksReady ? bodySkinMask : nil,
             hairMask: shotMasksReady ? hairMask : nil,
+            clothesMask: shotMasksReady ? clothesMask : nil,
             localCoverage: localCoverage.compactMapValues(\.mask))
     }
 

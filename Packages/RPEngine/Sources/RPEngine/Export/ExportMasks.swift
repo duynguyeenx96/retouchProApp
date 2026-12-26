@@ -78,6 +78,8 @@ public struct ExportMasks: Sendable, Equatable {
     public var bodySkinMask: RenderMask?
     /// Where the photo shows hair (docs/ADR-0061), or `nil`.
     public var hairMask: RenderMask?
+    /// Where it shows clothes (docs/ADR-0068), or `nil`.
+    public var clothesMask: RenderMask?
     /// Where each of the document's masks works (docs/ADR-0065).
     public var localCoverage: [LocalMask.ID: RenderMask]
     /// What stands in the place of deleted objects (docs/ADR-0066).
@@ -89,6 +91,7 @@ public struct ExportMasks: Sendable, Equatable {
         subjectMask: RenderMask? = nil,
         bodySkinMask: RenderMask? = nil,
         hairMask: RenderMask? = nil,
+        clothesMask: RenderMask? = nil,
         localCoverage: [LocalMask.ID: RenderMask] = [:],
         fills: [EraseFill] = []
     ) {
@@ -97,6 +100,7 @@ public struct ExportMasks: Sendable, Equatable {
         self.subjectMask = subjectMask
         self.bodySkinMask = bodySkinMask
         self.hairMask = hairMask
+        self.clothesMask = clothesMask
         self.localCoverage = localCoverage
         self.fills = fills
     }
@@ -108,7 +112,8 @@ public struct ExportMasks: Sendable, Equatable {
 
     /// `true` when a mask needs ``referenceSize`` to be placed.
     public var hasRasterMasks: Bool {
-        subjectMask != nil || bodySkinMask != nil || hairMask != nil || !localCoverage.isEmpty
+        subjectMask != nil || bodySkinMask != nil || hairMask != nil || clothesMask != nil
+            || !localCoverage.isEmpty
     }
 
     /// Tolerance of the aspect check, in **reference** pixels: rounding a
@@ -155,6 +160,7 @@ public struct ExportMasks: Sendable, Equatable {
             subjectMask: map(subjectMask),
             bodySkinMask: map(bodySkinMask),
             hairMask: map(hairMask),
+            clothesMask: map(clothesMask),
             localCoverage: localCoverage.compactMapValues(map), fills: fills)
     }
 }
@@ -193,6 +199,7 @@ final class ExportMaskResolver: @unchecked Sendable {
         var gateMasks: [any RenderGateMask] = []
         var bodySkinMask: RenderMask?
         var hairMask: RenderMask?
+        var clothesMask: RenderMask?
         var skinRegion: SkinRegionCoverage?
         var skinPaint: SkinPaintCoverage?
         var localMasks: [LocalMaskLayer] = []
@@ -218,6 +225,7 @@ final class ExportMaskResolver: @unchecked Sendable {
         // Body skin: the exact call `LivePreviewController.renderRequest` makes.
         resolved.bodySkinMask = BodySkinSync.mask(for: editState, bodySkinMask: masks.bodySkinMask)
         if resolved.bodySkinMask != nil { resolved.applied.append("bodySkin") }
+        resolved.clothesMask = masks.clothesMask
         if RPEngineFeatureFlags.hairSliders, !HairSliders(editState).isIdentity,
             let hair = masks.hairMask
         {

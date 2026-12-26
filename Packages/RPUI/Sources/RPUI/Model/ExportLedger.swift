@@ -26,7 +26,7 @@ public enum ExportRepeatPolicy: String, CaseIterable, Hashable, Sendable {
 struct ExportLedger: Sendable {
     /// Bump when the renderer changes what the same edits look like, so photos
     /// exported before the change are not taken for finished.
-    static let renderVersion = 2
+    static let renderVersion = 3
 
     let store: ProjectStore
     let settings: ExportSettings

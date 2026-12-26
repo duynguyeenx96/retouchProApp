@@ -119,6 +119,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     /// Costs nothing until it is encoded — `MaskRasteriser` allocates on first
     /// `encode`, not on `init`.
     private let bodyMask: MaskRasteriser
+    private let clothesMask: MaskRasteriser
     private let compositePipeline: any MTLComputePipelineState
     private let tone: SkinToneLayers
     /// The skin area with the user's corrections, allocated on first use.
@@ -277,6 +278,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         self.guidedFilter = try GuidedFilter(context: context)
         self.skinMask = try MaskRasteriser(kind: .skin, context: context)
         self.bodyMask = try MaskRasteriser(wholeFrame: context)
+        self.clothesMask = try MaskRasteriser(wholeFrame: context)
         self.compositePipeline = try context.computePipeline("rp_skin_composite")
         self.tone = try SkinToneLayers(context: context)
         self.band = SkinBandLayer(context: context)
@@ -391,7 +393,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
             + (toneArea.map { $0.width * $0.height } ?? 0)
         lock.unlock()
         return layers + gated + tone.allocatedBytes + band.allocatedBytes
-            + skinMask.allocatedBytes + bodyMask.allocatedBytes
+            + skinMask.allocatedBytes + bodyMask.allocatedBytes + clothesMask.allocatedBytes
     }
 
     public func releaseIntermediates() {
@@ -411,6 +413,7 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         band.releaseIntermediates()
         skinMask.releaseIntermediates()
         bodyMask.releaseIntermediates()
+        clothesMask.releaseIntermediates()
     }
 
     /// The intermediates from the most recent `encode`, so the golden harness can
@@ -552,16 +555,19 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
         // no meaning without a face.
         var maskTexture = faceCoverage
         cache.lastUnionUsed = false
-        if RPEngineFeatureFlags.bodySkinSync, let body = request.bodySkinMask,
-            let faceCoverage
-        {
-            if let bodyCoverage = try bodyMask.encode(
-                into: commandBuffer, masks: [body], width: source.width,
-                height: source.height)
-            {
+        if RPEngineFeatureFlags.bodySkinSync, let faceCoverage {
+            func whole(_ mask: RenderMask?, _ by: MaskRasteriser) throws -> (any MTLTexture)? {
+                guard let mask else { return nil }
+                return try by.encode(
+                    into: commandBuffer, masks: [mask], width: source.width,
+                    height: source.height)
+            }
+            let body = try whole(request.bodySkinMask, bodyMask)
+            let clothes = try whole(request.clothesMask, clothesMask)
+            if body != nil || clothes != nil {
                 maskTexture = try encodeUnion(
-                    into: commandBuffer, faceCoverage: faceCoverage,
-                    bodyCoverage: bodyCoverage, cache: cache)
+                    into: commandBuffer, faceCoverage: faceCoverage, bodyCoverage: body,
+                    clothes: clothes, cache: cache)
                 cache.lastUnionUsed = true
             }
         }
@@ -843,15 +849,19 @@ public final class SkinRenderNode: RenderNode, @unchecked Sendable {
     /// (`BodySkinFinder`).
     private func encodeUnion(
         into commandBuffer: any MTLCommandBuffer, faceCoverage: any MTLTexture,
-        bodyCoverage: any MTLTexture, cache: Cache
+        bodyCoverage: (any MTLTexture)?, clothes: (any MTLTexture)?, cache: Cache
     ) throws -> any MTLTexture {
         let pipeline = try context.computePipeline("rp_body_skin_union")
         let output = try cache.union()
         guard let encoder = commandBuffer.makeComputeCommandEncoder() else { return faceCoverage }
         encoder.setComputePipelineState(pipeline)
         encoder.setTexture(faceCoverage, index: 0)
-        encoder.setTexture(bodyCoverage, index: 1)
+        // What is not there is not read, but something has to be bound.
+        encoder.setTexture(bodyCoverage ?? faceCoverage, index: 1)
         encoder.setTexture(output, index: 2)
+        encoder.setTexture(clothes ?? faceCoverage, index: 3)
+        var has = SIMD2<UInt32>(bodyCoverage == nil ? 0 : 1, clothes == nil ? 0 : 1)
+        encoder.setBytes(&has, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 0)
         let dispatch = MetalContext.threadgroups(
             forWidth: output.width, height: output.height, pipeline: pipeline)
         encoder.dispatchThreadgroups(

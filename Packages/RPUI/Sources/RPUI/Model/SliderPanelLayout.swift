@@ -538,14 +538,14 @@ public enum SliderPanelLayout {
             phase: "Phase 6",
             toggles: [
                 PanelToggleDescriptor(
-                    key: BodySkinSync.key,
-                    label: "Đồng bộ da toàn thân",
+                    key: BodySkinSync.faceOnlyKey,
+                    label: "Chỉ làm da mặt",
                     // Both halves of the truth in one line: what it does, and
                     // that it depends on a detection which can fail. When it
                     // does fail, the panel says so on its own line
                     // (`notifiesFromNodeNamed`) — docs/ADR-0021 §UI.
                     detail:
-                        "Các thanh trượt Da tác động cả lên cổ, vai và tay. Máy tự tách da với quần "
+                        "Khi tắt, các thanh trượt Da làm cả cổ, vai và tay. Máy tự tách da với quần "
                         + "áo, nhưng đôi khi vẫn nhầm: bật Hiện vùng da để xem, rồi dùng Bớt "
                         + "vùng da để bỏ ra.")
             ],

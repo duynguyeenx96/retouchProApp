@@ -322,15 +322,13 @@ public struct PreviewMaskSource: ExportMaskSource {
             }
         }
 
-        let wantsBody =
-            RPEngineFeatureFlags.bodySkinSync
-            && BodySkinSync(editState).isOn
+        let wantsSkin = BodySkinSync.isNeeded(for: editState, strokes: strokes)
         let wantsLock =
             RPEngineFeatureFlags.backgroundLock
             && BackgroundLock(editState).isOn
         let wantsHair = RPEngineFeatureFlags.hairSliders && !HairSliders(editState).isIdentity
         let wantsLocal = editState.localMasks.contains { !$0.isNeutral }
-        guard wantsBody || wantsHair || wantsLock || wantsLocal else {
+        guard wantsSkin || wantsHair || wantsLock || wantsLocal else {
             // Only the brush: strokes are normalised and need no reference.
             return ExportMaskResult(
                 masks: ExportMasks(referenceSize: .zero, brushStrokes: strokes), notes: notes)
@@ -347,7 +345,8 @@ public struct PreviewMaskSource: ExportMaskSource {
         }
         var body: RenderMask?
         var hair: RenderMask?
-        if wantsBody || wantsHair {
+        var clothes: RenderMask?
+        if wantsSkin || wantsHair {
             do {
                 let faces = try await faceProvider.faceInputs(
                     for: image, contentHash: shot.contentHash ?? shot.id.rawValue,
@@ -355,7 +354,8 @@ public struct PreviewMaskSource: ExportMaskSource {
                 let parts = try await BodySkinFinder.parts(
                     from: subjectProvider, image: image, faces: faces, subject: subject)
                 hair = HairRenderNode.usable(parts?.hair)
-                if wantsBody {
+                if wantsSkin { clothes = parts?.covering }
+                if wantsSkin, BodySkinSync(editState).isOn {
                     body = try BodySkinFinder.mask(
                         image: image.cgImage, faces: faces, subject: subject, parts: parts
                     ).mask
@@ -379,7 +379,8 @@ public struct PreviewMaskSource: ExportMaskSource {
                 referenceSize: image.pixelSize,
                 brushStrokes: strokes,
                 subjectMask: subject,
-                bodySkinMask: body, hairMask: hair, localCoverage: local),
+                bodySkinMask: body, hairMask: hair, clothesMask: clothes,
+                localCoverage: local),
             notes: notes)
     }
 }
@@ -755,6 +756,7 @@ public final class ExportController {
                 subjectMask: built.masks.subjectMask,
                 bodySkinMask: built.masks.bodySkinMask,
                 hairMask: built.masks.hairMask,
+                clothesMask: built.masks.clothesMask,
                 localCoverage: built.masks.localCoverage)
             origin = "canvas brush + analysed"
         } else {

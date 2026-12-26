@@ -120,8 +120,9 @@ struct BodySkinSyncWiringTests {
             // The document's own switch, on (docs/ADR-0021 §UI). Since
             // 2026-09-21 the flag alone is not enough to put the mask in the
             // request: `BodySkinSync.mask(for:bodySkinMask:)` wants both.
-            var syncOn = EditState()
-            BodySkinSync(isOn: true).write(into: &syncOn)
+            let syncOn = EditState()
+            var faceOnly = EditState()
+            BodySkinSync(isOn: false).write(into: &faceOnly)
 
             await controller.open(decoded, contentHash: "flag-on", editState: syncOn)
             #expect(provider.calls == 1)
@@ -138,7 +139,7 @@ struct BodySkinSyncWiringTests {
             // flipping the toggle must not cost a re-classification — but the
             // request stops carrying it, which is the state `SkinRenderNode` has
             // always rendered as "bind the per-face coverage, byte for byte".
-            controller.update(editState: EditState())
+            controller.update(editState: faceOnly)
             #expect(controller.renderRequest.bodySkinMask == nil)
             #expect(controller.bodySkinMask != nil)
             #expect(provider.calls == 1, "flipping the switch must not re-segment")

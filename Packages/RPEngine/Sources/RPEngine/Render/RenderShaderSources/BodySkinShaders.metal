@@ -15,9 +15,14 @@ kernel void rp_body_skin_union(
     texture2d<float, access::read> faceMask [[texture(0)]],
     texture2d<float, access::read> bodyMask [[texture(1)]],
     texture2d<float, access::write> outMask [[texture(2)]],
+    texture2d<float, access::read> clothes [[texture(3)]],
+    constant uint2& has [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= outMask.get_width() || gid.y >= outMask.get_height()) { return; }
-    float u = max(faceMask.read(gid).r, bodyMask.read(gid).r);
+    // The face model takes a sleeve held to the mouth for skin; the one for clothes knows.
+    float u = faceMask.read(gid).r;
+    if (has.y != 0) { u *= 1.0 - smoothstep(0.35, 0.7, clothes.read(gid).r); }
+    if (has.x != 0) { u = max(u, bodyMask.read(gid).r); }
     outMask.write(float4(u, u, u, 1.0), gid);
 }

@@ -330,6 +330,7 @@ public final class ExportRenderer: @unchecked Sendable {
             masks, editState: job.editState, width: source.width, height: source.height)
         request.bodySkinMask = resolvedMasks.bodySkinMask
         request.hairMask = resolvedMasks.hairMask
+        request.clothesMask = resolvedMasks.clothesMask
         request.gateMasks += resolvedMasks.gateMasks
         request.skinRegion = resolvedMasks.skinRegion
         request.skinPaint = resolvedMasks.skinPaint

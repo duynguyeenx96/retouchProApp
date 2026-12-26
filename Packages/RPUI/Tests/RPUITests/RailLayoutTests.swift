@@ -256,7 +256,7 @@ struct RailLayoutTests {
         // (docs/ADR-0021 §UI), which is why it is not locked despite having no
         // parameters.
         #expect(panel("Sửa da")?.parameters.isEmpty == true)
-        #expect(panel("Sửa da")?.toggles.map(\.key) == [BodySkinSync.key])
+        #expect(panel("Sửa da")?.toggles.map(\.key) == [BodySkinSync.faceOnlyKey])
         #expect(panel("Sửa da")?.isLocked == false)
         #expect(byLabel["Răng"]?.systemImage != byLabel["Mắt"]?.systemImage)
         #expect(byLabel["Kiềm dầu"]?.systemImage != byLabel["Mịn da"]?.systemImage)
@@ -550,8 +550,8 @@ struct RailLayoutTests {
             SliderPanelLayout.section(forKey: SliderPanelLayout.PanelKey.skinFix))
         #expect(item.systemImage == panel.systemImage)
         #expect(panel.parameters.isEmpty)
-        #expect(panel.toggles.map(\.key) == [BodySkinSync.key])
-        #expect(panel.toggles.first?.label == "Đồng bộ da toàn thân")
+        #expect(panel.toggles.map(\.key) == [BodySkinSync.faceOnlyKey])
+        #expect(panel.toggles.first?.label == "Chỉ làm da mặt")
         // The copy names what goes wrong and what to do about it (ADR-0049).
         #expect(panel.toggles.first?.detail.contains("Bớt vùng da") == true)
         #expect(panel.showsSkinArea)

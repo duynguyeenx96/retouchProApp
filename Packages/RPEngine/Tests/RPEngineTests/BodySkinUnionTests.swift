@@ -180,6 +180,57 @@ struct BodySkinUnionTests {
             "every pixel the union added was inside the crop; the neck was never reached")
     }
 
+    @Test("Clothes before a face are not its skin, with the body and without it")
+    func clothesLeaveTheFace() throws {
+        guard let context = SpikeS3Support.context else { return }
+        let flags = RPEngineTestFlags.enter {
+            RPEngineFeatureFlags.enableSkinRenderGraph()
+            RPEngineFeatureFlags.bodySkinSync = true
+        }
+        defer {
+            flags.leave {
+                RPEngineFeatureFlags.bodySkinSync = false
+                RPEngineFeatureFlags.disableSkinRenderGraph()
+            }
+        }
+        let node = try SkinRenderNode(context: context)
+        var request = SkinRenderNodeTests.request(SkinRenderNodeTests.allSliders)
+        _ = try SkinRenderNodeTests.runNode(node, context: context, request: request)
+        let face = try SkinRenderNodeTests.readR8(
+            #require(node.debugFaceMask), queue: context.commandQueue)
+
+        // Clothes on the lower half; none, for certain, on the upper one.
+        let half = RenderMask(
+            width: Self.width, height: Self.height,
+            values: (0..<(Self.width * Self.height)).map {
+                $0 / Self.width >= Self.height / 2 ? 255 : 40
+            }, maskToImage: .identity)
+        request.clothesMask = half
+        func area(_ body: RenderMask?) throws -> [Double] {
+            request.bodySkinMask = body
+            _ = try SkinRenderNodeTests.runNode(node, context: context, request: request)
+            return try SkinRenderNodeTests.readR8(
+                #require(node.debugUnionMask), queue: context.commandQueue)
+        }
+        let cut = try area(nil)
+        // What the body finder calls skin is skin: it has been through the clothes.
+        let withBody = try area(Self.fullFrameMask())
+        #expect(withBody.allSatisfy { $0 > 0.99 })
+        var covered = 0
+        for y in 0..<Self.height where abs(y - Self.height / 2) > 2 {
+            for x in 0..<Self.width {
+                let i = y * Self.width + x
+                if y > Self.height / 2 {
+                    #expect(cut[i] == 0)
+                    if face[i] > 0.5 { covered += 1 }
+                } else {
+                    #expect(abs(cut[i] - face[i]) <= 1.0 / 255)
+                }
+            }
+        }
+        #expect(covered > 0)
+    }
+
     @Test("Inside the face crop the neck counts only while the body does")
     func neckComesWithTheBody() throws {
         guard let context = SpikeS3Support.context else { return }

@@ -264,8 +264,8 @@ struct ExportMasksTests {
 
         var switchOff = EditState()
         SkinRenderNodeTests.allSliders.write(into: &switchOff)
-        var switchOn = switchOff
-        BodySkinSync(isOn: true).write(into: &switchOn)
+        let switchOn = switchOff
+        BodySkinSync(isOn: false).write(into: &switchOff)
 
         // Whole frame "skin", at a half-size reference.
         let masks = ExportMasks(
