@@ -1501,6 +1501,7 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 
 - Cả bản Mac và iPhone: nền đen trung tính, chữ trắng, nút và thanh kéo màu trắng thay cho xanh mint. Mục đang chọn là một ô nổi có viền mảnh.
 - Màu chỉ còn ở chỗ mang nghĩa: xong, cảnh báo, sao, vùng cọ tô trên ảnh, histogram và các thanh màu.
+- Có menu Cài đặt (⌘, trên Mac, nút bánh răng ở danh sách dự án trên cả hai máy) để chọn giao diện Đen, Xám kiểu Lightroom, Sáng hoặc Theo máy (ADR-0064).
 - Các thanh trong "Cơ bản" và tên vùng sáng tối để tiếng Anh như Lightroom (Temp, Tint, Exposure, Contrast...), cả Mac lẫn iPhone.
 - Histogram chia năm vùng Blacks, Shadows, Midtones, Highlights, Whites theo năm thanh ánh sáng; rê chuột vào thì hiện tên và số của thanh đó.
 - Bản Mac: cột thanh kéo bên phải hẹp lại, từ 340 còn 300, nhường chỗ cho ảnh.

@@ -198,7 +198,7 @@ struct FilmstripView: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1, height: 16)
+        Rectangle().fill(RPTheme.hairlineDialog).frame(width: 1, height: 16)
     }
 
     private var emptyLabel: some View {
@@ -262,8 +262,9 @@ struct BatchSelectionBorder: View {
 
     var body: some View {
         if shotID != model.selection.activeShotID, model.selection.isSelected(shotID) {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(RPTheme.accent.opacity(0.6), lineWidth: 2)
+            Color.clear
+                .rpPicked(true, cornerRadius: cornerRadius, width: 2)
+                .opacity(0.6)
                 .overlay(alignment: .topLeading) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 13))

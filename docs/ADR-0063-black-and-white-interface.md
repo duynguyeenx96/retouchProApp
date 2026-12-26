@@ -1,6 +1,6 @@
 # ADR-0063: Black surfaces, white text, white controls
 
-Date: 2026-12-26. Status: accepted.
+Date: 2026-12-26. Status: accepted. Grey and light sets were added in ADR-0064.
 
 ## Context
 

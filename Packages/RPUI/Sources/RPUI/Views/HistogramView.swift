@@ -123,12 +123,13 @@
                 }
                 .frame(height: Self.plotHeight)
                 .frame(maxWidth: .infinity)
-                .background(RPTheme.imageBackground.opacity(0.55))
+                .background(Color(hex: 0x0D0D0D))
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .overlay {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .stroke(RPTheme.hairlineStrong, lineWidth: 1)
                 }
+                .onDarkPlate()
                 .opacity(isStale ? 0.35 : 1)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 }
                 .onContinuousHover { phase in

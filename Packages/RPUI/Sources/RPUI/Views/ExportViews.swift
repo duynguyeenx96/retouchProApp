@@ -143,7 +143,7 @@ struct PhoneExportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             Capsule()
-                .fill(Color.white.opacity(0.22))
+                .fill(RPTheme.ink(0.22, 0.25))
                 .frame(width: 36, height: 4)
                 .padding(.top, 10)
                 .padding(.bottom, 12)
@@ -240,7 +240,7 @@ struct PhoneExportSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: batch.failures.isEmpty
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : .orange)
+                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : RPTheme.warning)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(batch.headline)
                         .font(RPTheme.text(12, weight: .medium))
@@ -286,7 +286,7 @@ struct PhoneExportSheet: View {
             }
         } else if let message = exporter.lastErrorMessage {
             HStack(spacing: 8) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(RPTheme.warning)
                 Text(message)
                     .font(RPTheme.text(11.5))
                     .foregroundStyle(RPTheme.textSecondary)
@@ -390,7 +390,7 @@ struct MacExportDialog: View {
                 if let name = chrome.missingExportFolderName {
                     Text("Không thấy thư mục “\(name)” đã chọn lần trước, nên ảnh sẽ vào thư mục riêng của app.")
                         .font(RPTheme.text(11.5))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(RPTheme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.bottom, 12)
@@ -401,12 +401,12 @@ struct MacExportDialog: View {
                         HStack {
                             if progress.isThermalPaused {
                                 Image(systemName: "thermometer.high")
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(RPTheme.warning)
                             }
                             Text(progress.statusText)
                                 .font(RPTheme.text(11.5))
                                 .foregroundStyle(
-                                    progress.isThermalPaused ? .orange : RPTheme.textMono)
+                                    progress.isThermalPaused ? RPTheme.warning : RPTheme.textMono)
                                 .lineLimit(1)
                             Spacer()
                             Text("\(progress.completed) / \(progress.total)")
@@ -415,7 +415,7 @@ struct MacExportDialog: View {
                         }
                         GeometryReader { geometry in
                             ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.1))
+                                Capsule().fill(RPTheme.sliderTrack)
                                 Capsule().fill(RPTheme.accent)
                                     .frame(width: geometry.size.width * progress.fraction)
                             }
@@ -438,7 +438,7 @@ struct MacExportDialog: View {
                 } else if let message = exporter.lastErrorMessage {
                     HStack(spacing: 8) {
                         Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(RPTheme.warning)
                         Text(message)
                             .font(RPTheme.text(11.5))
                             .foregroundStyle(RPTheme.textSecondary)
@@ -492,7 +492,7 @@ struct MacExportDialog: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14).strokeBorder(RPTheme.hairlineDialog, lineWidth: 1)
         }
-        .shadow(color: .black.opacity(0.6), radius: 40, y: 30)
+        .shadow(color: RPTheme.shadow(0.6, onLight: 0.27), radius: 40, y: 30)
         #if os(macOS)
             .onAppear { chrome.recallExportFolder() }
         #endif
@@ -516,7 +516,7 @@ struct MacExportDialog: View {
             HStack(spacing: 10) {
                 Image(systemName: batch.failures.isEmpty
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : .orange)
+                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : RPTheme.warning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(batch.headline)
                         .font(RPTheme.text(12, weight: .medium))

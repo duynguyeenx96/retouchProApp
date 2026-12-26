@@ -198,7 +198,7 @@ struct PhoneEditorView: View {
     /// Pulled down or tapped, it puts the sheet away.
     private var grabber: some View {
         Capsule()
-            .fill(Color.white.opacity(0.22))
+            .fill(RPTheme.ink(0.22, 0.25))
             .frame(width: 36, height: 4)
             .frame(maxWidth: .infinity)
             .padding(.top, 7)

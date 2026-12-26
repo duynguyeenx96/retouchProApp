@@ -299,10 +299,8 @@ struct PhoneLibraryView: View {
     private func selectionOverlay(for shot: Shot) -> some View {
         if isSelectingMany {
             let isSelected = model.selection.isSelected(shot.id)
-            RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(
-                    isSelected ? RPTheme.accent : Color.clear,
-                    lineWidth: 2)
+            Color.clear
+                .rpPicked(isSelected, cornerRadius: 8, width: 2)
                 .overlay(alignment: .topTrailing) {
                     Image(
                         systemName: isSelected ? "checkmark.circle.fill" : "circle"
@@ -438,7 +436,7 @@ struct PhoneLibraryView: View {
         .overlay {
             RoundedRectangle(cornerRadius: 14)
                 .strokeBorder(
-                    Color.white.opacity(0.16),
+                    RPTheme.ink(0.16, 0.25),
                     style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .padding(.horizontal, 18)
@@ -710,8 +708,8 @@ struct MacLibraryView: View {
                                         // will be selected; the old batch borders
                                         // would only contradict it.
                                         if marqueeHits.contains(shot.id) {
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .strokeBorder(RPTheme.accent, lineWidth: 2)
+                                            Color.clear
+                                                .rpPicked(true, cornerRadius: 6, width: 2)
                                         }
                                     } else {
                                         BatchSelectionBorder(model: model, shotID: shot.id, cornerRadius: 6)
@@ -869,7 +867,7 @@ struct MacLibraryView: View {
         }
         .padding(.vertical, 5)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.white.opacity(0.05)).frame(height: 1)
+            Rectangle().fill(RPTheme.hairline).frame(height: 1)
         }
         .help(help ?? "")
     }

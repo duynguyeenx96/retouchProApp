@@ -20,6 +20,9 @@ public struct ProjectsView: View {
     /// index) means the dialog can name the project and count its photos, and a
     /// reload underneath cannot make it point at a different row.
     @State private var pendingDeletion: ProjectEntry?
+    #if !os(macOS)
+        @State private var isShowingSettings = false
+    #endif
 
     public init(cache: PreviewImageCache, open: @escaping (URL) -> Void) {
         self.cache = cache
@@ -65,7 +68,6 @@ public struct ProjectsView: View {
             .refreshable { await model.reload() }
         }
         .background(RPTheme.canvas)
-        .preferredColorScheme(.dark)
         .tint(RPTheme.accent)
         #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
@@ -141,6 +143,7 @@ public struct ProjectsView: View {
                     .foregroundStyle(RPTheme.textTertiary)
             }
             Spacer()
+            settingsButton
             Button {
                 newProjectName = model.suggestedProjectName
                 isNamingProject = true
@@ -158,6 +161,30 @@ public struct ProjectsView: View {
         .padding(.horizontal, 18)
         .padding(.top, macTitleBarInset)
         .padding(.bottom, 12)
+    }
+
+    @ViewBuilder private var settingsButton: some View {
+        let label = Image(systemName: "gearshape")
+            .font(.system(size: 17))
+            .foregroundStyle(RPTheme.textBright)
+            .frame(width: 34, height: 34)
+            .background(RPTheme.fillNeutral, in: RoundedRectangle(cornerRadius: 10))
+        #if os(macOS)
+            SettingsLink { label }
+                .buttonStyle(.plain)
+                .help("Cài đặt (⌘,)")
+                .accessibilityLabel("Cài đặt")
+        #else
+            Button { isShowingSettings = true } label: { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Cài đặt")
+                .sheet(isPresented: $isShowingSettings) {
+                    SettingsView()
+                        .presentationDetents([.height(230), .medium])
+                        .presentationDragIndicator(.visible)
+                        .presentationBackground(RPTheme.sheet)
+                }
+        #endif
     }
 
     /// The window's title bar is transparent (`.hiddenTitleBar`) and the safe
@@ -237,7 +264,7 @@ private struct ProjectCard: View {
             if let problem = entry.problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
                     .font(RPTheme.text(11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(RPTheme.warning)
                     .lineLimit(2)
             }
         }

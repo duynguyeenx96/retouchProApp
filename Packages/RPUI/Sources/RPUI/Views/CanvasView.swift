@@ -1092,7 +1092,7 @@ struct CanvasView: View {
         VStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.system(size: 34))
-                .foregroundStyle(.orange)
+                .foregroundStyle(RPTheme.warning)
             Text("Không mở được ảnh này")
                 .font(RPTheme.text(14, weight: .medium))
                 .foregroundStyle(RPTheme.textSecondary)
@@ -1248,7 +1248,7 @@ private struct FaceTarget: View {
         Button(action: tap) {
             RoundedRectangle(cornerRadius: 6)
                 .stroke(
-                    isSelected ? RPTheme.accent : .white.opacity(isDimmed ? 0.2 : 0.45),
+                    .white.opacity(isSelected ? 1 : isDimmed ? 0.2 : 0.45),
                     lineWidth: isSelected ? 2 : 1)
                 .contentShape(Rectangle())
         }

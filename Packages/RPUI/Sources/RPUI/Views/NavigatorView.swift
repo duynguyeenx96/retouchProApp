@@ -176,6 +176,8 @@
         let mirror: CanvasMirror
         let imageFrame: CGRect
         let crop: CropFrame
+        @Environment(\.colorScheme) private var colorScheme
+        @AppStorage(AppAppearance.key) private var appearance = AppAppearance.dark
 
         func makeCoordinator() -> Coordinator { Coordinator(controller: controller) }
 
@@ -196,6 +198,8 @@
         func updateNSView(_ view: MTKView, context: Context) {
             context.coordinator.imageFrame = imageFrame
             context.coordinator.crop = crop
+            context.coordinator.background = RPTheme.imageBackgroundPixel(
+                colorScheme, isGrey: appearance == .grey)
             view.needsDisplay = true
         }
 
@@ -204,6 +208,7 @@
             let controller: LivePreviewController
             var imageFrame: CGRect = .zero
             var crop: CropFrame?
+            var background = SIMD4<Float>(0, 0, 0, 1)
 
             init(controller: LivePreviewController) { self.controller = controller }
 
@@ -217,7 +222,7 @@
                 var placement = PreviewPlacement(
                     destinationSize: view.drawableSize,
                     imageRect: imageFrame.applying(CGAffineTransform(scaleX: scale, y: scale)),
-                    background: RPTheme.imageBackgroundPixel)
+                    background: background)
                 placement.crop = crop
                 do {
                     let commandBuffer = try controller.renderer.makeThumbnailCommandBuffer(

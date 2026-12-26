@@ -79,7 +79,6 @@ public struct EditorView: View {
                 }
         }
         .background(RPTheme.canvas)
-        .preferredColorScheme(.dark)
         .tint(RPTheme.accent)
         // "A project is a session" (docs/ADR-0025): the tab goes into
         // `session.json` with the selection and the zoom, and the pending
@@ -167,7 +166,7 @@ public struct EditorView: View {
                 }
                 .presentationDragIndicator(.hidden)
                 .presentationBackground(RPTheme.sheet)
-                .preferredColorScheme(.dark)
+                .followsAppAppearance()
             }
         #endif
     }
@@ -307,7 +306,7 @@ public struct EditorView: View {
         if let message = model.lastErrorMessage {
             banner {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(RPTheme.warning)
                     Text(message)
                         .font(RPTheme.text(12))
                         .foregroundStyle(RPTheme.textPrimary)
@@ -330,7 +329,7 @@ public struct EditorView: View {
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(RPTheme.hairlineDialog, lineWidth: 1)
             }
-            .shadow(color: .black.opacity(0.4), radius: 12, y: 6)
+            .shadow(color: RPTheme.shadow(0.4, onLight: 0.18), radius: 12, y: 6)
             .padding(.horizontal, 12)
     }
 }

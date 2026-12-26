@@ -1,3 +1,4 @@
+import RPUI
 import SwiftUI
 
 /// Entry point for the multiplatform app (macOS 15+, iOS 18+ — iPhone only,
@@ -42,6 +43,10 @@ struct RetouchProApp: App {
             // result is the lights on a transparent strip directly above the
             // design's row.
             .windowStyle(.hiddenTitleBar)
+        #endif
+
+        #if os(macOS)
+            Settings { SettingsView() }
         #endif
     }
 }

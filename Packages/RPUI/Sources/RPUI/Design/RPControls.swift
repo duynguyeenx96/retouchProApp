@@ -444,7 +444,7 @@ struct RPSliderTrack: View {
                 Circle()
                     .fill(Color.white)
                     .frame(width: thumbSize, height: thumbSize)
-                    .shadow(color: .black.opacity(0.7), radius: 2.5, y: 1)
+                    .shadow(color: RPTheme.shadow(0.7, onLight: 0.55), radius: 2.5, y: 1)
                     .offset(x: width * fraction - thumbSize / 2)
             }
             .frame(height: geometry.size.height, alignment: .center)
@@ -757,5 +757,6 @@ struct RPFormatTag: View {
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
+            .onDarkPlate()
     }
 }

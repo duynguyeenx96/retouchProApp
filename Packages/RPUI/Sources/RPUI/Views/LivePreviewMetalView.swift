@@ -57,8 +57,9 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
     let imageFrame: CGRect
     /// What part of the photo `imageFrame` shows (docs/ADR-0031).
     var crop: CropFrame?
-    /// Canvas background, sRGB-encoded.
-    var background: SIMD4<Float> = RPTheme.imageBackgroundPixel
+    /// Which grey goes round the photo.
+    @Environment(\.colorScheme) private var colorScheme
+    @AppStorage(AppAppearance.key) private var appearance = AppAppearance.dark
     /// Called with the graph's output texture right after a redraw actually ran
     /// — **not** after a present-only pass, because a pan changes no pixel of
     /// the picture.
@@ -93,14 +94,10 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
         view.colorPixelFormat = .bgra8Unorm
         view.framebufferOnly = false
         view.autoResizeDrawable = true
-        view.clearColor = MTLClearColor(
-            red: Double(background.x), green: Double(background.y),
-            blue: Double(background.z), alpha: 1)
         #if os(macOS)
             view.layer?.isOpaque = true
         #else
             view.isOpaque = true
-            view.backgroundColor = .black
         #endif
         if let layer = view.layer as? CAMetalLayer {
             // The values in the pipeline are sRGB *code values*; say so, and let
@@ -121,7 +118,15 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
     private func update(_ view: MTKView, _ coordinator: Coordinator) {
         coordinator.imageFrameInPoints = imageFrame
         coordinator.crop = crop
+        let background = RPTheme.imageBackgroundPixel(
+            colorScheme, isGrey: appearance == .grey)
         coordinator.background = background
+        view.clearColor = MTLClearColor(
+            red: Double(background.x), green: Double(background.y),
+            blue: Double(background.z), alpha: 1)
+        #if !os(macOS)
+            view.backgroundColor = UIColor(RPTheme.imageBackground)
+        #endif
         coordinator.onDidRender = onDidRender
         view.setNeedsDisplay(view.bounds)
     }
@@ -134,7 +139,7 @@ struct LivePreviewMetalView: PlatformViewRepresentable {
         let controller: LivePreviewController
         var imageFrameInPoints: CGRect = .zero
         var crop: CropFrame?
-        var background = RPTheme.imageBackgroundPixel
+        var background = SIMD4<Float>(0, 0, 0, 1)
         var onDidRender: ((any MTLTexture) -> Void)?
         /// The controller version whose graph output is currently in the
         /// renderer's output texture.

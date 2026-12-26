@@ -372,7 +372,7 @@ struct PresetLibraryView: View {
                 Text(message)
                     .font(RPTheme.text(11.5))
                     .foregroundStyle(
-                        library.lastErrorMessage == nil ? RPTheme.textSecondary : .orange
+                        library.lastErrorMessage == nil ? RPTheme.textSecondary : RPTheme.warning
                     )
                     .lineLimit(5)
                     .fixedSize(horizontal: false, vertical: true)

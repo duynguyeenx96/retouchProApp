@@ -256,7 +256,7 @@ struct ToneCurveEditor: View {
             for point in curve.points {
                 let at = Self.position(of: point, in: plot)
                 let dot = Path(ellipseIn: CGRect(x: at.x - 4, y: at.y - 4, width: 8, height: 8))
-                context.fill(dot, with: .color(.white))
+                context.fill(dot, with: .color(RPTheme.textPrimary))
             }
         }
         .background(RPTheme.fillFaint, in: RoundedRectangle(cornerRadius: 6))

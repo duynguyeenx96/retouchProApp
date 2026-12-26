@@ -1,15 +1,14 @@
 import SwiftUI
 
-/// The app's palette, type and metrics: neutral black, white text, white controls
-/// (docs/ADR-0063). Layout and sizes come from `docs/design/SPEC.md`.
+/// The app's palette, type and metrics: neutral greys, in black with white text and
+/// controls or the other way round (docs/ADR-0063, 0064). Layout and sizes come from `docs/design/SPEC.md`.
 ///
 /// ## Why literal colours and not the semantic system ones
 ///
 /// `Color.primary` / `.background` follow the user's appearance and vibrancy
-/// settings: the editor would be a different grey on every Mac and white in Light
-/// Mode, and the surround decides how a picture reads. So the colours are spelled
-/// out here, once, without a tint of their own, and the root view pins
-/// `.preferredColorScheme(.dark)`.
+/// settings: the editor would be a different grey on every Mac, and the surround
+/// decides how a picture reads. So both sets are spelled out here, once, without a
+/// tint of their own; ``AppAppearance`` says which one is on.
 ///
 /// Colour is left for what it says something about: ``maskTint`` on the photo,
 /// ``positive``, orange for a warning, ``star``, the histogram and the tracks that
@@ -24,87 +23,108 @@ public enum RPTheme {
     // MARK: - Surfaces
 
     /// The window/canvas background on both platforms.
-    public static let canvas = Color(hex: 0x0A0A0A)
+    public static var canvas: Color { Surface.canvas.now }
     /// Toolbars, side panels, the phone tool sheet.
-    public static let chrome = Color(hex: 0x101010)
+    public static var chrome: Color { Surface.chrome.now }
     /// The macOS filmstrip.
-    public static let chromeDeep = Color(hex: 0x0C0C0C)
+    public static var chromeDeep: Color { Surface.chromeDeep.now }
     /// The iPhone export sheet.
-    public static let sheet = Color(hex: 0x121212)
+    public static var sheet: Color { Surface.sheet.now }
     /// The macOS export dialog and the banners.
-    public static let dialog = Color(hex: 0x151515)
+    public static var dialog: Color { Surface.dialog.now }
     /// Behind a photo, neutral so nothing tints the picture. The Metal canvas and
     /// the "Trước" side share it: next to a darker surround the same photo looks
-    /// lighter and more colourful.
-    public static let imageBackground = canvas
-    static let imageBackgroundPixel = SIMD4<Float>(10 / 255, 10 / 255, 10 / 255, 1)
+    /// lighter and more colourful. Mid grey in the light set, for the same reason.
+    public static var imageBackground: Color { Surface.imageBackground.now }
+    /// The same for Metal, which cannot take a `Color`.
+    static func imageBackgroundPixel(_ scheme: ColorScheme, isGrey: Bool) -> SIMD4<Float> {
+        let set = Surface.imageBackground
+        let hex = scheme == .light ? set.light : isGrey ? set.grey : set.black
+        let grey = Float(hex & 0xFF) / 255
+        return SIMD4(grey, grey, grey, 1)
+    }
 
     // MARK: - Accent
 
     /// Primary buttons, the active tab, a slider's fill, a value that is not 0.
-    public static let accent = Color.white
+    public static let accent = Color(dark: 0xFFFFFF, light: 0x161616)
     /// Text drawn *on* ``accent``.
-    public static let onAccent = Color(hex: 0x0A0A0A)
+    public static let onAccent = Color(dark: 0x0A0A0A, light: 0xFFFFFF)
     /// Where a brush has been, on the photo. Not white: that cannot be told from
     /// light skin or a white background.
     public static let maskTint = Color(hex: 0x7DE3C3)
+    /// Something went wrong or needs a look.
+    public static let warning = Color(dark: 0xFF9F0A, light: 0x9A4500)
     /// Done, picked.
-    public static let positive = Color(hex: 0x5BD6A0)
+    public static let positive = Color(dark: 0x5BD6A0, light: 0x0C6A40)
     /// The one of several that is on (`rpSelected(_:in:idle:)`): a plate lit from
     /// above, with an edge.
     static let selectedFill = LinearGradient(
-        colors: [.white.opacity(0.18), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom)
+        colors: [ink(0.18, 0.13), ink(0.10, 0.09)], startPoint: .top, endPoint: .bottom)
     static let selectedEdge = LinearGradient(
-        colors: [.white.opacity(0.22), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom)
+        colors: [ink(0.22, 0.22), ink(0.07, 0.14)], startPoint: .top, endPoint: .bottom)
 
     // MARK: - Text
 
-    public static let textPrimary = Color.white
+    public static let textPrimary = Color(dark: 0xFFFFFF, light: 0x0A0A0A)
     /// Icon glyphs on the canvas overlay and the phone top bar.
-    public static let textBright = Color(hex: 0xF2F2F2)
+    public static let textBright = Color(dark: 0xF2F2F2, light: 0x1A1A1A)
     /// A slider row's label.
-    public static let textLabel = Color(hex: 0xE4E4E4)
+    public static let textLabel = Color(dark: 0xE4E4E4, light: 0x242424)
     /// Mono captions on a thumbnail.
-    public static let textMono = Color(hex: 0xD0D0D0)
-    public static let textSecondary = Color(hex: 0xB0B0B0)
+    public static let textMono = Color(dark: 0xD0D0D0, light: 0x363636)
+    public static let textSecondary = Color(dark: 0xB0B0B0, light: 0x4C4C4C)
     /// An inactive group icon.
-    public static let textMuted = Color(hex: 0x9C9C9C)
+    public static var textMuted: Color { Surface.textMuted.now }
     /// Meta text, a zero slider value, a section caption.
-    public static let textTertiary = Color(hex: 0x858585)
+    public static var textTertiary: Color { Surface.textTertiary.now }
 
     /// `#e8c46a` — stars.
-    public static let star = Color(hex: 0xE8C46A)
+    public static let star = Color(dark: 0xE8C46A, light: 0x946800)
+    /// Under a slider's thumb, a dialog, a banner.
+    static func shadow(_ onDark: Double, onLight: Double) -> Color {
+        Color(dark: 0x000000, light: 0x000000, darkOpacity: onDark, lightOpacity: onLight)
+    }
     /// The unfilled star.
-    public static let starEmpty = Color.white.opacity(0.2)
+    public static let starEmpty = ink(0.2, 0.25)
 
     // MARK: - Lines and fills
 
-    /// `rgba(255,255,255,.06)` — the hairline under a toolbar / between panels.
-    public static let hairline = Color.white.opacity(0.06)
-    /// `rgba(255,255,255,.07)` — the phone sheet's borders and neutral buttons.
-    public static let hairlineStrong = Color.white.opacity(0.07)
-    /// `rgba(255,255,255,.09)` — the dialog border and the toolbar divider.
-    public static let hairlineDialog = Color.white.opacity(0.09)
-    /// `rgba(255,255,255,.13)` — an unfilled slider track.
-    public static let sliderTrack = Color.white.opacity(0.13)
-    /// `rgba(255,255,255,.06/.07/.08)` — neutral chip / button fills.
-    public static let fillNeutral = Color.white.opacity(0.07)
-    public static let fillNeutralSoft = Color.white.opacity(0.06)
-    public static let fillNeutralStrong = Color.white.opacity(0.08)
-    /// `rgba(255,255,255,.04)` — the footnote card and the progress card.
-    public static let fillFaint = Color.white.opacity(0.04)
+    /// White on black, black on white, that much of it.
+    static func ink(_ dark: Double, _ light: Double) -> Color {
+        Color(dark: 0xFFFFFF, light: 0x000000, darkOpacity: dark, lightOpacity: light)
+    }
+
+    /// The hairline under a toolbar / between panels.
+    public static let hairline = ink(0.06, 0.10)
+    /// The phone sheet's borders and neutral buttons.
+    public static let hairlineStrong = ink(0.07, 0.13)
+    /// The dialog border and the toolbar divider.
+    public static let hairlineDialog = ink(0.09, 0.14)
+    /// An unfilled slider track.
+    public static let sliderTrack = ink(0.13, 0.20)
+    /// Neutral chip / button fills.
+    public static let fillNeutral = ink(0.07, 0.07)
+    public static let fillNeutralSoft = ink(0.06, 0.055)
+    public static let fillNeutralStrong = ink(0.08, 0.09)
+    /// The footnote card and the progress card.
+    public static let fillFaint = ink(0.04, 0.04)
     /// A translucent canvas-overlay pill.
-    public static let overlayPill = Color(hex: 0x0A0A0A, opacity: 0.72)
+    public static let overlayPill = Color(
+        dark: 0x0A0A0A, light: 0xFAFAFA, darkOpacity: 0.72, lightOpacity: 0.80)
     /// The "Trước" badge.
-    public static let overlayBadge = Color(hex: 0x0A0A0A, opacity: 0.78)
-    /// `rgba(255,255,255,.14)` — the border of an unselected overlay pill.
-    public static let overlayPillBorder = Color.white.opacity(0.14)
+    public static let overlayBadge = Color(
+        dark: 0x0A0A0A, light: 0xFAFAFA, darkOpacity: 0.78, lightOpacity: 0.86)
+    /// The border of an unselected overlay pill.
+    public static let overlayPillBorder = ink(0.14, 0.16)
     /// The scrim behind the iPhone export sheet.
-    public static let scrim = Color(hex: 0x000000, opacity: 0.62)
+    public static let scrim = Color(
+        dark: 0x000000, light: 0x000000, darkOpacity: 0.62, lightOpacity: 0.40)
     /// The scrim behind the macOS export dialog.
-    public static let scrimMac = Color(hex: 0x000000, opacity: 0.55)
+    public static let scrimMac = Color(
+        dark: 0x000000, light: 0x000000, darkOpacity: 0.55, lightOpacity: 0.35)
     /// A thumbnail before its pixels arrive.
-    public static let thumbnailPlaceholder = Color(hex: 0x1A1A1A)
+    public static var thumbnailPlaceholder: Color { Surface.thumbnailPlaceholder.now }
     /// The dimming applied to a locked (Phase 5) group.
     public static let lockedOpacity: Double = 0.38
 
@@ -175,6 +195,30 @@ public enum RPTheme {
     }
 }
 
+/// A colour that also differs between the black and the grey dark set.
+private struct Surface {
+    let black, grey, light: UInt32
+    private let onBlack, onGrey: Color
+
+    init(black: UInt32, grey: UInt32, light: UInt32) {
+        (self.black, self.grey, self.light) = (black, grey, light)
+        onBlack = Color(dark: black, light: light)
+        onGrey = Color(dark: grey, light: light)
+    }
+
+    var now: Color { DarkSurfaces.shared.isGrey ? onGrey : onBlack }
+
+    static let canvas = Surface(black: 0x0A0A0A, grey: 0x262626, light: 0xE4E4E4)
+    static let chrome = Surface(black: 0x101010, grey: 0x2E2E2E, light: 0xF2F2F2)
+    static let chromeDeep = Surface(black: 0x0C0C0C, grey: 0x242424, light: 0xEBEBEB)
+    static let sheet = Surface(black: 0x121212, grey: 0x303030, light: 0xF4F4F4)
+    static let dialog = Surface(black: 0x151515, grey: 0x343434, light: 0xFAFAFA)
+    static let imageBackground = Surface(black: 0x0A0A0A, grey: 0x555555, light: 0xB4B4B4)
+    static let textMuted = Surface(black: 0x9C9C9C, grey: 0xB0B0B0, light: 0x5C5C5C)
+    static let textTertiary = Surface(black: 0x858585, grey: 0xA0A0A0, light: 0x606060)
+    static let thumbnailPlaceholder = Surface(black: 0x1A1A1A, grey: 0x3A3A3A, light: 0xCCCCCC)
+}
+
 extension Color {
     /// `Color(hex: 0x7DE3C3)`, without a per-channel division at every call site.
     init(hex: UInt32, opacity: Double = 1) {
@@ -185,9 +229,45 @@ extension Color {
             blue: Double(hex & 0xFF) / 255,
             opacity: opacity)
     }
+
+    /// One colour in each set, picked where it is drawn.
+    init(dark: UInt32, light: UInt32, darkOpacity: Double = 1, lightOpacity: Double = 1) {
+        #if os(macOS)
+            let (d, l) = (
+                NSColor(Color(hex: dark, opacity: darkOpacity)),
+                NSColor(Color(hex: light, opacity: lightOpacity))
+            )
+            self.init(
+                nsColor: NSColor(name: nil) {
+                    $0.bestMatch(from: [.aqua, .darkAqua]) == .aqua ? l : d
+                })
+        #else
+            let (d, l) = (
+                UIColor(Color(hex: dark, opacity: darkOpacity)),
+                UIColor(Color(hex: light, opacity: lightOpacity))
+            )
+            self.init(uiColor: UIColor { $0.userInterfaceStyle == .light ? l : d })
+        #endif
+    }
 }
 
 extension View {
+    /// Round the picture that is picked. The second line keeps the first one visible on a
+    /// photo of its own colour.
+    func rpPicked(_ isOn: Bool, cornerRadius: CGFloat, width: CGFloat) -> some View {
+        overlay {
+            if isOn {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(RPTheme.accent, lineWidth: width)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: max(0, cornerRadius - width))
+                            .strokeBorder(RPTheme.onAccent, lineWidth: 1)
+                            .padding(width)
+                    }
+            }
+        }
+    }
+
     /// The plate behind one of several choices: raised with an edge when it is on,
     /// ``RPTheme/selectedFill``, otherwise `idle`.
     func rpSelected(_ isOn: Bool, in shape: some InsettableShape, idle: Color = .clear)

@@ -67,10 +67,8 @@ public struct RetouchProRootView: View {
                 editorScreen(for: route)
             }
         }
-        // The approved design is a fixed dark surface — see ``RPTheme``. Pinned here, once, rather than by each
-        // screen: a photo editor whose surround follows the system appearance
-        // would show the same picture against two different greys.
-        .preferredColorScheme(.dark)
+        // Once, here, rather than by each screen (docs/ADR-0064).
+        .followsAppAppearance()
         .tint(RPTheme.accent)
         .background(RPTheme.canvas)
         // Leaving a project releases its textures **whoever popped the stack**.
@@ -160,7 +158,7 @@ public struct RetouchProRootView: View {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.largeTitle)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(RPTheme.warning)
                     Text("Không mở được dự án này")
                         .font(RPTheme.text(15, weight: .semibold))
                         .foregroundStyle(RPTheme.textPrimary)

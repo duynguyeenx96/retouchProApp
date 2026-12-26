@@ -37,11 +37,7 @@ struct RPThumbnail<Caption: View>: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-        .overlay {
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(
-                    isSelected ? RPTheme.accent : .clear, lineWidth: selectionWidth)
-        }
+        .rpPicked(isSelected, cornerRadius: cornerRadius, width: selectionWidth)
         .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
     }
 }
@@ -78,7 +74,7 @@ struct RPThumbnailCaption: View {
             if flag != .unflagged {
                 Image(systemName: flag == .pick ? "flag.fill" : "xmark")
                     .font(.system(size: fontSize, weight: .bold))
-                    .foregroundStyle(flag == .pick ? RPTheme.positive : .orange)
+                    .foregroundStyle(flag == .pick ? RPTheme.positive : RPTheme.warning)
             }
             Text(name)
                 .font(RPTheme.mono(fontSize))
@@ -94,6 +90,7 @@ struct RPThumbnailCaption: View {
         .padding(.vertical, 3)
         .frame(maxWidth: .infinity)
         .background(hasBackground ? Color.black.opacity(0.55) : .clear)
+        .transformEnvironment(\.colorScheme) { if hasBackground { $0 = .dark } }
     }
 }
 
