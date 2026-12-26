@@ -259,8 +259,9 @@ public final class LocalMaskBuilder: @unchecked Sendable {
         let found = sources.bodySkin.map { sampled([$0]) }
         for i in hair.indices {
             // The face model sees strands the other does not, and takes a bright shoulder
-            // for hair now and then.
-            hair[i] = max(hair[i], strands[i] * (1 - min(1, max(0, (skin[i] - 0.7) / 0.2))))
+            // or a sleeve for hair now and then.
+            let sure = max(skin[i], covering[i])
+            hair[i] = max(hair[i], strands[i] * (1 - min(1, max(0, (sure - 0.7) / 0.2))))
             if let found { skin[i] = max(skin[i] * 0.5, found[i]) }
             let sum = hair[i] + skin[i] + covering[i] + face[i]
             guard sum > 0.05 else {

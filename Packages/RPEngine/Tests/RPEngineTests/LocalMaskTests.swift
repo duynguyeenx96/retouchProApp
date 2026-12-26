@@ -102,6 +102,7 @@ struct LocalMaskEngineTests {
         let sleeve = CGRect(x: 10, y: 40, width: 30, height: 40)
         var face = Self.face(at: 25)
         face.masks[.skin] = Self.block(CGRect(x: 15, y: 22, width: 20, height: 26))
+        face.masks[.hair] = Self.block(CGRect(x: 15, y: 50, width: 6, height: 10))
         let builder = LocalMaskBuilder(
             LocalMaskSources(
                 image: Self.image,
@@ -113,6 +114,7 @@ struct LocalMaskEngineTests {
         let clothes = builder.coverage(of: LocalMask(parts: [MaskPart(.clothes, person: 0)]))
         let skin = builder.coverage(of: LocalMask(parts: [MaskPart(.faceSkin, person: 0)]))
         #expect(Self.value(clothes, 25, 45) == 255 && Self.value(clothes, 25, 30) == 0)
+        #expect(Self.value(clothes, 18, 55) == 255, "the face model's hair on the sleeve")
         #expect(Self.value(skin, 25, 45) == 0 && Self.value(skin, 25, 30) == 255)
     }
 
