@@ -114,6 +114,10 @@ public struct ExportSettings: Sendable, Equatable, Codable {
     /// a number and gets a downscale-before-render, recorded in
     /// ``ExportResult/notes``.
     public var maximumRenderPixels: Int?
+    /// `true`: nothing of the original's camera information, and the time of the export as
+    /// the time of the photo (docs/ADR-0067). `nil`, not `false`, when it is kept, so that
+    /// files exported before this existed are still recognised by their settings.
+    public var dropsSourceInfo: Bool?
 
     public init(
         format: Format = .jpeg,
@@ -123,7 +127,8 @@ public struct ExportSettings: Sendable, Equatable, Codable {
         sharpen: Double = 0,
         colorProfile: ColorProfile = .sRGB,
         namingTemplate: String = ExportNaming.defaultTemplate,
-        maximumRenderPixels: Int? = nil
+        maximumRenderPixels: Int? = nil,
+        dropsSourceInfo: Bool? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -133,6 +138,7 @@ public struct ExportSettings: Sendable, Equatable, Codable {
         self.colorProfile = colorProfile
         self.namingTemplate = namingTemplate
         self.maximumRenderPixels = maximumRenderPixels
+        self.dropsSourceInfo = dropsSourceInfo
     }
 
     /// The depth the pixel buffer is built at: 8 for JPEG whatever was asked.

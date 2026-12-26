@@ -62,6 +62,30 @@ enum ExportMetadata {
         return out
     }
 
+    /// A photo that was taken now, by nothing in particular.
+    static func fresh(at date: Date = Date(), zone: TimeZone = .current) -> [CFString: Any] {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = zone
+        func text(_ pattern: String) -> String {
+            format.dateFormat = pattern
+            return format.string(from: date)
+        }
+        let (time, offset, part) = (text("yyyy:MM:dd HH:mm:ss"), text("xxx"), text("SSS"))
+        return [
+            kCGImagePropertyExifDictionary: [
+                kCGImagePropertyExifDateTimeOriginal: time,
+                kCGImagePropertyExifDateTimeDigitized: time,
+                kCGImagePropertyExifOffsetTime: offset,
+                kCGImagePropertyExifOffsetTimeOriginal: offset,
+                kCGImagePropertyExifOffsetTimeDigitized: offset,
+                kCGImagePropertyExifSubsecTimeOriginal: part,
+            ],
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFDateTime: time],
+            kCGImagePropertyOrientation: 1,
+        ]
+    }
+
     private static func pick(_ keys: [CFString], from value: Any?) -> [CFString: Any] {
         guard let dictionary = value as? [CFString: Any] else { return [:] }
         return dictionary.filter { keys.contains($0.key) }

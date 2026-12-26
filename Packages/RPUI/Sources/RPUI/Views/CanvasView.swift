@@ -72,6 +72,8 @@ struct CanvasView: View {
     /// the brush circle. `nil` when it is elsewhere.
     @State private var healHover: CGPoint?
     @State private var retouching = RetouchHand()
+    /// ⌥ and ⌘, for the outlines of "Tẩy vết".
+    @State private var heldKeys: EventModifiers = []
     /// Why the last white-picker click did nothing. The Màu panel says it too, but
     /// the tool is on the toolbar and that panel may be shut.
     @State private var whiteRefusal: String?
@@ -153,6 +155,7 @@ struct CanvasView: View {
             // otherwise swallow every click on a face outline or a chip.
             .overlay { blemishMarksOverlay(size: geometry.size, paneSize: content) }
             .overlay { healOverlay(size: geometry.size, paneSize: content) }
+            .onModifierKeysChanged(mask: [.option, .command]) { _, keys in heldKeys = keys }
             .overlay { brushRing(size: geometry.size, paneSize: content) }
             .overlay { lassoLine(size: geometry.size) }
             .overlay(alignment: .top) {
@@ -768,9 +771,8 @@ struct CanvasView: View {
         return warp.original(point)
     }
 
-    /// Existing spots, faint, and the brush circle under the pointer — only
-    /// while the tool is selected, so the picture is clean the rest of the
-    /// time. Drawn over the "Sau" pane and, in the dual-pane comparison, over
+    /// The brush circle under the pointer, and what was painted before while ⌥ or ⌘
+    /// is held to point at it (``EditorChrome/outlinesRetouching(option:command:)``). Drawn over the "Sau" pane and, in the dual-pane comparison, over
     /// "Trước" too (a click there means the same image point —
     /// ``BlemishBrush/imagePoint(viewPoint:paneWidth:afterPaneOriginX:imageSize:frame:)``).
     @ViewBuilder
@@ -780,7 +782,7 @@ struct CanvasView: View {
             let frame = layoutFrame(layout, in: paneSize)
             let longSide = max(original.pixelSize.width, original.pixelSize.height)
             let origins: [CGFloat] = isDualPane ? [0, paneOriginX(in: size)] : [0]
-            let spots = model.blemishSpots
+            let spots = outlinesRetouching ? model.blemishSpots : []
             let warp = spots.isEmpty ? nil : model.live?.warpMap
             ZStack(alignment: .topLeading) {
                 ForEach(Array(origins.enumerated()), id: \.offset) { index, originX in
@@ -828,6 +830,11 @@ struct CanvasView: View {
         }
     }
 
+    private var outlinesRetouching: Bool {
+        chrome?.outlinesRetouching(
+            option: heldKeys.contains(.option), command: heldKeys.contains(.command)) ?? false
+    }
+
     private var retouchHint: String {
         RetouchWords.hint(
             mode: chrome?.retouchMode ?? .remove, hasSource: chrome?.retouchAnchor != nil,
@@ -867,6 +874,8 @@ struct CanvasView: View {
                 let isEdited = index == origins.count - 1
                 RetouchOverlay(
                     strokes: model.retouchStrokes, picked: chrome?.pickedRetouch,
+                    outlinesPicked: chrome?.changesPickedRetouch ?? false,
+                    outlinesAll: outlinesRetouching,
                     hidden: hidden, painting: painting, paintRadius: healRadius, source: source,
                     map: { point in
                         let pixel = CGPoint(x: point.x * longSide, y: point.y * longSide)

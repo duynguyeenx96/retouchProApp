@@ -179,6 +179,12 @@ public final class EditorChrome {
     /// What the next press is for, as if ⌥ or ⌘ were down: the phone's panel sets it
     /// (docs/ADR-0054). Good for one press.
     var retouchTap = RetouchPress.Key.none
+    /// What was painted before is outlined only while a press would pick it or take it
+    /// away: over a finished place the lines hide the result (docs/ADR-0053).
+    func outlinesRetouching(option: Bool, command: Bool) -> Bool {
+        if command || retouchTap == .command { return true }
+        return (option || retouchTap == .option) && !retouchMode.picksSource
+    }
     @ObservationIgnored var triedSources: [CGVector] = []
     public var libraryFilter: LibraryFilter = .all
     /// The macOS sidebar's "★ 3+" chip.

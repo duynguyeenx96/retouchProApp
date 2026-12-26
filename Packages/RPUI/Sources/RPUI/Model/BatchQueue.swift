@@ -66,6 +66,9 @@ public struct BatchExportItem: Sendable {
     public var finishedFile: (@Sendable () -> URL?)?
     /// Called with what was rendered once the file is on disk.
     public var didExport: (@Sendable (ExportJob, ExportResult) -> Void)?
+    /// Takes the finished file, new or from an earlier run, where it belongs. A photo that
+    /// does not get there has failed.
+    public var deliver: (@Sendable (URL) async throws -> Void)?
 
     public init(
         shotID: ShotID, fileName: String,
@@ -104,6 +107,8 @@ public struct BatchExportSummary: Hashable, Sendable {
     public var total: Int
     public var folder: URL
     public var milliseconds: Double
+    /// The files are in the photo library too.
+    public var isInPhotos = false
 
     public init(
         exported: [ExportSummary], alreadyDone: [URL] = [], failures: [BatchExportFailure],
@@ -127,12 +132,15 @@ public struct BatchExportSummary: Hashable, Sendable {
     /// "Đã xuất 3/3 ảnh" · "Đã xuất 2/3 ảnh · 1 lỗi" · "Đã dừng — xuất 2/5 ảnh"
     public var headline: String {
         if total > 0, alreadyDone.count == total {
-            return "\(total) ảnh đã xuất từ trước, không có gì thay đổi"
+            return isInPhotos
+                ? "\(total) ảnh đã có trong Photos, không có gì thay đổi"
+                : "\(total) ảnh đã xuất từ trước, không có gì thay đổi"
         }
         var text =
             wasCancelled
-            ? "Đã dừng — xuất \(succeededCount)/\(total) ảnh"
-            : "Đã xuất \(succeededCount)/\(total) ảnh"
+            ? "Đã dừng — \(isInPhotos ? "lưu" : "xuất") \(succeededCount)/\(total) ảnh"
+            : "\(isInPhotos ? "Đã lưu" : "Đã xuất") \(succeededCount)/\(total) ảnh"
+        if isInPhotos { text += " vào Photos" }
         if !alreadyDone.isEmpty { text += " · \(alreadyDone.count) ảnh đã có sẵn" }
         if !failures.isEmpty { text += " · \(failures.count) lỗi" }
         return text
@@ -300,6 +308,7 @@ public final class BatchQueue {
                 switch prepared {
                 case .job(let made): job = made
                 case .alreadyDone(let url):
+                    try await item.deliver?(url)
                     alreadyDone.append(url)
                     onProgress(
                         ExportProgress(
@@ -312,6 +321,7 @@ public final class BatchQueue {
                     item.didExport?(job, result)
                     return result
                 }.value
+                try await item.deliver?(result.url)
                 let summary = ExportSummary(
                     url: result.url, byteCount: result.byteCount, pixelSize: result.pixelSize,
                     milliseconds: result.timings.total, notes: result.notes)

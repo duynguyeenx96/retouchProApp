@@ -32,10 +32,10 @@ enum RetouchWords {
             }
         }
         if mode == .remove {
-            return "Xoá · bấm hoặc tô trùm lên vết · giữ ⌥ và bấm để bỏ một vết · [ ] đổi cỡ"
+            return "Xoá · bấm hoặc tô trùm lên vết · giữ ⌥ để thấy các vết, bấm vào để bỏ · [ ] đổi cỡ"
         }
         if mode == .hair {
-            return "Tóc con · tô dọc theo tóc, trùm lên các sợi bay · giữ ⌥ và bấm để bỏ một vết · [ ] đổi cỡ"
+            return "Tóc con · tô dọc theo tóc, trùm lên các sợi bay · giữ ⌥ để thấy các vết, bấm vào để bỏ · [ ] đổi cỡ"
         }
         if hasSource {
             return "\(mode.title) · tô lên vết, mẫu lấy từ chỗ có dấu cộng · giữ ⌥ và bấm để đổi mẫu"
@@ -71,11 +71,11 @@ enum RetouchWords {
             touch
             ? [
                 "Một ngón để tô, hai ngón để phóng to và kéo ảnh.",
-                "Muốn sửa một vết cũ thì bấm Chọn vết rồi chạm vào nó, sau đó kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
+                "Muốn sửa một vết cũ thì bấm Chọn vết cho viền hiện lên rồi chạm vào nó, sau đó kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
             ]
             : [
                 "Phím [ và ] đổi cỡ cọ. Cuộn để di chuyển ảnh, giữ ⌥ và cuộn để phóng to.",
-                "Phím ⌫ bỏ vết vừa tô. Muốn sửa một vết cũ thì giữ ⌘ và bấm vào nó, rồi kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
+                "Phím ⌫ bỏ vết vừa tô. Muốn sửa một vết cũ thì giữ ⌘ cho viền hiện lên và bấm vào nó, rồi kéo vòng lấy mẫu, đổi kiểu hoặc đổi cỡ.",
             ]
         if mode == .hair {
             // It has nothing to drag.
@@ -85,8 +85,8 @@ enum RetouchWords {
         case .remove, .hair:
             lines.append(
                 touch
-                    ? "Bấm Bỏ một vết rồi chạm vào vết đã xoá để bỏ nó. Chạm thường thì luôn thêm vết mới."
-                    : "Giữ ⌥ và bấm vào một vết đã xoá để bỏ nó. Bấm thường thì luôn thêm vết mới.")
+                    ? "Bấm Bỏ một vết thì các vết đã xoá hiện viền, chạm vào vết nào để bỏ vết đó. Chạm thường thì luôn thêm vết mới."
+                    : "Giữ ⌥ thì các vết đã xoá hiện viền, bấm vào vết nào để bỏ vết đó. Bấm thường thì luôn thêm vết mới.")
         case .heal:
             lines.append("Mỗi lần tô đều lấy từ đúng chỗ đã \(touch ? "chọn làm nguồn" : "bấm ⌥").")
         case .clone:

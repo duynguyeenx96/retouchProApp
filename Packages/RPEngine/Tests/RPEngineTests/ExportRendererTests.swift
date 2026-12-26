@@ -390,6 +390,30 @@ struct ExportRendererTests {
         #expect((all[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
         // Upright pixels *and* orientation 1: turned once, not twice.
         #expect(try Self.decodeSize(result.url) == CGSize(width: 64, height: 96))
+
+        // For the photo library: none of it, and taken now (docs/ADR-0067).
+        let started = Date()
+        let fresh = try ExportRenderer(context: context).export(
+            ExportJob(
+                sourceURL: sourceURL,
+                settings: ExportSettings(format: format, dropsSourceInfo: true),
+                destinationDirectory: directory))
+        let freshFile = try #require(CGImageSourceCreateWithURL(fresh.url as CFURL, nil))
+        let now = try #require(
+            CGImageSourceCopyPropertiesAtIndex(freshFile, 0, nil) as? [CFString: Any])
+        let nowExif = try #require(now[kCGImagePropertyExifDictionary] as? [CFString: Any])
+        let nowTiff = now[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        let clock = DateFormatter()
+        clock.locale = Locale(identifier: "en_US_POSIX")
+        clock.dateFormat = "yyyy:MM:dd HH:mm:ss"
+        let stamp = try #require(
+            (nowExif[kCGImagePropertyExifDateTimeOriginal] as? String).flatMap(clock.date))
+        #expect(abs(stamp.timeIntervalSince(started)) < 60)
+        #expect(nowExif[kCGImagePropertyExifLensModel] == nil)
+        #expect(nowExif[kCGImagePropertyExifFNumber] == nil)
+        #expect(nowTiff?[kCGImagePropertyTIFFModel] == nil)
+        #expect(now[kCGImagePropertyGPSDictionary] == nil)
+        #expect(try Self.decodeSize(fresh.url) == CGSize(width: 64, height: 96))
     }
 
     /// Stands in for a real node's cache: holds something from the last render

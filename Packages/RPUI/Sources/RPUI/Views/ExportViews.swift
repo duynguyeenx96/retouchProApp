@@ -120,10 +120,10 @@ func exportCount(scope: ExportScope, selectedCount: Int, projectCount: Int) -> I
 ///
 /// The primary button exports the scope row's photos (the selection — the open
 /// photo unless "Chọn" picked more — or the whole project) through
-/// ``ExportController`` / ``BatchQueue``. The files land in the app's container
-/// (``ExportDestination``), which on iOS is not somewhere the user can browse —
-/// so the finished row carries a `ShareLink` over every file written, which is
-/// how the pictures get into Files, Photos or anywhere else.
+/// ``ExportController`` / ``BatchQueue``. Every finished photo goes into the photo library
+/// (docs/ADR-0067). A copy stays in the app's container (``ExportDestination``), which on
+/// iOS is not somewhere the user can browse, for the `ShareLink` in the finished row and
+/// to know what was exported already.
 struct PhoneExportSheet: View {
     @Bindable var chrome: EditorChrome
     let shot: Shot?
@@ -267,7 +267,7 @@ struct PhoneExportSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(RPTheme.positive)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(summary.fileName)
+                    Text(exporter.savesToPhotos ? "Đã lưu vào Photos" : summary.fileName)
                         .font(RPTheme.text(12, weight: .medium))
                         .foregroundStyle(RPTheme.textPrimary)
                         .lineLimit(1)
@@ -295,7 +295,7 @@ struct PhoneExportSheet: View {
             }
         } else {
             HStack {
-                Text("Xử lý on-device")
+                Text(exporter.savesToPhotos ? "Lưu thẳng vào Photos" : "Xử lý on-device")
                     .font(RPTheme.text(12))
                     .foregroundStyle(RPTheme.textTertiary)
                 Spacer()

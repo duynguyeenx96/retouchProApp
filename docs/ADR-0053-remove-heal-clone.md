@@ -46,6 +46,12 @@ the kind buttons changed the stroke just painted. So:
 * The source of Sao chép runs along with the brush from one stroke to the next until ⌥ picks
   another; each stroke of Vá starts at the picked place. Photoshop's defaults.
 
+**Nothing is drawn over what is finished** (2026-12-26). Every stroke used to keep its outline
+while the tool was on, which hid the very place the user wanted to judge, most of all after
+"Tóc con". Now the outlines show while ⌘ is held, or ⌥ with Xoá and Tóc con, or the phone's
+buttons for the same are on, and round a stroke that was picked. After Vá only the ring of the
+source stays, since it can be dragged.
+
 **The source is chosen once and stored.** The dots choose theirs at every render; a source
 the user can see and drag cannot do that, and the canvas and the export must agree.
 

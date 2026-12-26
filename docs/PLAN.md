@@ -1718,3 +1718,9 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
 - Từng vật thể trả lại được; hoàn tác được; người đã xoá không bị tính vào da, tóc, mask nữa.
 - Chỗ trống lớn nằm trên cây lá thì hơi mờ; bóng đổ phải khoanh riêng; ảnh nhỏ ở thư viện chưa hiện phần đã xoá.
 - Chưa click thử trên app thật, chưa đo trên iPhone.
+
+**Cập nhật (2026-12-26) — iPhone xuất vào Photos (ADR-0067), vết đã tẩy không còn viền**
+
+- iPhone: ảnh xuất xong được lưu thẳng vào Photos, nằm ở vị trí mới nhất. File không còn thông tin máy ảnh cũ, giờ chụp là giờ xuất. Mac vẫn xuất ra thư mục và giữ thông tin như trước.
+- Xuất lại ảnh không đổi gì thì không bị lưu hai lần. Chưa có quyền Photos thì báo ngay, không xuất.
+- "Tẩy vết": vết đã tô không còn viền che kết quả. Giữ ⌥ hoặc ⌘ (iPhone: "Bỏ một vết", "Chọn vết") thì viền mới hiện để chọn.

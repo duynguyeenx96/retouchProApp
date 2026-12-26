@@ -216,6 +216,24 @@ struct RetouchToolTests {
         #expect(chrome.pickedRetouch == nil)
     }
 
+    @Test("What was painted is outlined only while a press is to point at it")
+    func outlines() {
+        let chrome = EditorChrome()
+        chrome.macTool = .heal
+        for mode in RetouchMode.allCases {
+            chrome.retouchMode = mode
+            #expect(!chrome.outlinesRetouching(option: false, command: false))
+            #expect(chrome.outlinesRetouching(option: false, command: true))
+            // With the others ⌥ picks a place on the photo.
+            #expect(chrome.outlinesRetouching(option: true, command: false) == !mode.picksSource)
+            chrome.retouchTap = .option
+            #expect(chrome.outlinesRetouching(option: false, command: false) == !mode.picksSource)
+            chrome.retouchTap = .command
+            #expect(chrome.outlinesRetouching(option: false, command: false))
+            chrome.retouchTap = .none
+        }
+    }
+
     @Test("The size slider covers every size and comes back to the same one")
     func size() {
         for radius in [0.001, 0.006, 0.02, 0.1] {

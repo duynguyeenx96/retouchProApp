@@ -417,7 +417,8 @@ public final class ExportRenderer: @unchecked Sendable {
         do {
             try Self.encode(
                 finished, to: temporary, settings: job.settings,
-                metadata: ExportMetadata.properties(fromImageAt: job.sourceURL))
+                metadata: job.settings.dropsSourceInfo == true
+                    ? ExportMetadata.fresh() : ExportMetadata.properties(fromImageAt: job.sourceURL))
         } catch {
             try? FileManager.default.removeItem(at: temporary)
             throw error

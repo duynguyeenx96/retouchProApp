@@ -431,6 +431,19 @@ public final class ExportController {
     /// Overrides the mask source derived from `model`. Tests only.
     @ObservationIgnored
     private let maskSourceOverride: (any ExportMaskSource)?
+    /// On the phone finished photos go into the photo library (docs/ADR-0067).
+    @ObservationIgnored
+    private let saver: (any PhotoSaving)?
+    public var savesToPhotos: Bool { saver != nil }
+
+    /// What this platform does with finished photos.
+    public nonisolated static var platformSaver: (any PhotoSaving)? {
+        #if os(iOS)
+            PhotosSaver()
+        #else
+            nil
+        #endif
+    }
 
     /// Unified-log channel, so a real-device export can be followed with
     /// `devicectl device process launch --console` (docs/ADR-0015: a message
@@ -452,8 +465,10 @@ public final class ExportController {
         thermal: any ThermalStateProviding = SystemThermalState(),
         thermalPollInterval: Duration = .seconds(5),
         faceSource: (any ExportFaceSource)? = nil,
-        maskSource: (any ExportMaskSource)? = nil
+        maskSource: (any ExportMaskSource)? = nil,
+        saver: (any PhotoSaving)? = nil
     ) {
+        self.saver = saver
         self.runner = runner
         self.queue = runner.map {
             BatchQueue(runner: $0, thermal: thermal, thermalPollInterval: thermalPollInterval)
@@ -468,7 +483,8 @@ public final class ExportController {
     public static func standard(context: MetalContext? = MetalContext.shared)
         -> ExportController
     {
-        ExportController(runner: context.map { MetalExportRunner(context: $0) })
+        ExportController(
+            runner: context.map { MetalExportRunner(context: $0) }, saver: platformSaver)
     }
 
     public var isExporting: Bool { progress != nil }
@@ -531,6 +547,13 @@ public final class ExportController {
             isCancelling = false
         }
 
+        do {
+            try await saver?.prepare()
+        } catch {
+            lastErrorMessage = String(describing: error)
+            return
+        }
+
         // The open document is still saved first: `commitEditState` is a
         // no-op when nothing changed, and when something did the file on disk
         // must agree with the pixels that were just exported.
@@ -549,8 +572,11 @@ public final class ExportController {
                 folder: folder, milliseconds: 0)
             return
         }
+        var settings = options.engineSettings
+        // By its old time a photo would go far back in the library.
+        if saver != nil { settings.dropsSourceInfo = true }
         let items = makeItems(
-            shots, of: model, settings: options.engineSettings, folder: folder,
+            shots, of: model, settings: settings, folder: folder,
             repeatPolicy: options.repeatPolicy)
 
         // An `NSOpenPanel` URL carries its own sandbox extension; bracketing is
@@ -560,9 +586,10 @@ public final class ExportController {
         let scoped = folder.startAccessingSecurityScopedResource()
         defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
 
-        let summary = await queue.run(items, folder: folder) { [weak self] update in
+        var summary = await queue.run(items, folder: folder) { [weak self] update in
             self?.progress = update
         }
+        summary.isInPhotos = saver != nil
         lastBatch = summary
         lastSummary = summary.exported.last
         // One photo that failed keeps the old single-export behaviour: the
@@ -611,6 +638,7 @@ public final class ExportController {
         // the document: a stroke painted mid-export must not half-apply.
         let maskSource = maskSourceOverride ?? Self.maskSource(for: model)
         let eraser = model.live?.eraser
+        let saver = self.saver
         // The open shot's brush is the document in memory — the freshest copy,
         // whether or not the canvas has a GPU session.
         let activeStrokes = model.activeStrokes
@@ -678,6 +706,7 @@ public final class ExportController {
                     destinationDirectory: folder,
                     replacing: repeatPolicy == .replace ? ledger.replaceableFile(for: shot) : nil)
             }
+            if let saver { item.deliver = { try await saver.save($0) } }
             item.finishedFile = {
                 // Anything unreadable here means "not known to be finished":
                 // the normal path runs and reports the problem itself.

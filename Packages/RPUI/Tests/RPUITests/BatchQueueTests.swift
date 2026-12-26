@@ -381,13 +381,14 @@ struct BatchQueueTests {
         let controller: ExportController
         let destination: URL
 
-        init(shots: Int = 3) async throws {
+        init(shots: Int = 3, saver: (any PhotoSaving)? = nil) async throws {
             temp = try TempProject(shots: shots)
             model = try await EditorModel.open(bundleURL: temp.store.bundleURL)
             runner = RecordingRunner()
             faces = RecordingFaceSource()
             controller = ExportController(
-                runner: runner, thermal: ScriptedThermal([.nominal]), faceSource: faces)
+                runner: runner, thermal: ScriptedThermal([.nominal]), faceSource: faces,
+                saver: saver)
             destination = temp.root.appendingPathComponent("out", isDirectory: true)
         }
 
@@ -530,6 +531,115 @@ struct BatchQueueTests {
         let batch = try #require(harness.controller.lastBatch)
         #expect(batch.headline == "3 ảnh đã xuất từ trước, không có gì thay đổi")
         #expect(batch.files.count == 3)
+    }
+
+    // MARK: - Into the photo library
+
+    final class RecordingSaver: PhotoSaving, @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [String] = []
+        let allowed: Bool
+        let failing: Set<String>
+        var saved: [String] { lock.withLock { storage } }
+
+        init(allowed: Bool = true, failing: Set<String> = []) {
+            self.allowed = allowed
+            self.failing = failing
+        }
+        func prepare() async throws {
+            if !allowed { throw PhotosSaveError.notAllowed }
+        }
+        func save(_ file: URL) async throws {
+            if failing.contains(file.lastPathComponent) { throw PhotosSaveError.failed("đầy bộ nhớ") }
+            lock.withLock { storage.append(file.lastPathComponent) }
+        }
+    }
+
+    @Test("Every finished photo goes into the library, in order and without its old information")
+    func photosGoIntoTheLibrary() async throws {
+        let saver = RecordingSaver()
+        let harness = try await Harness(saver: saver)
+        defer { harness.cleanUp() }
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+        let batch = try #require(harness.controller.lastBatch)
+        #expect(saver.saved == batch.files.map(\.lastPathComponent))
+        #expect(saver.saved.count == 3)
+        #expect(batch.headline == "Đã lưu 3/3 ảnh vào Photos")
+        #expect(harness.runner.jobs.allSatisfy { $0.settings.dropsSourceInfo == true })
+
+        // Nothing changed: the saver is still asked, since the photo may be gone from there.
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+        #expect(harness.runner.jobs.count == 3)
+        #expect(saver.saved.count == 6)
+        #expect(
+            harness.controller.lastBatch?.headline
+                == "3 ảnh đã có trong Photos, không có gì thay đổi")
+    }
+
+    @Test("Without the right to add photos nothing is rendered, and the reason is said")
+    func refusedLibrary() async throws {
+        let harness = try await Harness(saver: RecordingSaver(allowed: false))
+        defer { harness.cleanUp() }
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+        #expect(harness.runner.jobs.isEmpty)
+        #expect(harness.controller.lastBatch == nil)
+        #expect(!harness.controller.isExporting)
+        #expect(harness.controller.lastErrorMessage == PhotosSaveError.notAllowed.description)
+    }
+
+    @Test("A photo the library did not take is a failure, and the others go on")
+    func failedSave() async throws {
+        let probe = try await Harness()
+        await probe.controller.export(scope: .allShots, of: probe.model, options: probe.options)
+        let second = try #require(probe.controller.lastBatch).files[1].lastPathComponent
+        probe.cleanUp()
+
+        let saver = RecordingSaver(failing: [second])
+        let harness = try await Harness(saver: saver)
+        defer { harness.cleanUp() }
+        await harness.controller.export(
+            scope: .allShots, of: harness.model, options: harness.options)
+        let batch = try #require(harness.controller.lastBatch)
+        #expect(saver.saved.count == 2)
+        #expect(batch.failures.map(\.reason) == ["Không lưu được vào Photos: đầy bộ nhớ"])
+        #expect(batch.headline == "Đã lưu 2/3 ảnh vào Photos · 1 lỗi")
+    }
+
+    @Test("Without a library, as on the Mac, files keep their information")
+    func folderExportKeepsInformation() async throws {
+        let harness = try await Harness()
+        defer { harness.cleanUp() }
+        await harness.controller.exportActiveShot(of: harness.model, options: harness.options)
+        #expect(harness.runner.jobs.first?.settings.dropsSourceInfo == nil)
+        #expect(harness.controller.lastBatch?.isInPhotos == false)
+    }
+
+    @Test("A saved file is known by name, size and time, wherever the app's folder is")
+    func savedPhotosLog() throws {
+        let suite = "saved-photos-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let (one, two) = (root.appendingPathComponent("1"), root.appendingPathComponent("2"))
+        for folder in [one, two] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = one.appendingPathComponent("a.jpg")
+        try Data([1, 2, 3]).write(to: file)
+
+        let log = SavedPhotosLog(defaults: defaults)
+        #expect(log.identifier(of: file) == nil)
+        log.add("asset-1", for: file)
+        #expect(log.identifier(of: file) == "asset-1")
+        let moved = two.appendingPathComponent("a.jpg")
+        try FileManager.default.moveItem(at: file, to: moved)
+        #expect(log.identifier(of: moved) == "asset-1")
+        try Data([1, 2, 3, 4]).write(to: moved)
+        #expect(log.identifier(of: moved) == nil)
     }
 
     @Test("Only the photo that changed is rendered again: beside the old file, or over it")

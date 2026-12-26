@@ -255,11 +255,15 @@ extension EditorChrome {
     }
 }
 
-/// The strokes over the canvas: a faint outline each, and for the picked one its
-/// source and the line between them.
+/// The strokes over the canvas. One that is finished has no outline, so that its result can
+/// be seen: they come back while one is to be pointed at, and round the one picked with ⌘,
+/// with its source and the line between them.
 struct RetouchOverlay: View {
     let strokes: [RetouchStroke]
     let picked: Int?
+    /// Picked with ⌘, and not just painted.
+    let outlinesPicked: Bool
+    let outlinesAll: Bool
     let hidden: Int?
     /// Being painted, or waiting for a source.
     let painting: [[CGPoint]]
@@ -273,7 +277,8 @@ struct RetouchOverlay: View {
 
     var body: some View {
         Canvas { context, _ in
-            for (index, stroke) in strokes.enumerated() where index != picked && index != hidden {
+            for (index, stroke) in strokes.enumerated()
+            where outlinesAll && index != hidden && !(outlinesPicked && index == picked) {
                 let outline = shape(stroke.points, radius: stroke.radius, map)
                 context.stroke(
                     outline, with: .color(.white.opacity(0.4)),
@@ -284,7 +289,12 @@ struct RetouchOverlay: View {
                 context.fill(area, with: .color(.white.opacity(0.35)))
             }
             if let picked, strokes.indices.contains(picked) {
-                draw(strokes[picked], map, in: context)
+                if outlinesPicked {
+                    draw(strokes[picked], map, in: context)
+                } else if strokes[picked].mode == .heal {
+                    // Its source can be dragged at once.
+                    line(source(of: strokes[picked]), in: context, dash: [5, 3])
+                }
             }
             if let source {
                 let at = map(source)
@@ -301,6 +311,13 @@ struct RetouchOverlay: View {
         .accessibilityHidden(true)
     }
 
+    private func source(of stroke: RetouchStroke) -> Path {
+        shape(
+            stroke.points.map {
+                CGPoint(x: $0.x + stroke.offset.dx, y: $0.y + stroke.offset.dy)
+            }, radius: stroke.radius, map)
+    }
+
     private func draw(
         _ stroke: RetouchStroke, _ map: (CGPoint) -> CGPoint, in context: GraphicsContext
     ) {
@@ -309,7 +326,7 @@ struct RetouchOverlay: View {
         }
         line(shape(stroke.points, radius: stroke.radius, map), in: context)
         guard stroke.mode.needsSource else { return }
-        line(shape(moved, radius: stroke.radius, map), in: context, dash: [5, 3])
+        line(source(of: stroke), in: context, dash: [5, 3])
         let middle = stroke.points.count / 2
         let (from, to) = (map(moved[middle]), map(stroke.points[middle]))
         var link = Path()

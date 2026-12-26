@@ -178,7 +178,8 @@ public enum ExportSelfTest {
             controller
             ?? ExportController(
                 runner: MetalContext.shared.map { MetalExportRunner(context: $0) },
-                faceSource: faceProvider.map { PreviewFaceSource(provider: $0) })
+                faceSource: faceProvider.map { PreviewFaceSource(provider: $0) },
+                saver: ExportController.platformSaver)
         guard exporter.isAvailable else {
             log("export-selftest: no Metal device, nothing to export")
             return
