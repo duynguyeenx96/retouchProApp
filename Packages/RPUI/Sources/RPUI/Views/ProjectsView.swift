@@ -6,7 +6,7 @@ import SwiftUI
 ///
 /// Not one of the six mockup screens — the design starts inside a project — so
 /// it wears the same palette and the same header shape as screen 2a rather than
-/// inventing a look: title block left, actions right, dark `#0c0d0f` ground.
+/// inventing a look: title block left, actions right, dark ground.
 /// It only has to get the user into a project.
 public struct ProjectsView: View {
     @Environment(ProjectsModel.self) private var model

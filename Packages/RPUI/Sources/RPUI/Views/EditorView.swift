@@ -292,7 +292,7 @@ public struct EditorView: View {
                     Spacer()
                     Button("Đóng") { model.dismissImportMessage() }
                         .buttonStyle(.plain)
-                        .font(RPTheme.text(12))
+                        .font(RPTheme.text(12, weight: .semibold))
                         .foregroundStyle(RPTheme.accent)
                 }
             }
@@ -315,7 +315,7 @@ public struct EditorView: View {
                     Spacer()
                     Button("Đóng") { model.dismissError() }
                         .buttonStyle(.plain)
-                        .font(RPTheme.text(12))
+                        .font(RPTheme.text(12, weight: .semibold))
                         .foregroundStyle(RPTheme.accent)
                 }
             }

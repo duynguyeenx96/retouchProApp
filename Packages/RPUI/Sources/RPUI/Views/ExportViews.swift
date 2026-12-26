@@ -240,7 +240,7 @@ struct PhoneExportSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: batch.failures.isEmpty
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.accent : .orange)
+                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : .orange)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(batch.headline)
                         .font(RPTheme.text(12, weight: .medium))
@@ -265,7 +265,7 @@ struct PhoneExportSheet: View {
             }
         } else if let summary = exporter.lastSummary {
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(RPTheme.accent)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(RPTheme.positive)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(summary.fileName)
                         .font(RPTheme.text(12, weight: .medium))
@@ -516,7 +516,7 @@ struct MacExportDialog: View {
             HStack(spacing: 10) {
                 Image(systemName: batch.failures.isEmpty
                     ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.accent : .orange)
+                    .foregroundStyle(batch.failures.isEmpty ? RPTheme.positive : .orange)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(batch.headline)
                         .font(RPTheme.text(12, weight: .medium))
@@ -568,7 +568,7 @@ struct MacExportDialog: View {
     /// a path anyone navigates to by hand.
     private func finishedCard(_ summary: ExportSummary) -> some View {
         HStack(spacing: 10) {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(RPTheme.accent)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(RPTheme.positive)
             VStack(alignment: .leading, spacing: 2) {
                 Text(summary.fileName)
                     .font(RPTheme.text(12, weight: .medium))

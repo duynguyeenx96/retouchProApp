@@ -20,7 +20,7 @@ import SwiftUI
 /// at the top of it: `SwiftUI.Toggle` draws a different switch per platform, and
 /// its `Binding` setter is `@isolated(any) @Sendable` while every call site here
 /// reaches into the main-actor-bound `EditorModel` — which is a data-race
-/// warning at best. A `Button` around a mint capsule is the same two states, on
+/// warning at best. A `Button` around a capsule is the same two states, on
 /// both platforms, with the row's whole width as the hit target.
 ///
 /// ``detail`` is **drawn**, not a tooltip, which is the opposite of a slider's
@@ -69,11 +69,11 @@ struct RPToggleRow: View {
 
     private var switchShape: some View {
         Capsule()
-            .fill(isOn ? RPTheme.accent : RPTheme.fillNeutralSoft)
+            .fill(isOn ? RPTheme.accent : RPTheme.sliderTrack)
             .frame(width: 34, height: 20)
             .overlay(alignment: isOn ? .trailing : .leading) {
                 Circle()
-                    .fill(.white)
+                    .fill(isOn ? RPTheme.onAccent : .white)
                     .frame(width: 16, height: 16)
                     .padding(.horizontal, 2)
             }
@@ -381,7 +381,7 @@ struct RPSliderRow: View {
     }
 }
 
-/// The track itself: 2 px line, mint fill up to the value, a round white thumb.
+/// The track itself: 2 px line, white fill up to the value, a round white thumb.
 ///
 /// ## Who moves it
 ///
@@ -389,7 +389,7 @@ struct RPSliderRow: View {
 /// it (``DoubleActivation``). On iOS the track only draws: the row has the gestures
 /// (``TouchPan``), because the list it is in has to scroll from anywhere.
 ///
-/// ## The mint fill starts at the neutral value, not at the left edge
+/// ## The fill starts at the neutral value, not at the left edge
 /// On a `0...100` row those are the same point and the drawing is unchanged. On
 /// a `-100...100` row (the "Màu" group, docs/ADR-0016) the fill runs from the
 /// **centre** to the thumb in whichever direction the value went, which is the
@@ -532,14 +532,14 @@ struct RPSliderTrack: View {
 
 // MARK: - Buttons and pills
 
-/// The mint primary button ("Xuất", "Files", "Mở trong Chỉnh sửa").
+/// The white primary button ("Xuất", "Files", "Mở trong Chỉnh sửa").
 struct RPPrimaryButton: View {
     let title: String
     var horizontalPadding: CGFloat = 18
     var verticalPadding: CGFloat = 7
     var cornerRadius: CGFloat = 8
     var fontSize: CGFloat = 13
-    /// Stretch to the container's width — the mint fill has to stretch with it,
+    /// Stretch to the container's width — the fill has to stretch with it,
     /// so this is inside the button and not a `.frame` at the call site.
     var fillsWidth: Bool = false
     var isEnabled: Bool = true
@@ -609,9 +609,7 @@ struct RPIconButton: View {
                 .font(.system(size: fontSize, weight: .regular))
                 .foregroundStyle(isActive ? RPTheme.textPrimary : tint)
                 .frame(width: size, height: size)
-                .background(
-                    isActive ? RPTheme.fillNeutralStrong : background,
-                    in: RoundedRectangle(cornerRadius: 8))
+                .rpSelected(isActive, in: RoundedRectangle(cornerRadius: 8), idle: background)
                 .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
@@ -621,7 +619,7 @@ struct RPIconButton: View {
 }
 
 /// A choice pill: the library filter row, the export option rows, the sidebar
-/// filters. Selected = mint tint + mint text, otherwise neutral.
+/// filters. Selected = the raised plate, otherwise neutral.
 struct RPChoicePill: View {
     let title: String
     let isSelected: Bool
@@ -629,12 +627,11 @@ struct RPChoicePill: View {
     var horizontalPadding: CGFloat = 12
     var verticalPadding: CGFloat = 5
     var cornerRadius: CGFloat = 7
-    /// The library filter row draws its active pill solid light, not mint
-    /// (`background:#f2f4f7;color:#111214` in 2a).
-    var selectedStyle: SelectedStyle = .mint
+    /// The library filter row draws its active pill solid light.
+    var selectedStyle: SelectedStyle = .raised
     let action: () -> Void
 
-    enum SelectedStyle { case mint, solid }
+    enum SelectedStyle { case raised, solid }
 
     var body: some View {
         Button(action: action) {
@@ -643,7 +640,10 @@ struct RPChoicePill: View {
                 .foregroundStyle(foreground)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
-                .background(background, in: RoundedRectangle(cornerRadius: cornerRadius))
+                .rpSelected(
+                    isSelected && selectedStyle == .raised,
+                    in: RoundedRectangle(cornerRadius: cornerRadius),
+                    idle: isSelected ? RPTheme.accent : RPTheme.fillNeutralSoft)
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
         }
         .buttonStyle(.plain)
@@ -652,12 +652,7 @@ struct RPChoicePill: View {
 
     private var foreground: Color {
         guard isSelected else { return RPTheme.textSecondary }
-        return selectedStyle == .mint ? RPTheme.accent : RPTheme.chromeDeep
-    }
-
-    private var background: Color {
-        guard isSelected else { return RPTheme.fillNeutralSoft }
-        return selectedStyle == .mint ? RPTheme.accentPill : RPTheme.textPrimary
+        return selectedStyle == .raised ? RPTheme.textPrimary : RPTheme.onAccent
     }
 }
 
@@ -736,16 +731,14 @@ struct RPStarCaption: View {
 
 // MARK: - Section label
 
-/// The uppercase, letter-spaced caption over a sidebar or panel section
-/// ("NGUỒN", "LỌC", "DA MẶT").
+/// The mono caption over a sidebar or panel section ("Nguồn", "Lọc", "Da mặt").
 struct RPSectionLabel: View {
     let title: String
     var size: CGFloat = 11
 
     var body: some View {
-        Text(title.uppercased())
-            .font(RPTheme.text(size, weight: .semibold))
-            .tracking(0.6)
+        Text(title)
+            .font(RPTheme.mono(size))
             .foregroundStyle(RPTheme.textTertiary)
     }
 }

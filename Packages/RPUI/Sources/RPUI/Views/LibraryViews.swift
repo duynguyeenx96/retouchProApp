@@ -159,10 +159,12 @@ struct PhoneLibraryView: View {
                 } label: {
                     Text(isSelectingMany ? "Xong" : "Chọn")
                         .font(RPTheme.text(12.5, weight: isSelectingMany ? .semibold : .regular))
-                        .foregroundStyle(isSelectingMany ? RPTheme.accent : RPTheme.textPrimary)
+                        .foregroundStyle(RPTheme.textPrimary)
                         .padding(.horizontal, 10)
                         .frame(height: 34)
-                        .background(RPTheme.fillNeutral, in: RoundedRectangle(cornerRadius: 10))
+                        .rpSelected(
+                            isSelectingMany, in: RoundedRectangle(cornerRadius: 10),
+                            idle: RPTheme.fillNeutral)
                 }
                 .buttonStyle(.plain)
                 .disabled(model.shots.isEmpty)
@@ -292,7 +294,7 @@ struct PhoneLibraryView: View {
 
     /// The tick on a thumbnail while "Chọn" mode is on. Only drawn in that mode:
     /// outside it the batch selection is always just the open photo, and a
-    /// permanent tick on it would say something the mint border already says.
+    /// permanent tick on it would say something the border already says.
     @ViewBuilder
     private func selectionOverlay(for shot: Shot) -> some View {
         if isSelectingMany {
@@ -532,10 +534,7 @@ struct MacLibraryView: View {
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(
-                        source == candidate ? RPTheme.accentRail : .clear,
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
+                    .rpSelected(source == candidate, in: RoundedRectangle(cornerRadius: 8))
                     .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)

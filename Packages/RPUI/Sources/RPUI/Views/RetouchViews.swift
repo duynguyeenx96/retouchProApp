@@ -161,9 +161,7 @@ struct RetouchPanel: View {
             .foregroundStyle(isOn ? RPTheme.accent : RPTheme.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
-            .background(
-                isOn ? RPTheme.accentSoft : RPTheme.fillNeutral,
-                in: RoundedRectangle(cornerRadius: 8))
+            .rpSelected(isOn, in: RoundedRectangle(cornerRadius: 8), idle: RPTheme.fillNeutral)
             .contentShape(RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)

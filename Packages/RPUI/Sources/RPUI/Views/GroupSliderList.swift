@@ -5,7 +5,7 @@ import SwiftUI
 /// The slider list of **one** group — the body of the phone's tool sheet and of
 /// the Mac's right-hand panel.
 ///
-/// Both screens show the same thing (label + mono value + flat mint track) at
+/// Both screens show the same thing (label + mono value + flat track) at
 /// two thumb sizes, so it is one view. What it enforces, all of it decided
 /// elsewhere:
 ///
@@ -302,6 +302,7 @@ struct PhoneTab: View {
         // Wide enough for the longest label, narrow enough for about six of them.
         .frame(width: 58)
         .padding(.vertical, 8)
+        .rpSelected(isActive, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 }
@@ -420,7 +421,7 @@ struct WrappingRow: Layout {
 /// belongs to, drawn as a pill strip inside the panel itself (2026-09-18).
 ///
 /// It is deliberately the same visual language as ``GroupTabRow`` / the Mac
-/// rail's selected state — icon + label, mint on a faint mint pill when active,
+/// rail's selected state — icon + label, on a raised plate when active,
 /// 38 % and inert when locked — one level deeper rather than a new kind of
 /// chrome. It appears only when ``EditorChrome/activeRailParent`` is non-nil, so
 /// a top-level leaf's panel (Trang điểm, Tóc, Màu) looks exactly as it did.
@@ -479,10 +480,7 @@ struct RailChildStrip: View {
             .foregroundStyle(isActive ? RPTheme.accent : RPTheme.textMuted)
             .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .background(
-                isActive ? RPTheme.accentRail : .clear,
-                in: Capsule()
-            )
+            .rpSelected(isActive, in: Capsule())
             .contentShape(Capsule())
             .opacity(child.isLocked ? RPTheme.lockedOpacity : 1)
         }
@@ -496,7 +494,7 @@ struct RailChildStrip: View {
 }
 
 /// The macOS far-right rail: the same top-level tools as icon-and-label
-/// buttons, the active one on a faint mint pill.
+/// buttons, the active one on a raised plate.
 ///
 /// **The label was missing** until 2026-09-22 — a user could not tell which
 /// button did what from an icon alone (*"text label ở dưới các button
@@ -574,10 +572,7 @@ struct GroupIconRail: View {
             .foregroundStyle(isActive ? RPTheme.accent : RPTheme.textMuted)
             .frame(width: RPTheme.Metrics.macRailWidth - 8)
             .padding(.vertical, 6)
-            .background(
-                isActive ? RPTheme.accentRail : .clear,
-                in: RoundedRectangle(cornerRadius: 10)
-            )
+            .rpSelected(isActive, in: RoundedRectangle(cornerRadius: 10))
             .opacity(item.isLocked ? RPTheme.lockedOpacity : 1)
             .contentShape(RoundedRectangle(cornerRadius: 10))
         }

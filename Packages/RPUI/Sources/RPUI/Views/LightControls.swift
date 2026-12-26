@@ -75,7 +75,7 @@ struct ColorMatchControls: View {
                             .foregroundStyle(isOn ? RPTheme.accent : RPTheme.textMuted)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
-                            .background(isOn ? RPTheme.accentRail : .clear, in: Capsule())
+                            .rpSelected(isOn, in: Capsule())
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)

@@ -1207,7 +1207,7 @@ struct CanvasView: View {
 }
 
 /// The mockup's face-selection chips: "Mặt 1", "Mặt 2", the selected one filled
-/// mint. Tapping the selected chip clears the selection, i.e. goes back to
+/// white. Tapping the selected chip clears the selection, i.e. goes back to
 /// "every face" — which is the same thing the "Đồng bộ" toggle says.
 struct FaceChipsView: View {
     @Bindable var model: EditorModel
@@ -1248,7 +1248,7 @@ private struct FaceTarget: View {
         Button(action: tap) {
             RoundedRectangle(cornerRadius: 6)
                 .stroke(
-                    isSelected ? RPTheme.accent : .white.opacity(isDimmed ? 0.25 : 0.55),
+                    isSelected ? RPTheme.accent : .white.opacity(isDimmed ? 0.2 : 0.45),
                     lineWidth: isSelected ? 2 : 1)
                 .contentShape(Rectangle())
         }

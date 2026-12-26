@@ -135,10 +135,7 @@ struct ManualMaskBrushBar: View {
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .background(
-            isPreviewed ? RPTheme.accentSoft : Color.white.opacity(0.05),
-            in: RoundedRectangle(cornerRadius: 6)
-        )
+        .rpSelected(isPreviewed, in: RoundedRectangle(cornerRadius: 6), idle: RPTheme.fillNeutralSoft)
         .contentShape(RoundedRectangle(cornerRadius: 6))
         #if os(macOS)
             .onHover { hovering in
@@ -189,11 +186,9 @@ struct ManualMaskBrushBar: View {
                     )
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(
-                        chrome.brush.mode == mode
-                            ? RPTheme.accentSoft : Color.white.opacity(0.05),
-                        in: RoundedRectangle(cornerRadius: 8)
-                    )
+                    .rpSelected(
+                        chrome.brush.mode == mode, in: RoundedRectangle(cornerRadius: 8),
+                        idle: RPTheme.fillNeutralSoft)
                     .contentShape(RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)

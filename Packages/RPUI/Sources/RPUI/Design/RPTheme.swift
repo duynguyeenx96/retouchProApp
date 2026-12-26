@@ -1,17 +1,19 @@
 import SwiftUI
 
-/// The palette, type and metrics of the approved design
-/// (`docs/design/SPEC.md`, pixel values from `docs/design/RetouchPro.dc.html`).
+/// The app's palette, type and metrics: neutral black, white text, white controls
+/// (docs/ADR-0063). Layout and sizes come from `docs/design/SPEC.md`.
 ///
 /// ## Why literal colours and not the semantic system ones
 ///
-/// The mockup is a **fixed dark surface**: `#0c0d0f` canvas, `#141518` chrome,
-/// one mint accent. `Color.primary` / `.background` follow the user's appearance
-/// and vibrancy settings, so they cannot reproduce it — the editor would be a
-/// different grey on every Mac and would go white in Light Mode, which is wrong
-/// for a photo tool where the surround decides how the picture reads. So the
-/// colours are spelled out here, once, and the root view pins
+/// `Color.primary` / `.background` follow the user's appearance and vibrancy
+/// settings: the editor would be a different grey on every Mac and white in Light
+/// Mode, and the surround decides how a picture reads. So the colours are spelled
+/// out here, once, without a tint of their own, and the root view pins
 /// `.preferredColorScheme(.dark)`.
+///
+/// Colour is left for what it says something about: ``maskTint`` on the photo,
+/// ``positive``, orange for a warning, ``star``, the histogram and the tracks that
+/// stand for a hue.
 ///
 /// Fonts are the opposite: the mockup names "Be Vietnam Pro" / "JetBrains Mono",
 /// and `docs/design/SPEC.md` says explicitly *"do not bundle web fonts, use
@@ -21,54 +23,54 @@ public enum RPTheme {
 
     // MARK: - Surfaces
 
-    /// `#0c0d0f` — the window/canvas background on both platforms.
-    public static let canvas = Color(hex: 0x0C0D0F)
-    /// `#141518` — toolbars, side panels, the phone tool sheet.
-    public static let chrome = Color(hex: 0x141518)
-    /// `#111214` — the macOS filmstrip strip and the phone bezel.
-    public static let chromeDeep = Color(hex: 0x111214)
-    /// `#17191d` — the iPhone export sheet.
-    public static let sheet = Color(hex: 0x17191D)
-    /// `#191b1f` — the macOS export dialog.
-    public static let dialog = Color(hex: 0x191B1F)
+    /// The window/canvas background on both platforms.
+    public static let canvas = Color(hex: 0x0A0A0A)
+    /// Toolbars, side panels, the phone tool sheet.
+    public static let chrome = Color(hex: 0x101010)
+    /// The macOS filmstrip.
+    public static let chromeDeep = Color(hex: 0x0C0C0C)
+    /// The iPhone export sheet.
+    public static let sheet = Color(hex: 0x121212)
+    /// The macOS export dialog and the banners.
+    public static let dialog = Color(hex: 0x151515)
     /// Behind a photo, neutral so nothing tints the picture. The Metal canvas and
     /// the "Trước" side share it: next to a darker surround the same photo looks
     /// lighter and more colourful.
-    public static let imageBackground = Color(hex: 0x141414)
-    static let imageBackgroundPixel = SIMD4<Float>(20 / 255, 20 / 255, 20 / 255, 1)
+    public static let imageBackground = canvas
+    static let imageBackgroundPixel = SIMD4<Float>(10 / 255, 10 / 255, 10 / 255, 1)
 
     // MARK: - Accent
 
-    /// `#7de3c3` — primary buttons, the active tab underline, the active slider
-    /// fill and thumb track, an active value, the "Sau" badge.
-    public static let accent = Color(hex: 0x7DE3C3)
-    /// `#93e9ce` — the hover shade of ``accent``.
-    public static let accentHover = Color(hex: 0x93E9CE)
-    /// `#06231c` — text drawn *on* ``accent``.
-    public static let onAccent = Color(hex: 0x06231C)
-    /// `rgba(125,227,195,.12)` — the rail pill behind the active group icon.
-    public static let accentRail = Color(hex: 0x7DE3C3, opacity: 0.12)
-    /// `rgba(125,227,195,.14)` — an active filter chip / the sync toggle when on.
-    public static let accentSoft = Color(hex: 0x7DE3C3, opacity: 0.14)
-    /// `rgba(125,227,195,.16)` — a selected export option pill.
-    public static let accentPill = Color(hex: 0x7DE3C3, opacity: 0.16)
+    /// Primary buttons, the active tab, a slider's fill, a value that is not 0.
+    public static let accent = Color.white
+    /// Text drawn *on* ``accent``.
+    public static let onAccent = Color(hex: 0x0A0A0A)
+    /// Where a brush has been, on the photo. Not white: that cannot be told from
+    /// light skin or a white background.
+    public static let maskTint = Color(hex: 0x7DE3C3)
+    /// Done, picked.
+    public static let positive = Color(hex: 0x5BD6A0)
+    /// The one of several that is on (`rpSelected(_:in:idle:)`): a plate lit from
+    /// above, with an edge.
+    static let selectedFill = LinearGradient(
+        colors: [.white.opacity(0.18), .white.opacity(0.10)], startPoint: .top, endPoint: .bottom)
+    static let selectedEdge = LinearGradient(
+        colors: [.white.opacity(0.22), .white.opacity(0.07)], startPoint: .top, endPoint: .bottom)
 
     // MARK: - Text
 
-    /// `#f2f4f7`
-    public static let textPrimary = Color(hex: 0xF2F4F7)
-    /// `#e6e9ee` — icon glyphs on the canvas overlay and the phone top bar.
-    public static let textBright = Color(hex: 0xE6E9EE)
-    /// `#d6dae0` — a slider row's label.
-    public static let textLabel = Color(hex: 0xD6DAE0)
-    /// `#c9ccd1` — mono captions on a thumbnail.
-    public static let textMono = Color(hex: 0xC9CCD1)
-    /// `#9aa1ab`
-    public static let textSecondary = Color(hex: 0x9AA1AB)
-    /// `#8b929c` — an inactive group icon.
-    public static let textMuted = Color(hex: 0x8B929C)
-    /// `#6e757f` — meta text, a zero slider value, a section caption.
-    public static let textTertiary = Color(hex: 0x6E757F)
+    public static let textPrimary = Color.white
+    /// Icon glyphs on the canvas overlay and the phone top bar.
+    public static let textBright = Color(hex: 0xF2F2F2)
+    /// A slider row's label.
+    public static let textLabel = Color(hex: 0xE4E4E4)
+    /// Mono captions on a thumbnail.
+    public static let textMono = Color(hex: 0xD0D0D0)
+    public static let textSecondary = Color(hex: 0xB0B0B0)
+    /// An inactive group icon.
+    public static let textMuted = Color(hex: 0x9C9C9C)
+    /// Meta text, a zero slider value, a section caption.
+    public static let textTertiary = Color(hex: 0x858585)
 
     /// `#e8c46a` — stars.
     public static let star = Color(hex: 0xE8C46A)
@@ -91,19 +93,18 @@ public enum RPTheme {
     public static let fillNeutralStrong = Color.white.opacity(0.08)
     /// `rgba(255,255,255,.04)` — the footnote card and the progress card.
     public static let fillFaint = Color.white.opacity(0.04)
-    /// `rgba(18,19,22,.72)` — a translucent canvas-overlay pill.
-    public static let overlayPill = Color(hex: 0x121316, opacity: 0.72)
-    /// `rgba(18,19,22,.78)` — the "Trước" badge.
-    public static let overlayBadge = Color(hex: 0x121316, opacity: 0.78)
+    /// A translucent canvas-overlay pill.
+    public static let overlayPill = Color(hex: 0x0A0A0A, opacity: 0.72)
+    /// The "Trước" badge.
+    public static let overlayBadge = Color(hex: 0x0A0A0A, opacity: 0.78)
     /// `rgba(255,255,255,.14)` — the border of an unselected overlay pill.
     public static let overlayPillBorder = Color.white.opacity(0.14)
-    /// `rgba(6,8,10,.62)` — the scrim behind the iPhone export sheet.
-    public static let scrim = Color(hex: 0x06080A, opacity: 0.62)
-    /// `rgba(6,8,10,.55)` — the scrim behind the macOS export dialog.
-    public static let scrimMac = Color(hex: 0x06080A, opacity: 0.55)
-    /// The diagonal hatch a thumbnail shows before its pixels arrive
-    /// (`repeating-linear-gradient(135deg,#212327 0 6px,#191b1f 6px 12px)`).
-    public static let thumbnailPlaceholder = Color(hex: 0x1E2024)
+    /// The scrim behind the iPhone export sheet.
+    public static let scrim = Color(hex: 0x000000, opacity: 0.62)
+    /// The scrim behind the macOS export dialog.
+    public static let scrimMac = Color(hex: 0x000000, opacity: 0.55)
+    /// A thumbnail before its pixels arrive.
+    public static let thumbnailPlaceholder = Color(hex: 0x1A1A1A)
     /// The dimming applied to a locked (Phase 5) group.
     public static let lockedOpacity: Double = 0.38
 
@@ -175,8 +176,7 @@ public enum RPTheme {
 }
 
 extension Color {
-    /// `Color(hex: 0x7DE3C3)` — the mockup's values transcribed without a
-    /// per-channel division at every call site.
+    /// `Color(hex: 0x7DE3C3)`, without a per-channel division at every call site.
     init(hex: UInt32, opacity: Double = 1) {
         self.init(
             .sRGB,
@@ -184,5 +184,22 @@ extension Color {
             green: Double((hex >> 8) & 0xFF) / 255,
             blue: Double(hex & 0xFF) / 255,
             opacity: opacity)
+    }
+}
+
+extension View {
+    /// The plate behind one of several choices: raised with an edge when it is on,
+    /// ``RPTheme/selectedFill``, otherwise `idle`.
+    func rpSelected(_ isOn: Bool, in shape: some InsettableShape, idle: Color = .clear)
+        -> some View
+    {
+        background {
+            if isOn {
+                shape.fill(RPTheme.selectedFill)
+                    .overlay(shape.strokeBorder(RPTheme.selectedEdge, lineWidth: 1))
+            } else {
+                shape.fill(idle)
+            }
+        }
     }
 }

@@ -67,8 +67,7 @@ public struct RetouchProRootView: View {
                 editorScreen(for: route)
             }
         }
-        // The approved design is a fixed dark surface (`#0c0d0f` ground, one
-        // mint accent) — see ``RPTheme``. Pinned here, once, rather than by each
+        // The approved design is a fixed dark surface — see ``RPTheme``. Pinned here, once, rather than by each
         // screen: a photo editor whose surround follows the system appearance
         // would show the same picture against two different greys.
         .preferredColorScheme(.dark)

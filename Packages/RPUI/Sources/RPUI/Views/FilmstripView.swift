@@ -7,7 +7,7 @@ import SwiftUI
 #endif
 
 /// **Screen 1b's filmstrip** — the 104 pt strip under the macOS canvas: 68×76
-/// thumbnails with a 2 px mint border on the selected one, and a right-aligned
+/// thumbnails with a 2 px white border on the selected one, and a right-aligned
 /// status cluster (`N ảnh · M chọn` · the selected shot's stars · the zoom).
 ///
 /// Shows every shot in `Project.shots` order — the array order *is* the display
@@ -18,7 +18,7 @@ import SwiftUI
 /// where copy/paste settings is driven from: the strip is the one place on the
 /// macOS editor screen that shows several photos at once, so "the photos this
 /// batch action is about" can be pointed at directly. The selected-but-not-open
-/// cells get a dimmer mint border than the open one.
+/// cells get a dimmer border than the open one.
 struct FilmstripView: View {
     @Bindable var model: EditorModel
     let cache: PreviewImageCache
@@ -263,7 +263,7 @@ struct BatchSelectionBorder: View {
     var body: some View {
         if shotID != model.selection.activeShotID, model.selection.isSelected(shotID) {
             RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(RPTheme.accent.opacity(0.8), lineWidth: 2)
+                .strokeBorder(RPTheme.accent.opacity(0.6), lineWidth: 2)
                 .overlay(alignment: .topLeading) {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.system(size: 13))

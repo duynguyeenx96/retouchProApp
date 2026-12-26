@@ -13,6 +13,8 @@ slider taxonomy already matches the Phase 2 RenderGraph groups exactly (see mapp
 this spec is primarily an RPUI wiring/visual task, not a new-feature task.
 
 ## Palette / type
+> Colours since 2026-12-26: neutral black, white text and white controls, no mint (`docs/ADR-0063-black-and-white-interface.md`, `RPTheme.swift`). The values and every "mint" below are the original mockup's; sizes and layout still hold.
+
 - Canvas background (both platforms, dark): `#0c0d0f`; chrome/panels `#141518` / `#111214` / `#17191d` (sheet) / `#191b1f` (dialog).
 - Accent (mint): `#7de3c3` foreground-on-accent text `#06231c`. Used for: primary buttons, active tab underline/rail icon, active slider fill+thumb-track, active value color, "Sau/After" badge.
 - Text: primary `#f2f4f7`, secondary `#9aa1ab` / `#8b929c`, tertiary/meta `#6e757f`, slider row label `#d6dae0`.

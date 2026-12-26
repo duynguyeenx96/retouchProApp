@@ -58,7 +58,7 @@ struct AsyncPreviewImageView<Placeholder: View>: View {
 /// `.frame(width:height:)` only centres an oversized child, it does not clip
 /// it. So every landscape thumbnail drew ~23 pt outside its cell on each side,
 /// overlapping its neighbour in the filmstrip's `LazyHStack` and in the library
-/// grid, and dragging its caption bar and mint selection outline out with it.
+/// grid, and dragging its caption bar and selection outline out with it.
 ///
 /// The fix is the standard "fill without resizing the container" shape: a
 /// flexible `Color.clear` takes exactly the proposed size, the image is an

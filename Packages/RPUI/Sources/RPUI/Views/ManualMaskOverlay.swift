@@ -86,12 +86,12 @@ struct ManualMaskOverlay: View {
                 in: CGRect(
                     x: points[0].x - radius, y: points[0].y - radius,
                     width: width, height: width))
-            layer.fill(path, with: .color(RPTheme.accent.opacity(Self.tint)))
+            layer.fill(path, with: .color(RPTheme.maskTint.opacity(Self.tint)))
             return
         }
         path.addLines(points)
         layer.stroke(
-            path, with: .color(RPTheme.accent.opacity(Self.tint)),
+            path, with: .color(RPTheme.maskTint.opacity(Self.tint)),
             style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
     }
 }

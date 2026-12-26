@@ -331,7 +331,7 @@ struct PresetLibraryView: View {
         .accessibilityLabel("Dọn nhóm \(title)")
     }
 
-    /// The caption itself: a chevron, the (uppercased) title, a count, and
+    /// The caption itself: a chevron, the title, a count, and
     /// the whole row toggles ``PresetLibraryModel/collapsedGroups`` — expanded is the default
     /// for any title not in that set yet.
     private func groupHeader(title: String, count: Int) -> some View {
@@ -347,12 +347,12 @@ struct PresetLibraryView: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8, weight: .semibold))
                     .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                Text(title.uppercased())
+                Text(title)
                 Text("\(count)")
                     .foregroundStyle(RPTheme.textMuted.opacity(0.7))
                 Spacer(minLength: 0)
             }
-            .font(RPTheme.text(10.5, weight: .semibold))
+            .font(RPTheme.mono(11))
             .foregroundStyle(RPTheme.textMuted)
             .padding(.top, 4)
             .padding(.vertical, 2)
@@ -519,7 +519,7 @@ private struct PresetRow: View {
         HStack(spacing: 6) {
             Text(preset.name)
                 .font(RPTheme.text(isDocked ? 12 : 13))
-                .foregroundStyle(isSelected && isDocked ? RPTheme.accent : RPTheme.textPrimary)
+                .foregroundStyle(isSelected || !isDocked ? RPTheme.textPrimary : RPTheme.textLabel)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -527,12 +527,9 @@ private struct PresetRow: View {
         .padding(.leading, isDocked ? 14 : 12)
         .padding(.trailing, isDocked ? 6 : 12)
         .padding(.vertical, isDocked ? 4 : 9)
-        .background(
-            isSelected
-                ? RPTheme.accentPill
-                : isDocked && !isInside ? .clear : RPTheme.fillNeutralSoft,
-            in: shape
-        )
+        .rpSelected(
+            isSelected, in: shape,
+            idle: isDocked && !isInside ? .clear : RPTheme.fillNeutralSoft)
         .overlay {
             if !isDocked {
                 shape.strokeBorder(

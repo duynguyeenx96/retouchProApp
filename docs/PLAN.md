@@ -1497,6 +1497,12 @@ spike** — số này để chèn timeline tổng, không phải cam kết cứn
   chiều ngược lại: mặt đầy ra, cằm dài ra, môi mỏng lại. Dự án và preset cũ không đổi.
 - "Đầu" và "Tạo khối" vẫn là 0 đến 100.
 
+**Cập nhật (2026-12-26) — Giao diện đen, chữ trắng (ADR-0063)**
+
+- Cả bản Mac và iPhone: nền đen trung tính, chữ trắng, nút và thanh kéo màu trắng thay cho xanh mint. Mục đang chọn là một ô nổi có viền mảnh.
+- Màu chỉ còn ở chỗ mang nghĩa: xong, cảnh báo, sao, vùng cọ tô trên ảnh, histogram và các thanh màu.
+- Mới xem bằng ảnh chụp dựng ngầm, chưa bấm thử trong app.
+
 **Cập nhật (2026-12-26) — Màu giống Lightroom (ADR-0062)**
 
 - Các thanh màu có cùng tên với Lightroom giờ cho kết quả gần như Lightroom, đo trên 13 preset và 4 ảnh RAW. Ảnh và preset mà user báo lệch: từ 45 xuống 5 trên thang 255.

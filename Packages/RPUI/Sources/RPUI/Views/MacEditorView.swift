@@ -367,10 +367,7 @@ struct EditorToolbar: View {
         .foregroundStyle(isOn ? RPTheme.accent : RPTheme.textSecondary)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(
-            isOn ? RPTheme.accentPill : RPTheme.fillNeutralSoft,
-            in: RoundedRectangle(cornerRadius: 6)
-        )
+        .rpSelected(isOn, in: RoundedRectangle(cornerRadius: 6), idle: RPTheme.fillNeutralSoft)
         .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 

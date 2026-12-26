@@ -207,9 +207,9 @@ final class ShareViewController: UIViewController {
     // MARK: - UI
 
     private func buildUI() {
-        // The same ground as the app's shell (`RPTheme.canvas`, `#0c0d0f`),
+        // The same ground as the app's shell (`RPTheme.canvas`),
         // hard-coded because RPUI is SwiftUI and this sheet is a single label.
-        view.backgroundColor = UIColor(red: 0.047, green: 0.051, blue: 0.059, alpha: 1)
+        view.backgroundColor = UIColor(white: 10 / 255, alpha: 1)
 
         statusLabel.text = "Đang mở Retouch Pro…"
         statusLabel.textColor = .white

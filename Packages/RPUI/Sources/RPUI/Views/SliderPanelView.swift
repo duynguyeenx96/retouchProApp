@@ -232,10 +232,9 @@ struct SliderPanelView: View {
                         )
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(
-                            model.isSyncingAllFaces
-                                ? RPTheme.accentSoft : Color.white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 8))
+                        .rpSelected(
+                            model.isSyncingAllFaces, in: RoundedRectangle(cornerRadius: 8),
+                            idle: RPTheme.fillNeutralSoft)
                 }
                 .buttonStyle(.plain)
                 .help("Áp chỉnh sửa cho mọi khuôn mặt thay vì một khuôn mặt đã chọn")
@@ -264,10 +263,7 @@ struct GroupEyeButton: View {
                 .font(.system(size: 12))
                 .foregroundStyle(isHidden ? RPTheme.accent : RPTheme.textTertiary)
                 .frame(width: 28, height: 22)
-                .background(
-                    isHidden ? RPTheme.accentSoft : RPTheme.fillNeutralSoft,
-                    in: RoundedRectangle(cornerRadius: 6)
-                )
+                .rpSelected(isHidden, in: RoundedRectangle(cornerRadius: 6), idle: RPTheme.fillNeutralSoft)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

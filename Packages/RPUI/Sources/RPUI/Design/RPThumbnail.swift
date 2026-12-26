@@ -9,7 +9,7 @@ import SwiftUI
 /// on inside: the phone grid shows the file name bottom-left and the format
 /// chip top-right, the Mac grid adds stars, the filmstrip has a single compact
 /// bar. What is shared is the tile itself — aspect ratio, the diagonal-hatch
-/// placeholder, and the 2 px mint outline when selected.
+/// placeholder, and the 2 px white outline when selected.
 struct RPThumbnail<Caption: View>: View {
     let request: PreviewRequest?
     let cache: PreviewImageCache
@@ -78,7 +78,7 @@ struct RPThumbnailCaption: View {
             if flag != .unflagged {
                 Image(systemName: flag == .pick ? "flag.fill" : "xmark")
                     .font(.system(size: fontSize, weight: .bold))
-                    .foregroundStyle(flag == .pick ? RPTheme.accent : .orange)
+                    .foregroundStyle(flag == .pick ? RPTheme.positive : .orange)
             }
             Text(name)
                 .font(RPTheme.mono(fontSize))

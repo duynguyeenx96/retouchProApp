@@ -8,7 +8,7 @@ import SwiftUI
 /// Layout, top to bottom, exactly as `docs/design/RetouchPro.dc.html#1a`:
 ///
 /// 1. top bar — `‹` back · undo · redo · spacer · zoom while zoomed in · `···`
-///    overflow, with "Nhập" in it · mint "Xuất";
+///    overflow, with "Nhập" in it · "Xuất";
 /// 2. the photo, filling everything left over, with the face chips when there are
 ///    several faces;
 /// 3. the bottom row: "Màu" and "Tự động" fixed at its two ends, the other groups
@@ -177,10 +177,11 @@ struct PhoneEditorView: View {
         Button {
             model.setSyncingAllFaces(!model.isSyncingAllFaces)
         } label: {
-            RPOverlayPill {
+            RPOverlayPill(isSelected: model.isSyncingAllFaces) {
                 Text("Mọi khuôn mặt")
                     .font(RPTheme.text(12.5, weight: .medium))
-                    .foregroundStyle(model.isSyncingAllFaces ? RPTheme.accent : RPTheme.textBright)
+                    .foregroundStyle(
+                        model.isSyncingAllFaces ? RPTheme.onAccent : RPTheme.textBright)
             }
         }
         .buttonStyle(.plain)
