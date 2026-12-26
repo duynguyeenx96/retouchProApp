@@ -143,10 +143,11 @@ kernel void rp_fly_count(
     atomic_fetch_add_explicit(&bins[clamp(bin, 0, kRPFlyBins - 1)], 1, memory_order_relaxed);
 }
 
-/// What the calmest tenth shows is noise. Empties the bins for the next stroke.
+/// What the calmest tenth shows is noise: the least a line has to stand out, and that
+/// noise alone. Empties the bins for the next stroke.
 kernel void rp_fly_calm(
     device uint *bins [[buffer(1)]],
-    device float &least [[buffer(2)]],
+    device float *least [[buffer(2)]],
     constant RPFlyParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
@@ -160,18 +161,27 @@ kernel void rp_fly_calm(
         seen += here;
         bins[k] = 0;
     }
-    least = max(0.025f, 2.2f * calm);
+    least[0] = max(0.025f, 2.2f * calm);
+    least[1] = 2.2f * calm;
 }
 
+/// The lines, and in `faint` those the head of hair is found by: sleek dark hair shows
+/// its strands so weakly that it passed for calm ground.
 kernel void rp_fly_mark(
     texture2d<float, access::read> bright [[texture(0)]],
     texture2d<float, access::write> marks [[texture(1)]],
-    device const float &least [[buffer(2)]],
+    texture2d<float, access::write> faint [[texture(2)]],
+    texture2d<float, access::read> soft [[texture(3)]],
+    device const float *least [[buffer(2)]],
     constant RPFlyParams &prm [[buffer(0)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (gid.x >= prm.small.x || gid.y >= prm.small.y) { return; }
-    marks.write(float4(bright.read(gid).a > least ? 1.0f : 0.0f), gid);
+    float most = bright.read(gid).a;
+    marks.write(float4(most > least[0] ? 1.0f : 0.0f), gid);
+    float3 c = soft.read(gid).rgb;
+    float light = clamp(max(c.r, max(c.g, c.b)) / 0.4f, 0.4f, 0.65f);
+    faint.write(float4(most > max(0.025f * light, least[1]) ? 1.0f : 0.0f), gid);
 }
 
 /// The two halves of growing, or shrinking, a mark by a disk: first how far the nearest
@@ -283,7 +293,8 @@ kernel void rp_fly_pull(
     filled.write(float4(mix(coarse, own, t * t * (3.0f - 2.0f * t)), 1.0f), gid);
 }
 
-/// The new colour, and in alpha how much of it to take.
+/// The new colour, and in alpha how much of it to take. `bright` and `dark` are the most
+/// that lines close by stand out.
 kernel void rp_fly_settle(
     texture2d<float, access::read> soft [[texture(0)]],
     texture2d<float, access::read> bright [[texture(1)]],

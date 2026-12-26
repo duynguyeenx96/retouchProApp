@@ -21,7 +21,7 @@ elsewhere: near the hair it brings hair along, on a gradient it leaves a stain.
 * **A stroke like the others**: metadata in the project in normalised coordinates, undone, picked
   and removed the same way.
 * The search runs on the part of the picture round the stroke, shrunk until the brush is at most
-  48 pixels.
+  48 pixels, or enlarged until it is at least 32 (2026-12-26).
 * "Tóc" has a button that opens it.
 
 ## Measured
@@ -38,3 +38,23 @@ elsewhere: near the hair it brings hair along, on a gradient it leaves a stain.
   from the ground, and little or nothing goes.
 * A hair cut by the edge of the stroke leaves its other half standing: paint to its end.
 * Where a hair runs into the head its root stays.
+
+## 2026-12-26: hairs that left a shadow
+
+The user painted along one hair, soft edge and strength both at 100, and still saw it. Their stroke
+on their photo showed three causes, all in how the search was scaled:
+
+* **The canvas is 2048 pixels.** A small brush is 11 there, and the disk that tells a line from its
+  ground came to one pixel, less than the hair. Only the core went. The part searched is now enlarged
+  first. The export, at 6000, was never that bad.
+* **"Viền mềm" faded the brush from its middle out**, so a hair off the middle stayed in part. The
+  search already keeps to the hairs; softness now takes the outer third at most.
+* **A pixel could only move as far as it stood out itself**, too little where hairs cross and along
+  their edges. It now takes what the line shows close by.
+
+With that, sleek dark hair, whose strands are faint, began to smear: it passed for calm ground. The
+head is now looked for with a lower threshold in the dark, and has to be wider to count as one.
+
+Drawn hair on a 2048 picture: at most 0.03 of 0.5 is left (a third where two cross at a narrow angle).
+Looked at on four photos at 2048 and two at 6000. A knot of wisps close to the head still counts as
+the head; "Cả chùm" takes it.

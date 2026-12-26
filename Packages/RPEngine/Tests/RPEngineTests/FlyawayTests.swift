@@ -145,21 +145,24 @@ enum FlyawayReference {
             return sum / Double(taps * taps)
         }
         let soft = soft(small)
-        let thin = disk(max(1, 0.16 * plan.radius))
+        let thin = disk(max(1, 0.2 * plan.radius))
         let opened = squeeze(squeeze(soft, thin, brightest: false), thin, brightest: true)
         let closed = squeeze(squeeze(soft, thin, brightest: true), thin, brightest: false)
         let bright = Map(w, h) { soft[$0, $1] - opened[$0, $1] }
         let dark = Map(w, h) { closed[$0, $1] - soft[$0, $1] }
         let most = Map(w, h) { max(bright[$0, $1].max(), dark[$0, $1].max()) }
-        let least = max(0.025, 2.2 * most.values.sorted()[most.values.count / 10])
-        let marks = Map(w, h) { most[$0, $1] > least }
+        let calmest = 2.2 * most.values.sorted()[most.values.count / 10]
+        let marks = Map(w, h) { most[$0, $1] > max(0.025, calmest) }
+        let faint = Map(w, h) {
+            most[$0, $1] > max(0.025 * min(0.65, max(0.4, soft[$0, $1].max() / 0.4)), calmest)
+        }
 
         let r = plan.radius
-        let (close, open) = stroke.takesAll ? (0.16 * r, 0.34 * r) : (0.09 * r, 0.55 * r)
-        var body = grow(grow(marks, close), close, shrinks: true)
+        let (close, open) = stroke.takesAll ? (0.16 * r, 0.34 * r) : (0.09 * r, 0.9 * r)
+        var body = grow(grow(faint, close), close, shrinks: true)
         body = grow(grow(body, open, shrinks: true), open)
-        let lone = grow(Map(w, h) { marks[$0, $1] && !body[$0, $1] }, 0.09 * r)
-        let near = grow(marks, 0.09 * r)
+        let lone = grow(Map(w, h) { marks[$0, $1] && !body[$0, $1] }, 0.13 * r)
+        let near = grow(marks, 0.13 * r)
         if stroke.takesAll { body = grow(body, 0.15 * r) }
         let calm = Map(w, h) { !near[$0, $1] && !(stroke.takesAll && body[$0, $1]) }
 
@@ -185,11 +188,13 @@ enum FlyawayReference {
         }
         let areas = Self.soft(
             Self.soft(Map(w, h) { RGB(lone[$0, $1] ? 1 : 0, body[$0, $1] ? 1 : 0, 0) }))
+        let lifted = squeeze(bright, thin, brightest: true)
+        let sunk = squeeze(dark, thin, brightest: true)
         let made = Map(w, h) { x, y in
             if stroke.takesAll { return Seed(fill[x, y], 1) }
             let c = soft[x, y]
-            let low = c - 1.25 * bright[x, y] - 0.01
-            let high = c + 1.25 * dark[x, y] + 0.01
+            let low = c - 1.25 * lifted[x, y] - 0.01
+            let high = c + 1.25 * sunk[x, y] + 0.01
             let kept = pointwiseMin(high, pointwiseMax(low, fill[x, y]))
             return Seed(kept, min(1, 1.3 * areas[x, y].x) * (1 - areas[x, y].y))
         }
@@ -221,7 +226,7 @@ enum FlyawayReference {
                     grain = picture[gx, gy] - mean
                     break
                 }
-                let edge = max(stroke.feather * radius, 0.5)
+                let edge = max(0.35 * stroke.feather * radius, 0.5)
                 let share = stroke.opacity * (1 - smooth((d - (radius - edge)) / edge)) * new.w
                 let own = picture[x, y]
                 let i = 4 * (y * width + x)
@@ -341,6 +346,82 @@ struct FlyawayTests {
         print("hair noise \(noise): \(before) -> \(after), the head \(hair)")
         #expect(after < 0.2 * before + 0.6 * noise)
         #expect(hair < 0.01)
+    }
+
+    /// `make` at every pixel of a strip as wide as the canvas' picture.
+    static func strip(_ height: Int, _ make: (Double, Double) -> SIMD3<Double>) -> [Float] {
+        var out = [Float](repeating: 1, count: 2048 * height * 4)
+        for y in 0..<height {
+            for x in 0..<2048 {
+                let c = make(Double(x) + 0.5, Double(y) + 0.5)
+                for k in 0..<3 { out[4 * (y * 2048 + x) + k] = Float(c[k]) }
+            }
+        }
+        return out
+    }
+
+    @Test("On the canvas a small, soft brush takes all of a hair, also where two cross")
+    func canvas() throws {
+        // A hair the camera left three pixels wide, against the light, and a second over it.
+        func ground(_ u: Double) -> SIMD3<Double> { SIMD3(0.2, 0.3, 0.14) + 0.06 * u / 2048 }
+        func hair(_ u: Double, _ v: Double) -> Double {
+            let first = v - 60 - 8 * sin(u / 60)
+            let second = (v - 60 - 0.5 * (u - 900)) / 1.12
+            return max(exp(-first * first / 3), exp(-second * second / 3))
+        }
+        let source = Self.strip(120) { u, v in
+            ground(u) + (SIMD3(0.72, 0.6, 0.25) - ground(u)) * hair(u, v)
+        }
+        let stroke = RetouchStroke(
+            mode: .hair,
+            points: stride(from: 780.0, through: 1020, by: 10).map {
+                CGPoint(x: $0 / 2048, y: (62 + 8 * sin($0 / 60)) / 2048)
+            }, radius: 0.00525, offset: .zero, feather: 1)
+        guard let out = try RetouchRenderNodeTests.run(source, [stroke], width: 2048, height: 120)
+        else { return }
+        var (worst, crossing) = (0.0, 0.0)
+        for x in 790..<1010 {
+            let y = Int(60 + 8 * sin(Double(x) / 60))
+            for row in y - 3...y + 3 {
+                let left = Double(out[4 * (row * 2048 + x)]) - ground(Double(x)).x
+                if (880..<935).contains(x) {
+                    crossing = max(crossing, abs(left))
+                } else {
+                    worst = max(worst, abs(left))
+                }
+            }
+        }
+        print("hair on the canvas: \(worst) of 0.5 left, \(crossing) where two cross")
+        #expect(worst < 0.03)
+        #expect(crossing < 0.2)
+    }
+
+    @Test("Sleek dark hair under the brush is not taken for calm ground")
+    func sleek() throws {
+        func below(_ u: Double, _ v: Double) -> Double { v - 70 + 6 * sin(u / 90) }
+        let source = Self.strip(200) { u, v in
+            let depth = below(u, v)
+            // Strands a few levels apart, some of them light.
+            let strand = 0.012 * sin(0.9 * depth) + (sin(0.21 * depth) > 0.93 ? 0.03 : 0)
+            let head = SIMD3(0.1, 0.09, 0.1) + strand
+            let wall = SIMD3(0.7, 0.62, 0.45)
+            return wall + (head - wall) * min(1, max(0, depth + 0.5))
+        }
+        let stroke = RetouchStroke(
+            mode: .hair,
+            points: [
+                CGPoint(x: 700.0 / 2048, y: 80.0 / 2048), CGPoint(x: 1300.0 / 2048, y: 80.0 / 2048),
+            ], radius: 0.0095, offset: .zero)
+        guard let out = try RetouchRenderNodeTests.run(source, [stroke], width: 2048, height: 200)
+        else { return }
+        var worst: Float = 0
+        for y in 0..<200 {
+            for x in 700..<1300 where below(Double(x), Double(y)) > 3 {
+                worst = max(worst, abs(out[4 * (y * 2048 + x)] - source[4 * (y * 2048 + x)]))
+            }
+        }
+        print("sleek hair: \(worst) moved")
+        #expect(worst < 0.01)
     }
 
     @Test("The whole tuft goes when asked to")

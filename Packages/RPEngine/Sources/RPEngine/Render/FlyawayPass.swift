@@ -7,20 +7,26 @@ import Metal
 /// ``RetouchStroke/takesAll`` everything under the brush gives way to that ground.
 ///
 /// The search runs on the part of the picture round the stroke, shrunk so that the
-/// brush is at most ``workingRadius`` pixels.
+/// brush is at most ``workingRadius`` pixels, or enlarged to ``leastRadius``.
 final class FlyawayPass: @unchecked Sendable {
     static let workingRadius = 48.0
+    /// On the canvas a small brush is some ten pixels, and the disk that finds the lines
+    /// was thinner than a hair: only its core went.
+    static let leastRadius = 32.0
+    /// How much of the brush a stroke's softness can take. The search already keeps to the
+    /// hairs; a stroke soft from its middle out left them all as a shadow.
+    static let softShare = 0.35
     /// The search looks as far as with a brush this wide, in long sides: a hair is no
     /// thinner because the brush is.
     static let narrowest = 0.006
     /// How far round the stroke, in brush radii.
     static let margin = 3.0
     /// Radii of the disks, in brush radii.
-    static let lineRadius = 0.16
-    static let nearRadius = 0.09
+    static let lineRadius = 0.2
+    static let nearRadius = 0.13
     static let bodyMargin = 0.15
     static func closing(_ takesAll: Bool) -> Double { takesAll ? 0.16 : 0.09 }
-    static func opening(_ takesAll: Bool) -> Double { takesAll ? 0.34 : 0.55 }
+    static func opening(_ takesAll: Bool) -> Double { takesAll ? 0.34 : 0.9 }
     static let binCount = 512
 
     static let kernels = [
@@ -50,7 +56,7 @@ final class FlyawayPass: @unchecked Sendable {
         guard box.width >= 1, box.height >= 1 else { return nil }
         let area = bounds.insetBy(dx: -margin * reach, dy: -margin * reach).integral
             .intersection(limits)
-        let shrink = min(1, workingRadius / reach)
+        let shrink = min(max(1, leastRadius / reach), workingRadius / reach)
         let small = SIMD2(
             UInt32(max(1, (area.width * shrink).rounded())),
             UInt32(max(1, (area.height * shrink).rounded())))
@@ -74,7 +80,7 @@ final class FlyawayPass: @unchecked Sendable {
                 boxSize: SIMD2(UInt32(box.width), UInt32(box.height)), step: step,
                 taps: UInt32(max(1, (1 / shrink).rounded(.up))),
                 pointCount: UInt32(stroke.points.count), radius: Float(radius),
-                feather: Float(stroke.feather), opacity: Float(stroke.opacity),
+                feather: Float(softShare * stroke.feather), opacity: Float(stroke.opacity),
                 takesAll: stroke.takesAll ? 1 : 0),
             line: stroke.points.map { SIMD2(Float($0.x * longSide), Float($0.y * longSide)) },
             ways: ways, radius: reach * shrink)
@@ -106,13 +112,15 @@ final class FlyawayPass: @unchecked Sendable {
             try texture(.r8Unorm), try texture(.r8Unorm), try texture(.r8Unorm),
             try texture(.r8Unorm)
         )
+        let faint = try texture(.r8Unorm)
         let (reach, spare) = (try texture(.r16Float), try texture(.rg8Unorm))
         let (bright, dark) = (try texture(), try texture())
+        let (lifted, sunk) = (try texture(), try texture())
         let seeds = try levels(width: width, height: height)
         let fills = try levels(width: width, height: height)
         let bins = try histogram()
         guard
-            let least = context.device.makeBuffer(length: 4, options: .storageModePrivate),
+            let least = context.device.makeBuffer(length: 8, options: .storageModePrivate),
             let line = context.device.makeBuffer(
                 bytes: plan.line, length: MemoryLayout<SIMD2<Float>>.stride * plan.line.count,
                 options: .storageModeShared),
@@ -159,8 +167,8 @@ final class FlyawayPass: @unchecked Sendable {
         try run("rp_fly_lines", [soft, low, high, bright, dark], disk: thin)
         try run("rp_fly_count", [bright])
         try run("rp_fly_calm", [])
-        try run("rp_fly_mark", [bright, marks])
-        try grow(marks, near, Self.closing(takesAll), shrinks: false)
+        try run("rp_fly_mark", [bright, marks, faint, soft])
+        try grow(faint, near, Self.closing(takesAll), shrinks: false)
         try grow(near, body, Self.closing(takesAll), shrinks: true)
         try grow(body, near, Self.opening(takesAll), shrinks: true)
         try grow(near, body, Self.opening(takesAll), shrinks: false)
@@ -185,7 +193,13 @@ final class FlyawayPass: @unchecked Sendable {
                 "rp_fly_pull", [seeds[level], above, fills[level]], fills[level].width,
                 fills[level].height)
         }
-        try run("rp_fly_settle", [soft, bright, dark, fills[0], areas, made])
+        if !takesAll {
+            // Where hairs cross, and along their edges, less of them is found than there
+            // is: what the line shows close by counts there too.
+            try run("rp_fly_squeeze", [bright, low, lifted], disk: thin)
+            try run("rp_fly_squeeze", [dark, low, sunk], disk: thin)
+        }
+        try run("rp_fly_settle", [soft, lifted, sunk, fills[0], areas, made])
 
         compute.setBytes(&params, length: MemoryLayout<FlyawayParams>.stride, index: 0)
         compute.setBuffer(line, offset: 0, index: 1)
