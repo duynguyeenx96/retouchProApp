@@ -96,6 +96,26 @@ struct LocalMaskEngineTests {
         #expect(Self.value(object, 20, 40) == 255 && Self.value(object, 100, 40) == 0)
     }
 
+    @Test("A sleeve before the face is clothes, not face")
+    func sleeve() {
+        let nothing = Self.block(.zero)
+        let sleeve = CGRect(x: 10, y: 40, width: 30, height: 40)
+        var face = Self.face(at: 25)
+        face.masks[.skin] = Self.block(CGRect(x: 15, y: 22, width: 20, height: 26))
+        let builder = LocalMaskBuilder(
+            LocalMaskSources(
+                image: Self.image,
+                people: PeopleSorter.people(
+                    regions: [Self.block(Self.left)], subject: nil, faces: [face],
+                    imageSize: CGSize(width: Self.width, height: Self.height)),
+                faces: [face],
+                parts: BodyParts(skin: nothing, hair: nothing, covering: Self.block(sleeve))))
+        let clothes = builder.coverage(of: LocalMask(parts: [MaskPart(.clothes, person: 0)]))
+        let skin = builder.coverage(of: LocalMask(parts: [MaskPart(.faceSkin, person: 0)]))
+        #expect(Self.value(clothes, 25, 45) == 255 && Self.value(clothes, 25, 30) == 0)
+        #expect(Self.value(skin, 25, 45) == 0 && Self.value(skin, 25, 30) == 255)
+    }
+
     @Test("Someone is found again where they were when the count has changed")
     func samePlace() {
         let builder = Self.builder()

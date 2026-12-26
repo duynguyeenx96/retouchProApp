@@ -221,7 +221,7 @@ public final class LocalMaskBuilder: @unchecked Sendable {
                 return masks.isEmpty ? nil : left(of: sampled(masks))
             }
             switch kind {
-            case .faceSkin: return ofFaces(.skin, .nose)
+            case .faceSkin: return ofFaces(.skin, .nose).map(uncovered)
             case .eyes: return ofFaces(.eyes)
             case .brows: return ofFaces(.brows)
             case .lips: return ofFaces(.lips)
@@ -251,7 +251,7 @@ public final class LocalMaskBuilder: @unchecked Sendable {
         let masks = sources.faces.flatMap { face in
             [.skin, .nose, .eyes, .brows, .lips, .mouth, .eyeglasses].compactMap { face.masks[$0] }
         }
-        let face = sampled(masks)
+        let face = uncovered(sampled(masks))
         let strands = sampled(sources.faces.compactMap { $0.masks[.hair] })
         var hair = sampled([parts.hair])
         var skin = sampled([parts.skin])
@@ -277,6 +277,16 @@ public final class LocalMaskBuilder: @unchecked Sendable {
         bodyShares = (hair, skin, covering)
         lock.unlock()
         return (hair, skin, covering)
+    }
+
+    /// `face` without the sleeve or the hat before it, which the face model takes for skin
+    /// (docs/ADR-0068; the same rule as `rp_body_skin_union`).
+    private func uncovered(_ face: [Float]) -> [Float] {
+        guard let covering = sources.parts?.covering else { return face }
+        return zip(face, sampled([covering])).map { face, covering in
+            let t = min(max((covering - 0.35) / 0.35, 0), 1)
+            return face * (1 - t * t * (3 - 2 * t))
+        }
     }
 
     private static func firm(_ value: Float) -> Float {

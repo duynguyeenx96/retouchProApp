@@ -16,6 +16,8 @@ skin (known since ADR-0050).
 - **Clothes are cut out of the face.** The model of ADR-0050 also says where clothes are, with a
   cleaner edge than the face model has. Where it is sure, the skin of the face ends. This holds
   for the canvas and the export, also with "Chỉ làm da mặt".
+- The masks "Quần áo" and "Da mặt" (ADR-0065) follow the same rule; before, the sleeve was
+  missing from the clothes.
 - An export looks for skin and clothes only when a skin slider or "Cọ da" is used.
 - `ExportLedger.renderVersion` goes up: photos exported before are rendered again.
 
