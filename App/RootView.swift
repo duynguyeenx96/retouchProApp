@@ -16,7 +16,8 @@ struct RootView: View {
             renderer: container.previewRenderer,
             live: container.live,
             importer: container.importer,
-            opener: container.externalOpen
+            opener: container.externalOpen,
+            log: AppLog.write
         )
         .task {
             container.startupLog.forEach(AppLog.write)

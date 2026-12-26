@@ -11,13 +11,12 @@ import SwiftUI
 public struct RetouchProRootView: View {
     @State private var projects: ProjectsModel
     @State private var route: Route?
-    @State private var editor: EditorModel?
-    @State private var openFailure: String?
     private let cache: PreviewImageCache
     private let renderer: any PreviewRendering
     private let live: LivePreviewController?
     private let importer: (any ShotImporting)?
     private let opener: ExternalOpenCoordinator?
+    private let log: @MainActor (String) -> Void
 
     /// - Parameters:
     ///   - renderer: decodes the file under `originals/` for the filmstrip and
@@ -31,22 +30,25 @@ public struct RetouchProRootView: View {
     ///     the import controls; the app target passes `RPImportShotImporter`.
     ///   - opener: photos handed over from outside the app — the iOS Share
     ///     Extension (docs/ADR-0017). `nil` on a build with no such entry point.
+    ///   - log: where the opening of a project is written down.
     public init(
         projects: ProjectsModel = ProjectsModel(),
         renderer: any PreviewRendering = PassthroughPreviewRenderer(),
         live: LivePreviewController? = nil,
         importer: (any ShotImporting)? = nil,
-        opener: ExternalOpenCoordinator? = nil
+        opener: ExternalOpenCoordinator? = nil,
+        log: @escaping @MainActor (String) -> Void = { _ in }
     ) {
         _projects = State(initialValue: projects)
         self.renderer = renderer
         self.live = live
         self.importer = importer
         self.opener = opener
+        self.log = log
         self.cache = PreviewImageCache(renderer: EditedThumbnailRenderer(original: renderer))
     }
 
-    private struct Route: Hashable {
+    fileprivate struct Route: Hashable {
         var bundleURL: URL
         /// Files to ingest as soon as the editor has opened the bundle. Empty
         /// for every ordinary navigation; non-empty only on the Share Extension
@@ -64,7 +66,10 @@ public struct RetouchProRootView: View {
             }
             .environment(projects)
             .navigationDestination(item: $route) { route in
-                editorScreen(for: route)
+                ProjectScreen(
+                    route: route, cache: cache, renderer: renderer, live: live,
+                    importer: importer, opener: opener, log: log
+                ) { self.route = nil }
             }
         }
         // Once, here, rather than by each screen (docs/ADR-0064).
@@ -78,9 +83,7 @@ public struct RetouchProRootView: View {
         // system's to draw). Hanging the cleanup off the route rather than off
         // one button means no path out of the editor can skip it.
         .onChange(of: route) { _, newRoute in
-            guard newRoute == nil else { return }
-            editor = nil
-            live?.close()
+            if newRoute == nil { live?.close() }
         }
         // The Share Extension hand-off. `initial: true` is what covers the two
         // cases the feature has to get right, without either one knowing which
@@ -98,26 +101,6 @@ public struct RetouchProRootView: View {
         .onChange(of: opener?.pending?.id, initial: true) { _, _ in
             guard let opener, let request = opener.take() else { return }
             Task { await openSharedPhotos(request) }
-        }
-    }
-
-    /// Copies a hand-off's files into the freshly created project and selects
-    /// the first of them.
-    ///
-    /// Deliberately the **same** path as every other import: `EditorModel
-    /// .importFiles` → RPUI's `ShotImporting` seam → RPImport's `FilesImporter`
-    /// → `ShotIngestor` (docs/ADR-0003 / ADR-0014). De-duplication, the
-    /// extension allow-list and RAW preservation are therefore identical to a
-    /// Files import, and no second ingest path exists to keep in sync.
-    private func ingest(_ route: Route, into model: EditorModel) async {
-        guard !route.pendingImport.isEmpty else { return }
-        let summary = await model.importFiles(at: route.pendingImport)
-        if let first = summary.importedShotIDs.first {
-            await model.select(shotID: first)
-        }
-        opener?.report(summary.message)
-        if route.removesSourcesAfterImport {
-            ShareHandoff.discard(route.pendingImport)
         }
     }
 
@@ -141,20 +124,36 @@ public struct RetouchProRootView: View {
             pendingImport: request.fileURLs,
             removesSourcesAfterImport: request.removesSourcesAfterImport)
     }
+}
 
-    @ViewBuilder
-    private func editorScreen(for route: Route) -> some View {
+/// One project: "Đang mở…", then the editor.
+///
+/// It keeps the opened project itself. While the root view did, an iPhone whose interface
+/// colours had been changed could stay on "Đang mở…" for good: nothing guarantees that a
+/// pushed screen is drawn again when only the state of the view that pushed it changes.
+private struct ProjectScreen: View {
+    let route: RetouchProRootView.Route
+    let cache: PreviewImageCache
+    let renderer: any PreviewRendering
+    let live: LivePreviewController?
+    let importer: (any ShotImporting)?
+    let opener: ExternalOpenCoordinator?
+    let log: @MainActor (String) -> Void
+    let close: () -> Void
+
+    @State private var editor: EditorModel?
+    @State private var failure: String?
+    @State private var isSlow = false
+
+    var body: some View {
         Group {
             if let editor, editor.store.bundleURL == route.bundleURL.standardizedFileURL {
-                // Clearing the route is enough: the `onChange` above drops the
-                // model and closes the GPU canvas.
                 // A hand-off route opens straight on the canvas; every other
                 // route keeps the project's library as its first screen.
                 EditorView(
-                    model: editor, cache: cache,
-                    opensInEditor: !route.pendingImport.isEmpty
-                ) { self.route = nil }
-            } else if let openFailure {
+                    model: editor, cache: cache, opensInEditor: !route.pendingImport.isEmpty,
+                    close: close)
+            } else if let failure {
                 VStack(spacing: 8) {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.largeTitle)
@@ -162,18 +161,26 @@ public struct RetouchProRootView: View {
                     Text("Không mở được dự án này")
                         .font(RPTheme.text(15, weight: .semibold))
                         .foregroundStyle(RPTheme.textPrimary)
-                    Text(openFailure)
+                    Text(failure)
                         .font(RPTheme.text(11.5))
                         .foregroundStyle(RPTheme.textSecondary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 420)
-                    RPSecondaryButton(title: "Về danh sách dự án") { self.route = nil }
+                    RPSecondaryButton(title: "Về danh sách dự án", action: close)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(RPTheme.canvas)
             } else {
                 ProgressView("Đang mở…")
                     .tint(RPTheme.accent)
+                    .overlay(alignment: .bottom) {
+                        // The iPhone has no other way back from here.
+                        if isSlow {
+                            RPSecondaryButton(title: "Về danh sách dự án", action: close)
+                                .fixedSize()
+                                .offset(y: 56)
+                        }
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(RPTheme.canvas)
             }
@@ -181,23 +188,55 @@ public struct RetouchProRootView: View {
         #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
         #endif
+        .task(id: route) { await open() }
         .task(id: route) {
-            openFailure = nil
-            editor = nil
-            // Leaving a project must give back the previous shot's textures —
-            // a 2048 px source + output is ~50 MB and there is no reason to
-            // hold it while the projects list is on screen.
-            live?.close()
-            do {
-                let model = try await EditorModel.open(
-                    bundleURL: route.bundleURL, renderer: renderer, live: live,
-                    importer: importer)
-                editor = model
-                await ingest(route, into: model)
-            } catch {
-                guard !Task.isCancelled else { return }
-                openFailure = String(describing: error)
-            }
+            isSlow = false
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { isSlow = true }
+        }
+    }
+
+    private func open() async {
+        failure = nil
+        editor = nil
+        // Leaving a project must give back the previous shot's textures —
+        // a 2048 px source + output is ~50 MB and there is no reason to
+        // hold it while the projects list is on screen.
+        live?.close()
+        let started = ContinuousClock.now
+        log("open project: started")
+        do {
+            let model = try await EditorModel.open(
+                bundleURL: route.bundleURL, renderer: renderer, live: live, importer: importer)
+            log("open project: ready after \(started.duration(to: .now))")
+            // Left meanwhile: this one is nobody's any more.
+            guard !Task.isCancelled else { return }
+            editor = model
+            await ingest(into: model)
+        } catch {
+            log("open project: failed, \(error)")
+            guard !Task.isCancelled else { return }
+            failure = String(describing: error)
+        }
+    }
+
+    /// Copies a hand-off's files into the freshly created project and selects
+    /// the first of them.
+    ///
+    /// Deliberately the **same** path as every other import: `EditorModel
+    /// .importFiles` → RPUI's `ShotImporting` seam → RPImport's `FilesImporter`
+    /// → `ShotIngestor` (docs/ADR-0003 / ADR-0014). De-duplication, the
+    /// extension allow-list and RAW preservation are therefore identical to a
+    /// Files import, and no second ingest path exists to keep in sync.
+    private func ingest(into model: EditorModel) async {
+        guard !route.pendingImport.isEmpty else { return }
+        let summary = await model.importFiles(at: route.pendingImport)
+        if let first = summary.importedShotIDs.first {
+            await model.select(shotID: first)
+        }
+        opener?.report(summary.message)
+        if route.removesSourcesAfterImport {
+            ShareHandoff.discard(route.pendingImport)
         }
     }
 }
